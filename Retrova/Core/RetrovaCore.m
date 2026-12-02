@@ -8,6 +8,8 @@
 #import <os/lock.h>
 #import <stdatomic.h>
 #import <stdarg.h>
+#import <signal.h>
+#import <sys/ucontext.h>
 #import "libretro.h"
 
 // ---------------------------------------------------------------------------
@@ -28,6 +30,61 @@ BOOL RetrovaIsJITEnabled(void)
 NSInteger RetrovaIOSMajorVersion(void)
 {
     return [NSProcessInfo processInfo].operatingSystemVersion.majorVersion;
+}
+
+// iOS 26+ (TXM) : le JIT passe par le script universal.js de StikDebug.
+// On vérifie qu'il répond AVANT de démarrer le cœur : sans script, l'instruction
+// brk ferait planter l'app. Ici on l'intercepte (SIGTRAP) et on renvoie un échec.
+static volatile sig_atomic_t gTrapHit;
+
+static void probeTrapHandler(int sig, siginfo_t *info, void *context)
+{
+    (void)sig; (void)info;
+    ucontext_t *uc = (ucontext_t *)context;
+    gTrapHit = 1;
+#if __has_feature(ptrauth_calls)
+    __darwin_arm_thread_state64_set_pc_fptr(uc->uc_mcontext->__ss,
+        (void *)(__darwin_arm_thread_state64_get_pc(uc->uc_mcontext->__ss) + 4));
+#else
+    uc->uc_mcontext->__ss.__pc += 4;
+#endif
+    uc->uc_mcontext->__ss.__x[0] = 0;
+}
+
+__attribute__((noinline, naked)) static void *probePrepareRegion(void *addr, size_t len)
+{
+    __asm__("mov x16, #1 \n"
+            "brk #0xf00d \n"
+            "ret");
+}
+
+typedef NS_ENUM(NSInteger, RetrovaJITProbe) {
+    RetrovaJITProbeNotNeeded,   // iOS < 26 : méthode classique
+    RetrovaJITProbeOK,
+    RetrovaJITProbeNoScript,    // brk non traité : pas de script assigné
+    RetrovaJITProbeLegacyScript // script legacy.js au lieu de universal.js
+};
+
+static RetrovaJITProbe probeTXMJIT(void)
+{
+    static RetrovaJITProbe cached = RetrovaJITProbeNotNeeded;
+    if (cached == RetrovaJITProbeOK) return cached; // la région de test reste réservée, inutile de redemander
+    if (RetrovaIOSMajorVersion() < 26) return RetrovaJITProbeNotNeeded;
+
+    struct sigaction sa, old;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = probeTrapHandler;
+    sa.sa_flags = SA_SIGINFO;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGTRAP, &sa, &old);
+    gTrapHit = 0;
+    void *region = probePrepareRegion(NULL, 0x4000);
+    sigaction(SIGTRAP, &old, NULL);
+
+    if (gTrapHit || region == NULL) cached = RetrovaJITProbeNoScript;
+    else if ((uintptr_t)region == 0xE0000069) cached = RetrovaJITProbeLegacyScript;
+    else cached = RetrovaJITProbeOK;
+    return cached;
 }
 
 // ---------------------------------------------------------------------------
@@ -392,6 +449,13 @@ static bool environment(unsigned cmd, void *data)
 
     if (!RetrovaIsJITEnabled()) {
         [self fail:@"Le JIT n'est pas actif. Lance Rétrova depuis StikDebug (script universal.js)."];
+        return;
+    }
+
+    RetrovaJITProbe probe = probeTXMJIT();
+    retrovaLog("Sonde JIT iOS 26+: %ld (0=inutile 1=ok 2=pas de script 3=legacy.js)", (long)probe);
+    if (probe == RetrovaJITProbeNoScript || probe == RetrovaJITProbeLegacyScript) {
+        [self fail:@"StikDebug n'utilise pas le script universal.js pour Rétrova.\n\nDans StikDebug : appui long sur Rétrova › Assign Script › universal.js. Puis ferme Rétrova et relance-la depuis StikDebug."];
         return;
     }
 

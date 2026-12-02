@@ -19,10 +19,10 @@ struct JITHelpView: View {
                         .foregroundStyle(.secondary)
                 }
                 Section("Activer le JIT (une fois StikDebug installé et appairé)") {
-                    Step(number: 1, text: "Ferme complètement Rétrova (balaye-la vers le haut dans le sélecteur d'apps).")
-                    Step(number: 2, text: "Ouvre StikDebug, onglet des apps, et touche Rétrova.")
-                    Step(number: 3, text: "Si StikDebug demande un script, choisis « universal.js ». Il se souviendra du choix pour Rétrova.")
-                    Step(number: 4, text: "Rétrova s'ouvre : le badge doit afficher « JIT actif » en vert.")
+                    Step(number: 1, text: "Une seule fois : dans StikDebug, appui long sur Rétrova › Assign Script › universal.js.")
+                    Step(number: 2, text: "Ferme complètement Rétrova (balaye-la vers le haut dans le sélecteur d'apps).")
+                    Step(number: 3, text: "LocalDevVPN actif, ouvre StikDebug, onglet JIT, et touche Rétrova.")
+                    Step(number: 4, text: "Rétrova s'ouvre : le badge doit afficher « JIT actif » en vert. À refaire à chaque ouverture.")
                 }
                 Section("Si ça ne marche pas") {
                     Text("Vérifie que la connexion LocalDevVPN est active et que le fichier d'appairage est à jour dans StikDebug.")
