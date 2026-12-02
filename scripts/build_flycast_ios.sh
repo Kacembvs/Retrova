@@ -31,6 +31,8 @@ cmake -S "$WORK" -B "$WORK/build-ios" -G Xcode \
   -DLIBRETRO=ON \
   -DUSE_OPENMP=OFF \
   -DUSE_VULKAN=OFF \
+  -DCMAKE_C_FLAGS="-DIOS" \
+  -DCMAKE_CXX_FLAGS="-DIOS" \
   -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO
 
 echo "== Building"
