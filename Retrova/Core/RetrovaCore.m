@@ -10,6 +10,7 @@
 #import <stdarg.h>
 #import <signal.h>
 #import <sys/ucontext.h>
+#import <execinfo.h>
 #import "libretro.h"
 
 // ---------------------------------------------------------------------------
@@ -135,6 +136,90 @@ static void coreLog(enum retro_log_level level, const char *fmt, ...)
     va_end(ap);
     static const char *prefixes[] = { "[debug] ", "[info] ", "[warn] ", "[error] " };
     logLine(prefixes[level <= RETRO_LOG_ERROR ? level : RETRO_LOG_ERROR], buf);
+}
+
+// ---------------------------------------------------------------------------
+#pragma mark - Détecteur de plantage (écrit dans flycast.log)
+
+static void crashWrite(const char *text)
+{
+    if (gLogFile) { fputs(text, gLogFile); fflush(gLogFile); }
+}
+
+static void crashDescribeAddress(const char *label, uintptr_t addr)
+{
+    char line[512];
+    Dl_info info;
+    if (addr && dladdr((void *)addr, &info) && info.dli_fname) {
+        const char *image = strrchr(info.dli_fname, '/');
+        image = image ? image + 1 : info.dli_fname;
+        snprintf(line, sizeof(line), "  %s 0x%lx = %s+0x%lx (%s)\n", label, (unsigned long)addr, image,
+                 (unsigned long)(addr - (uintptr_t)info.dli_fbase), info.dli_sname ? info.dli_sname : "?");
+    } else {
+        snprintf(line, sizeof(line), "  %s 0x%lx (hors image : code JIT ?)\n", label, (unsigned long)addr);
+    }
+    crashWrite(line);
+}
+
+static void crashHandler(int sig, siginfo_t *info, void *context)
+{
+    ucontext_t *uc = (ucontext_t *)context;
+    char line[256];
+    snprintf(line, sizeof(line), "\n[CRASH] signal %d, adresse fautive 0x%lx, code %d\n",
+             sig, (unsigned long)(info ? (uintptr_t)info->si_addr : 0), info ? info->si_code : 0);
+    crashWrite(line);
+    if (uc) {
+#if __has_feature(ptrauth_calls)
+        uintptr_t pc = (uintptr_t)__darwin_arm_thread_state64_get_pc(uc->uc_mcontext->__ss);
+        uintptr_t lr = (uintptr_t)__darwin_arm_thread_state64_get_lr(uc->uc_mcontext->__ss);
+        uintptr_t fp = (uintptr_t)__darwin_arm_thread_state64_get_fp(uc->uc_mcontext->__ss);
+#else
+        uintptr_t pc = uc->uc_mcontext->__ss.__pc;
+        uintptr_t lr = uc->uc_mcontext->__ss.__lr;
+        uintptr_t fp = uc->uc_mcontext->__ss.__fp;
+#endif
+        crashDescribeAddress("pc", pc);
+        crashDescribeAddress("lr", lr);
+        snprintf(line, sizeof(line), "  esr 0x%x far 0x%lx\n",
+                 uc->uc_mcontext->__es.__esr, (unsigned long)uc->uc_mcontext->__es.__far);
+        crashWrite(line);
+        for (int i = 0; i < 29; i++) {
+            snprintf(line, sizeof(line), "  x%d=0x%llx\n", i, (unsigned long long)uc->uc_mcontext->__ss.__x[i]);
+            crashWrite(line);
+        }
+        // Remontée de pile par les frame pointers
+        for (int depth = 0; depth < 24 && fp && (fp & 7) == 0; depth++) {
+            uintptr_t *frame = (uintptr_t *)fp;
+            uintptr_t ret = frame[1] & 0x0000000FFFFFFFFFULL;
+            char label[16];
+            snprintf(label, sizeof(label), "#%d", depth);
+            crashDescribeAddress(label, ret);
+            uintptr_t next = frame[0];
+            if (next <= fp) break;
+            fp = next;
+        }
+    }
+    crashWrite("[CRASH] fin du rapport\n");
+    signal(sig, SIG_DFL);
+    raise(sig);
+}
+
+static void installCrashLogger(void)
+{
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = crashHandler;
+    sa.sa_flags = SA_SIGINFO | SA_ONSTACK;
+    sigemptyset(&sa.sa_mask);
+    // SIGSEGV/SIGBUS : Flycast installe son propre gestionnaire ensuite et nous rappelle
+    // s'il ne sait pas traiter la faute (accès mémoire rapide).
+    int signals[] = { SIGSEGV, SIGBUS, SIGILL, SIGTRAP, SIGABRT, SIGFPE };
+    for (size_t i = 0; i < sizeof(signals) / sizeof(signals[0]); i++)
+        sigaction(signals[i], &sa, NULL);
+    // Pile de secours pour pouvoir écrire même en cas de débordement de pile
+    static char altStack[64 * 1024];
+    stack_t ss = { .ss_sp = altStack, .ss_size = sizeof(altStack), .ss_flags = 0 };
+    sigaltstack(&ss, NULL);
 }
 
 // ---------------------------------------------------------------------------
@@ -466,6 +551,7 @@ static bool environment(unsigned cmd, void *data)
     RetrovaResetInput();
     ringReset();
 
+    installCrashLogger();
     retro_set_environment(environment);
     retro_set_video_refresh(videoRefresh);
     retro_set_audio_sample(audioSample);
@@ -551,7 +637,11 @@ static bool environment(unsigned cmd, void *data)
         glClear(GL_COLOR_BUFFER_BIT);
         return;
     }
+    static int frameCount;
+    if (frameCount < 3) retrovaLog("retro_run #%d…", frameCount + 1);
     retro_run();
+    if (frameCount < 3) retrovaLog("retro_run #%d terminé (image %ux%u)", frameCount + 1, gFrameW, gFrameH);
+    frameCount++;
 
     [view bindDrawable];
     GLint drawFBO = 0;
