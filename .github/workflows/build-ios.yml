@@ -1,0 +1,69 @@
+name: Build iOS (IPA)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode version
+        run: xcodebuild -version
+
+      - name: Cache Flycast core
+        id: cache-core
+        uses: actions/cache@v4
+        with:
+          path: Vendor/Flycast.framework
+          key: flycast-ios-${{ hashFiles('scripts/build_flycast_ios.sh', 'patches/**') }}
+
+      - name: Build Flycast core (Dreamcast)
+        if: steps.cache-core.outputs.cache-hit != 'true'
+        run: bash scripts/build_flycast_ios.sh
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build app (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project Retrova.xcodeproj -scheme Retrova -configuration Release \
+            -sdk iphoneos -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -n 200
+
+      - name: Package IPA
+        run: |
+          APP="build/dd/Build/Products/Release-iphoneos/Retrova.app"
+          test -d "$APP"
+          rm -rf Payload && mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry Retrova.ipa Payload
+          ls -lh Retrova.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Retrova-ipa
+          path: Retrova.ipa
+
+      - name: Publish release (download from iPhone)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Rétrova build ${{ github.run_number }} (${{ github.ref_name }})
+          prerelease: ${{ github.ref_name != 'main' }}
+          files: Retrova.ipa
+          body: |
+            Branche : ${{ github.ref_name }} — commit ${{ github.sha }}
+            Installer avec AltStore, puis lancer avec StikDebug (script universal.js) pour activer le JIT.

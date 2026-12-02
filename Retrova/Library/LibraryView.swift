@@ -1,0 +1,276 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct LibraryView: View {
+    @EnvironmentObject private var library: GameLibrary
+    @EnvironmentObject private var gamepads: GamepadManager
+    @State private var selectedConsole: Console = .dreamcast
+    @State private var showImporter = false
+    @State private var showJITHelp = false
+    @State private var playing: Game?
+    @State private var jitEnabled = RetrovaIsJITEnabled()
+    @State private var search = ""
+
+    private let columns = [GridItem(.adaptive(minimum: 150), spacing: 14)]
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Theme.background.ignoresSafeArea()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        header
+                        consolePicker
+                        if selectedConsole.available {
+                            statusRow
+                            gamesSection
+                        } else {
+                            comingSoon
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 40)
+                }
+            }
+            .toolbar(.hidden, for: .navigationBar)
+        }
+        .fileImporter(isPresented: $showImporter,
+                      allowedContentTypes: [.item],
+                      allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { library.importFiles(urls) }
+        }
+        .sheet(isPresented: $showJITHelp) { JITHelpView() }
+        .fullScreenCover(item: $playing) { game in
+            EmulatorScreen(game: game)
+                .environmentObject(gamepads)
+        }
+        .alert(library.lastImportMessage ?? "", isPresented: Binding(
+            get: { library.lastImportMessage != nil },
+            set: { if !$0 { library.lastImportMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            jitEnabled = RetrovaIsJITEnabled()
+        }
+    }
+
+    // MARK: - En-tête
+
+    private var header: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Rétrova")
+                    .font(.system(size: 38, weight: .heavy, design: .rounded))
+                    .foregroundStyle(LinearGradient(colors: [Theme.accent, .pink], startPoint: .leading, endPoint: .trailing))
+                Text("Toutes tes consoles, une seule app")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer()
+            Button { showImporter = true } label: {
+                Image(systemName: "plus")
+                    .font(.title3.weight(.bold))
+                    .frame(width: 44, height: 44)
+                    .background(.ultraThinMaterial, in: Circle())
+            }
+            .accessibilityLabel("Importer des jeux")
+        }
+        .padding(.top, 12)
+    }
+
+    private var consolePicker: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(Console.allCases) { console in
+                    Button { withAnimation(.spring(response: 0.3)) { selectedConsole = console } } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: console.symbol)
+                            Text(console.name)
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background {
+                            if selectedConsole == console {
+                                Capsule().fill(LinearGradient(colors: console.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                            } else {
+                                Capsule().fill(Theme.card)
+                            }
+                        }
+                        .foregroundStyle(console.available || selectedConsole == console ? .white : .secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - JIT / BIOS / manette
+
+    private var statusRow: some View {
+        VStack(spacing: 10) {
+            Button { showJITHelp = true } label: {
+                StatusPill(icon: jitEnabled ? "bolt.fill" : "bolt.slash.fill",
+                           title: jitEnabled ? "JIT actif" : "JIT inactif",
+                           detail: jitEnabled ? "Prêt à jouer à pleine vitesse" : "Touche ici pour savoir comment l'activer",
+                           color: jitEnabled ? .green : .orange)
+            }
+            HStack(spacing: 10) {
+                StatusPill(icon: library.hasBIOS ? "checkmark.seal.fill" : "cpu",
+                           title: library.hasBIOS ? "BIOS trouvé" : "BIOS intégré",
+                           detail: library.hasBIOS ? "dc_boot.bin" : "Facultatif",
+                           color: library.hasBIOS ? .green : .gray)
+                StatusPill(icon: "gamecontroller.fill",
+                           title: gamepads.connectedName ?? "Tactile",
+                           detail: gamepads.connectedName == nil ? "Aucune manette" : "Manette connectée",
+                           color: gamepads.connectedName == nil ? .gray : .blue)
+            }
+        }
+    }
+
+    // MARK: - Jeux
+
+    private var filteredGames: [Game] {
+        let trimmed = search.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return library.games }
+        return library.games.filter { $0.title.localizedCaseInsensitiveContains(trimmed) }
+    }
+
+    @ViewBuilder
+    private var gamesSection: some View {
+        HStack {
+            Text("Jeux Dreamcast").font(.title2.weight(.bold))
+            Text("\(library.games.count)").font(.subheadline).foregroundStyle(.secondary)
+            Spacer()
+            if library.isImporting { ProgressView().tint(Theme.accent) }
+        }
+        if library.games.isEmpty {
+            EmptyLibraryCard { showImporter = true }
+        } else {
+            if library.games.count > 6 {
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Rechercher un jeu", text: $search)
+                }
+                .padding(12)
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
+            }
+            LazyVGrid(columns: columns, spacing: 14) {
+                ForEach(filteredGames) { game in
+                    GameCard(game: game)
+                        .onTapGesture { launch(game) }
+                        .contextMenu {
+                            Button { launch(game) } label: { Label("Jouer", systemImage: "play.fill") }
+                            Button(role: .destructive) { library.delete(game) } label: { Label("Supprimer", systemImage: "trash") }
+                        }
+                }
+            }
+        }
+    }
+
+    private func launch(_ game: Game) {
+        jitEnabled = RetrovaIsJITEnabled()
+        if jitEnabled { playing = game } else { showJITHelp = true }
+    }
+
+    private var comingSoon: some View {
+        VStack(spacing: 14) {
+            Image(systemName: selectedConsole.symbol)
+                .font(.system(size: 54))
+                .foregroundStyle(LinearGradient(colors: selectedConsole.colors, startPoint: .top, endPoint: .bottom))
+            Text("\(selectedConsole.name) arrive bientôt")
+                .font(.title3.weight(.bold))
+            Text("On commence par la Dreamcast. Les autres consoles suivront, une par une, quand elles tourneront parfaitement.")
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(30)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 22))
+        .padding(.top, 20)
+    }
+}
+
+// MARK: - Composants
+
+struct StatusPill: View {
+    let icon: String
+    let title: String
+    let detail: String
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.headline)
+                .foregroundStyle(color)
+                .frame(width: 34, height: 34)
+                .background(color.opacity(0.15), in: Circle())
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16))
+    }
+}
+
+struct GameCard: View {
+    let game: Game
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ZStack(alignment: .bottomLeading) {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(LinearGradient(colors: game.console.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                Image(systemName: game.console.symbol)
+                    .font(.system(size: 64))
+                    .foregroundStyle(.white.opacity(0.15))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Text(game.format)
+                    .font(.caption2.weight(.bold))
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(.black.opacity(0.35), in: Capsule())
+                    .padding(8)
+            }
+            .aspectRatio(1, contentMode: .fit)
+            Text(game.title)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(2)
+                .foregroundStyle(.white)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+struct EmptyLibraryCard: View {
+    let onImport: () -> Void
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "square.and.arrow.down.on.square")
+                .font(.system(size: 44))
+                .foregroundStyle(Theme.accent)
+            Text("Ajoute tes jeux Dreamcast")
+                .font(.headline)
+            Text("Formats : CHD (recommandé), CDI, GDI (avec ses pistes), CUE, M3U.\nTu peux aussi les déposer dans Fichiers › Sur mon iPhone › Rétrova › Dreamcast.")
+                .font(.footnote)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.secondary)
+            Button(action: onImport) {
+                Label("Importer", systemImage: "plus")
+                    .font(.headline)
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 11)
+                    .background(Theme.accent, in: Capsule())
+                    .foregroundStyle(.white)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(26)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 22))
+    }
+}

@@ -1,0 +1,39 @@
+name: Retrova
+options:
+  bundleIdPrefix: com.kacembvs
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Retrova:
+    type: application
+    platform: iOS
+    sources:
+      - path: Retrova
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kacembvs.retrova
+        PRODUCT_NAME: Retrova
+        INFOPLIST_FILE: Retrova/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: Retrova/Core/Retrova-Bridging-Header.h
+        TARGETED_DEVICE_FAMILY: "1,2"
+        FRAMEWORK_SEARCH_PATHS: $(PROJECT_DIR)/Vendor
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+        CLANG_ENABLE_OBJC_ARC: YES
+        GCC_PREPROCESSOR_DEFINITIONS: "$(inherited) GLES_SILENCE_DEPRECATION=1"
+        CODE_SIGNING_ALLOWED: NO
+        ENABLE_BITCODE: NO
+    dependencies:
+      - framework: Vendor/Flycast.framework
+        embed: true
+        codeSign: false
+      - sdk: OpenGLES.framework
+      - sdk: GLKit.framework
+      - sdk: AVFoundation.framework
+      - sdk: GameController.framework
+      - sdk: QuartzCore.framework

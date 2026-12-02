@@ -1,0 +1,235 @@
+diff --git a/core/build.h b/core/build.h
+index 6ea5355..079130e 100755
+--- a/core/build.h
++++ b/core/build.h
+@@ -63,6 +63,11 @@
+ #define FEAT_NO_RWX_PAGES
+ #endif
+ 
++// Retrova: iOS 26+ (TXM) forbids RWX and W^X toggling. Use a separate RW view and RX view of the JIT region.
++#ifdef TARGET_IPHONE
++#define FEAT_NO_RWX_PAGES
++#endif
++
+ //defaults
+ 
+ #ifndef FEAT_SHREC
+diff --git a/core/hw/aica/dsp_arm64.cpp b/core/hw/aica/dsp_arm64.cpp
+index 357bd84..2e6f9bb 100644
+--- a/core/hw/aica/dsp_arm64.cpp
++++ b/core/hw/aica/dsp_arm64.cpp
+@@ -44,6 +44,10 @@ static ptrdiff_t rx_offset;
+ 
+ static void JITWriteProtect(bool enable)
+ {
++#ifdef FEAT_NO_RWX_PAGES
++    (void)enable;
++    return;
++#endif
+     if (enable)
+     	virtmem::region_set_exec(pCodeBuffer, CodeSize);
+     else
+@@ -447,7 +451,9 @@ void recInit()
+ 	bool rc = virtmem::prepare_jit_block(DynCode, CodeSize, (void**)&pCodeBuffer);
+ #endif
+ 	verify(rc);
+-#if defined(TARGET_IPHONE) || defined(TARGET_ARM_MAC)
++#if defined(TARGET_IPHONE) && defined(FEAT_NO_RWX_PAGES)
++	DynCode = pCodeBuffer + rx_offset;
++#elif defined(TARGET_IPHONE) || defined(TARGET_ARM_MAC)
+ 	DynCode = pCodeBuffer;
+ #endif
+ }
+diff --git a/core/hw/arm7/arm7_rec_arm64.cpp b/core/hw/arm7/arm7_rec_arm64.cpp
+index 306ec24..f940a23 100644
+--- a/core/hw/arm7/arm7_rec_arm64.cpp
++++ b/core/hw/arm7/arm7_rec_arm64.cpp
+@@ -46,6 +46,10 @@ static Arm64UnwindInfo unwinder;
+ #ifdef TARGET_IPHONE
+ static void JITWriteProtect(bool enable)
+ {
++#ifdef FEAT_NO_RWX_PAGES
++    (void)enable;
++    return;
++#endif
+     if (enable)
+     	virtmem::region_set_exec(recompiler::ICache, recompiler::ICacheSize);
+     else
+diff --git a/core/linux/posix_vmem.cpp b/core/linux/posix_vmem.cpp
+index 2d42410..9e74541 100644
+--- a/core/linux/posix_vmem.cpp
++++ b/core/linux/posix_vmem.cpp
+@@ -286,6 +286,150 @@ void release_jit_block(void *code_area, size_t size)
+ 	munmap(code_area, size);
+ }
+ 
++#if defined(TARGET_IPHONE)
++// ---------------------------------------------------------------------------
++// Retrova: iOS JIT with two views of the same memory (RX to execute, RW to write).
++//  - iOS < 26 (or no TXM): the app is debugged (StikDebug), so an RX mapping can be
++//    created with mmap() and remapped as RW.
++//  - iOS 26+ (TXM): only the debugger can create an executable region. We ask it with
++//    the "universal" JIT call (brk #0xf00d, x16 = 1) understood by StikDebug's universal.js.
++// Regions are never unmapped (the debugger may be gone), they are recycled instead.
++// ---------------------------------------------------------------------------
++} // namespace virtmem
++#include <mach/mach.h>
++#include <mach/vm_map.h>
++#include <sys/sysctl.h>
++#include <cstring>
++#include <cstdlib>
++#include <mutex>
++
++extern "C" __attribute__((noinline, naked)) void *retrova_jit26_prepare_region(void *addr, size_t len)
++{
++	__asm__("mov x16, #1 \n"
++	        "brk #0xf00d \n"
++	        "ret");
++}
++
++namespace virtmem
++{
++
++static int iosMajorVersion()
++{
++	char buf[32] = {};
++	size_t len = sizeof(buf) - 1;
++	if (sysctlbyname("kern.osproductversion", buf, &len, nullptr, 0) != 0)
++		return 0;
++	return atoi(buf);
++}
++
++// Set RETROVA_JIT_MODE=legacy|txm to force a method (for testing)
++static bool useTxmJit()
++{
++	const char *mode = getenv("RETROVA_JIT_MODE");
++	if (mode != nullptr && strcmp(mode, "legacy") == 0)
++		return false;
++	if (mode != nullptr && strcmp(mode, "txm") == 0)
++		return true;
++	return iosMajorVersion() >= 26;
++}
++
++struct JitRegion {
++	void *rx;
++	void *rw;
++	size_t size;
++	bool inUse;
++};
++static JitRegion jitRegions[8];
++static std::mutex jitRegionsMutex;
++
++static void *allocateRx(size_t size)
++{
++	if (useTxmJit())
++	{
++		void *rx = retrova_jit26_prepare_region(nullptr, size);
++		if (rx == nullptr || (uintptr_t)rx == 0xE0000069)
++		{
++			ERROR_LOG(DYNAREC, "Retrova JIT: the debugger did not prepare a JIT region (is StikDebug using universal.js?)");
++			return nullptr;
++		}
++		return rx;
++	}
++	void *rx = mmap(nullptr, size, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANON, -1, 0);
++	if (rx == MAP_FAILED)
++	{
++		ERROR_LOG(DYNAREC, "Retrova JIT: mmap RX failed, errno %d (JIT not enabled?)", errno);
++		return nullptr;
++	}
++	return rx;
++}
++
++static void *remapRw(void *rx, size_t size)
++{
++	vm_address_t rw = 0;
++	vm_prot_t curProt, maxProt;
++	kern_return_t kr = vm_remap(mach_task_self(), &rw, size, 0, VM_FLAGS_ANYWHERE,
++			mach_task_self(), (vm_address_t)rx, FALSE, &curProt, &maxProt, VM_INHERIT_NONE);
++	if (kr != KERN_SUCCESS)
++	{
++		ERROR_LOG(DYNAREC, "Retrova JIT: vm_remap failed: %d", kr);
++		return nullptr;
++	}
++	kr = vm_protect(mach_task_self(), rw, size, FALSE, VM_PROT_READ | VM_PROT_WRITE);
++	if (kr != KERN_SUCCESS)
++	{
++		ERROR_LOG(DYNAREC, "Retrova JIT: vm_protect RW failed: %d", kr);
++		vm_deallocate(mach_task_self(), rw, size);
++		return nullptr;
++	}
++	return (void *)rw;
++}
++
++bool prepare_jit_block(void *code_area, size_t size, void **code_area_rw, ptrdiff_t *rx_offset)
++{
++	(void)code_area;
++	std::lock_guard<std::mutex> _(jitRegionsMutex);
++	// Recycle a free region of the same size
++	for (JitRegion& r : jitRegions)
++		if (r.rx != nullptr && !r.inUse && r.size == size)
++		{
++			r.inUse = true;
++			*code_area_rw = r.rw;
++			*rx_offset = (char *)r.rx - (char *)r.rw;
++			return true;
++		}
++	for (JitRegion& r : jitRegions)
++		if (r.rx == nullptr)
++		{
++			void *rx = allocateRx(size);
++			if (rx == nullptr)
++				return false;
++			void *rw = remapRw(rx, size);
++			if (rw == nullptr)
++				return false;
++			r = { rx, rw, size, true };
++			*code_area_rw = rw;
++			*rx_offset = (char *)rx - (char *)rw;
++			INFO_LOG(DYNAREC, "Retrova JIT (%s): rx %p rw %p size %zu", useTxmJit() ? "TXM" : "legacy", rx, rw, size);
++			return true;
++		}
++	ERROR_LOG(DYNAREC, "Retrova JIT: too many JIT regions");
++	return false;
++}
++
++void release_jit_block(void *code_area1, void *code_area2, size_t size)
++{
++	std::lock_guard<std::mutex> _(jitRegionsMutex);
++	for (JitRegion& r : jitRegions)
++		if (r.rx != nullptr && r.size == size
++				&& (r.rw == code_area1 || r.rw == code_area2 || r.rx == code_area1 || r.rx == code_area2))
++		{
++			r.inUse = false;
++			return;
++		}
++}
++
++#else // !TARGET_IPHONE
++
+ // Use two addr spaces: need to remap something twice, therefore use allocate_shared_filemem()
+ bool prepare_jit_block(void *code_area, size_t size, void **code_area_rw, ptrdiff_t *rx_offset)
+ {
+@@ -322,6 +466,7 @@ void release_jit_block(void *code_area1, void *code_area2, size_t size)
+ 	// keep code_area1 (RX) mapped since it's statically allocated
+ 	munmap(code_area2, size);
+ }
++#endif // TARGET_IPHONE
+ 
+ } // namespace virtmem
+ 
+diff --git a/core/rec-ARM64/rec_arm64.cpp b/core/rec-ARM64/rec_arm64.cpp
+index 426ddb4..77f1456 100644
+--- a/core/rec-ARM64/rec_arm64.cpp
++++ b/core/rec-ARM64/rec_arm64.cpp
+@@ -77,7 +77,9 @@ static DynaCode *writeStoreQueue64;
+ 
+ static void jitWriteProtect(Sh4CodeBuffer &codeBuffer, bool enable)
+ {
+-#ifdef TARGET_IPHONE
++#if defined(FEAT_NO_RWX_PAGES) && defined(TARGET_IPHONE)
++	(void)codeBuffer; (void)enable;
++#elif defined(TARGET_IPHONE)
+     if (enable)
+     	virtmem::region_set_exec(codeBuffer.getBase(), codeBuffer.getSize());
+     else

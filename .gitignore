@@ -1,0 +1,6 @@
+build/
+Vendor/Flycast.framework/
+Retrova.xcodeproj/
+Payload/
+*.ipa
+.DS_Store

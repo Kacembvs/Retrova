@@ -1,0 +1,588 @@
+// Rétrova — hôte libretro minimal pour iOS (OpenGL ES 3, AVAudioEngine, entrées tactiles et manettes).
+#import "RetrovaCore.h"
+#import <OpenGLES/ES3/gl.h>
+#import <OpenGLES/ES3/glext.h>
+#import <AVFoundation/AVFoundation.h>
+#import <sys/sysctl.h>
+#import <dlfcn.h>
+#import <os/lock.h>
+#import <stdatomic.h>
+#import <stdarg.h>
+#import "libretro.h"
+
+// ---------------------------------------------------------------------------
+#pragma mark - JIT
+
+int csops(pid_t pid, unsigned int ops, void *useraddr, size_t usersize);
+#define RETROVA_CS_OPS_STATUS 0
+#define RETROVA_CS_DEBUGGED   0x10000000
+
+BOOL RetrovaIsJITEnabled(void)
+{
+    int flags = 0;
+    if (csops(getpid(), RETROVA_CS_OPS_STATUS, &flags, sizeof(flags)) != 0)
+        return NO;
+    return (flags & RETROVA_CS_DEBUGGED) != 0;
+}
+
+NSInteger RetrovaIOSMajorVersion(void)
+{
+    return [NSProcessInfo processInfo].operatingSystemVersion.majorVersion;
+}
+
+// ---------------------------------------------------------------------------
+#pragma mark - Journal
+
+static FILE *gLogFile;
+
+NSString *RetrovaCoreLogPath(void)
+{
+    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    return [[docs stringByAppendingPathComponent:@"Journaux"] stringByAppendingPathComponent:@"flycast.log"];
+}
+
+static void openLog(void)
+{
+    if (gLogFile) return;
+    NSString *path = RetrovaCoreLogPath();
+    [[NSFileManager defaultManager] createDirectoryAtPath:[path stringByDeletingLastPathComponent]
+                              withIntermediateDirectories:YES attributes:nil error:nil];
+    gLogFile = fopen(path.fileSystemRepresentation, "w");
+}
+
+static void logLine(const char *prefix, const char *text)
+{
+    NSLog(@"[Retrova] %s%s", prefix, text);
+    if (gLogFile) {
+        fprintf(gLogFile, "%s%s%s", prefix, text, (text[0] && text[strlen(text) - 1] == '\n') ? "" : "\n");
+        fflush(gLogFile);
+    }
+}
+
+static void retrovaLog(const char *fmt, ...)
+{
+    char buf[2048];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    logLine("[app] ", buf);
+}
+
+static void coreLog(enum retro_log_level level, const char *fmt, ...)
+{
+    char buf[4096];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    static const char *prefixes[] = { "[debug] ", "[info] ", "[warn] ", "[error] " };
+    logLine(prefixes[level <= RETRO_LOG_ERROR ? level : RETRO_LOG_ERROR], buf);
+}
+
+// ---------------------------------------------------------------------------
+#pragma mark - Entrées
+
+static _Atomic uint16_t gButtons[4];
+static _Atomic int16_t gAnalog[4][2][2];
+static _Atomic int16_t gTriggers[4][2];
+
+void RetrovaSetButton(NSInteger player, RetrovaPadButton button, BOOL pressed)
+{
+    if (player < 0 || player > 3 || button < 0 || button > 15) return;
+    uint16_t bit = (uint16_t)(1u << button);
+    if (pressed) atomic_fetch_or(&gButtons[player], bit);
+    else atomic_fetch_and(&gButtons[player], (uint16_t)~bit);
+}
+
+static int16_t toAxis(float v)
+{
+    if (v > 1.f) v = 1.f;
+    if (v < -1.f) v = -1.f;
+    return (int16_t)(v * 32767.f);
+}
+
+void RetrovaSetAnalog(NSInteger player, NSInteger stick, float x, float y)
+{
+    if (player < 0 || player > 3 || stick < 0 || stick > 1) return;
+    atomic_store(&gAnalog[player][stick][0], toAxis(x));
+    atomic_store(&gAnalog[player][stick][1], toAxis(y));
+}
+
+void RetrovaSetTrigger(NSInteger player, BOOL right, float value)
+{
+    if (player < 0 || player > 3) return;
+    if (value < 0.f) value = 0.f;
+    atomic_store(&gTriggers[player][right ? 1 : 0], toAxis(value));
+}
+
+void RetrovaResetInput(void)
+{
+    for (int p = 0; p < 4; p++) {
+        atomic_store(&gButtons[p], 0);
+        for (int s = 0; s < 2; s++) {
+            atomic_store(&gAnalog[p][s][0], 0);
+            atomic_store(&gAnalog[p][s][1], 0);
+            atomic_store(&gTriggers[p][s], 0);
+        }
+    }
+}
+
+static void inputPoll(void) {}
+
+static int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id)
+{
+    if (port > 3) return 0;
+    uint16_t buttons = atomic_load(&gButtons[port]);
+    switch (device) {
+        case RETRO_DEVICE_JOYPAD:
+            if (id == RETRO_DEVICE_ID_JOYPAD_MASK) return (int16_t)buttons;
+            if (id > 15) return 0;
+            return (buttons >> id) & 1;
+        case RETRO_DEVICE_ANALOG:
+            if (index == RETRO_DEVICE_INDEX_ANALOG_BUTTON) {
+                if (id == RETRO_DEVICE_ID_JOYPAD_L2 || id == RETRO_DEVICE_ID_JOYPAD_R2) {
+                    int side = id == RETRO_DEVICE_ID_JOYPAD_R2 ? 1 : 0;
+                    int16_t v = atomic_load(&gTriggers[port][side]);
+                    if (v == 0 && ((buttons >> id) & 1)) v = 0x7fff;
+                    return v;
+                }
+                if (id < 16) return ((buttons >> id) & 1) ? 0x7fff : 0;
+                return 0;
+            }
+            if (index > 1 || id > 1) return 0;
+            return atomic_load(&gAnalog[port][index][id]);
+        default:
+            return 0;
+    }
+}
+
+// ---------------------------------------------------------------------------
+#pragma mark - Audio
+
+#define RING_FRAMES 32768
+static int16_t gRing[RING_FRAMES * 2];
+static uint32_t gReadPos, gWritePos;
+static os_unfair_lock gRingLock = OS_UNFAIR_LOCK_INIT;
+
+static void ringReset(void)
+{
+    os_unfair_lock_lock(&gRingLock);
+    gReadPos = gWritePos = 0;
+    os_unfair_lock_unlock(&gRingLock);
+}
+
+static size_t audioBatch(const int16_t *data, size_t frames)
+{
+    os_unfair_lock_lock(&gRingLock);
+    for (size_t i = 0; i < frames; i++) {
+        uint32_t next = (gWritePos + 1) % RING_FRAMES;
+        if (next == gReadPos) break; // tampon plein : on jette
+        gRing[gWritePos * 2] = data[i * 2];
+        gRing[gWritePos * 2 + 1] = data[i * 2 + 1];
+        gWritePos = next;
+    }
+    os_unfair_lock_unlock(&gRingLock);
+    return frames;
+}
+
+static void audioSample(int16_t left, int16_t right)
+{
+    int16_t d[2] = { left, right };
+    audioBatch(d, 1);
+}
+
+// ---------------------------------------------------------------------------
+#pragma mark - Vidéo (rendu matériel GLES3)
+
+static struct retro_hw_render_callback gHW;
+static BOOL gHWRequested;
+static GLuint gFBO, gColorTex, gDepthRB;
+static unsigned gFrameW, gFrameH;
+static float gAspect = 4.f / 3.f;
+static NSString *gSystemDir, *gSaveDir;
+static struct retro_game_geometry gGeometry;
+
+static uintptr_t getCurrentFramebuffer(void) { return gFBO; }
+
+static retro_proc_address_t getProcAddress(const char *sym)
+{
+    return (retro_proc_address_t)dlsym(RTLD_DEFAULT, sym);
+}
+
+static void videoRefresh(const void *data, unsigned width, unsigned height, size_t pitch)
+{
+    (void)pitch;
+    if (data == RETRO_HW_FRAME_BUFFER_VALID) {
+        gFrameW = width;
+        gFrameH = height;
+    }
+    // data == NULL : image dupliquée, on garde la précédente.
+}
+
+static void createFramebuffer(unsigned width, unsigned height)
+{
+    if (gFBO) {
+        glDeleteFramebuffers(1, &gFBO);
+        glDeleteTextures(1, &gColorTex);
+        if (gDepthRB) glDeleteRenderbuffers(1, &gDepthRB);
+        gFBO = gColorTex = gDepthRB = 0;
+    }
+    glGenTextures(1, &gColorTex);
+    glBindTexture(GL_TEXTURE_2D, gColorTex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)width, (GLsizei)height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+
+    glGenFramebuffers(1, &gFBO);
+    glBindFramebuffer(GL_FRAMEBUFFER, gFBO);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, gColorTex, 0);
+
+    if (gHW.depth || gHW.stencil) {
+        glGenRenderbuffers(1, &gDepthRB);
+        glBindRenderbuffer(GL_RENDERBUFFER, gDepthRB);
+        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, (GLsizei)width, (GLsizei)height);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, gDepthRB);
+        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, gDepthRB);
+    }
+    GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (status != GL_FRAMEBUFFER_COMPLETE)
+        retrovaLog("Framebuffer incomplet: 0x%x", status);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    retrovaLog("Framebuffer %ux%u créé", width, height);
+}
+
+// ---------------------------------------------------------------------------
+#pragma mark - Environnement libretro
+
+static bool environment(unsigned cmd, void *data)
+{
+    switch (cmd) {
+        case RETRO_ENVIRONMENT_GET_LOG_INTERFACE:
+            ((struct retro_log_callback *)data)->log = coreLog;
+            return true;
+        case RETRO_ENVIRONMENT_GET_CAN_DUPE:
+            *(bool *)data = true;
+            return true;
+        case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
+            return true;
+        case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
+            *(const char **)data = gSystemDir.fileSystemRepresentation;
+            return true;
+        case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
+        case RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY:
+            *(const char **)data = gSaveDir.fileSystemRepresentation;
+            return true;
+        case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:
+            *(unsigned *)data = RETRO_HW_CONTEXT_OPENGLES3;
+            return true;
+        case RETRO_ENVIRONMENT_SET_HW_RENDER: {
+            struct retro_hw_render_callback *cb = data;
+            retrovaLog("SET_HW_RENDER type=%d version=%u.%u", cb->context_type, cb->version_major, cb->version_minor);
+            if (cb->context_type != RETRO_HW_CONTEXT_OPENGLES3
+                && cb->context_type != RETRO_HW_CONTEXT_OPENGLES2
+                && cb->context_type != RETRO_HW_CONTEXT_OPENGLES_VERSION)
+                return false;
+            cb->get_current_framebuffer = getCurrentFramebuffer;
+            cb->get_proc_address = getProcAddress;
+            gHW = *cb;
+            gHWRequested = YES;
+            return true;
+        }
+        case RETRO_ENVIRONMENT_GET_JIT_CAPABLE:
+            *(bool *)data = RetrovaIsJITEnabled();
+            return true;
+        case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
+            return true;
+        case RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE:
+            if (data) *(int *)data = 3;
+            return true;
+        case RETRO_ENVIRONMENT_GET_LANGUAGE:
+            *(unsigned *)data = RETRO_LANGUAGE_FRENCH;
+            return true;
+        case RETRO_ENVIRONMENT_SET_GEOMETRY: {
+            const struct retro_game_geometry *geo = data;
+            gGeometry = *geo;
+            if (geo->aspect_ratio > 0) gAspect = geo->aspect_ratio;
+            return true;
+        }
+        case RETRO_ENVIRONMENT_SET_MESSAGE: {
+            const struct retro_message *msg = data;
+            if (msg && msg->msg) retrovaLog("Message du cœur: %s", msg->msg);
+            return true;
+        }
+        case RETRO_ENVIRONMENT_SET_MESSAGE_EXT: {
+            const struct retro_message_ext *msg = data;
+            if (msg && msg->msg) retrovaLog("Message du cœur: %s", msg->msg);
+            return true;
+        }
+        case RETRO_ENVIRONMENT_GET_VARIABLE:
+            // Pour l'instant : valeurs par défaut du cœur (réglages à venir).
+            return false;
+        case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
+            *(bool *)data = false;
+            return true;
+        default:
+            return false;
+    }
+}
+
+// ---------------------------------------------------------------------------
+#pragma mark - Contrôleur d'émulation
+
+@interface RetrovaEmulatorViewController ()
+@property (nonatomic, copy) NSString *gamePath;
+@property (nonatomic, strong) EAGLContext *glContext;
+@property (nonatomic, strong) AVAudioEngine *audioEngine;
+@property (nonatomic, readwrite) BOOL running;
+@property (nonatomic) BOOL gameLoaded;
+@property (nonatomic) BOOL didStart;
+@end
+
+@implementation RetrovaEmulatorViewController
+
+- (instancetype)initWithGamePath:(NSString *)gamePath systemDirectory:(NSString *)systemDirectory saveDirectory:(NSString *)saveDirectory
+{
+    if ((self = [super initWithNibName:nil bundle:nil])) {
+        _gamePath = [gamePath copy];
+        gSystemDir = [systemDirectory copy];
+        gSaveDir = [saveDirectory copy];
+    }
+    return self;
+}
+
+- (void)viewDidLoad
+{
+    [super viewDidLoad];
+    self.view.backgroundColor = UIColor.blackColor;
+    self.preferredFramesPerSecond = 60;
+    self.pauseOnWillResignActive = YES;
+    self.resumeOnDidBecomeActive = YES;
+
+    self.glContext = [[EAGLContext alloc] initWithAPI:kEAGLRenderingAPIOpenGLES3];
+    GLKView *view = (GLKView *)self.view;
+    view.context = self.glContext;
+    view.drawableColorFormat = GLKViewDrawableColorFormatRGBA8888;
+    view.drawableDepthFormat = GLKViewDrawableDepthFormatNone;
+    view.multipleTouchEnabled = YES;
+    self.paused = YES;
+}
+
+- (void)viewDidAppear:(BOOL)animated
+{
+    [super viewDidAppear:animated];
+    if (!self.didStart) {
+        self.didStart = YES;
+        [self startCore];
+    }
+}
+
+- (void)fail:(NSString *)message
+{
+    retrovaLog("ERREUR: %s", message.UTF8String);
+    if (self.onError) self.onError(message);
+}
+
+- (void)startCore
+{
+    openLog();
+    retrovaLog("Démarrage — iOS %ld, JIT %s", (long)RetrovaIOSMajorVersion(), RetrovaIsJITEnabled() ? "actif" : "inactif");
+    retrovaLog("Jeu: %s", self.gamePath.UTF8String);
+
+    if (!RetrovaIsJITEnabled()) {
+        [self fail:@"Le JIT n'est pas actif. Lance Rétrova depuis StikDebug (script universal.js)."];
+        return;
+    }
+
+    [EAGLContext setCurrentContext:self.glContext];
+    gHWRequested = NO;
+    memset(&gHW, 0, sizeof(gHW));
+    gFrameW = gFrameH = 0;
+    RetrovaResetInput();
+    ringReset();
+
+    retro_set_environment(environment);
+    retro_set_video_refresh(videoRefresh);
+    retro_set_audio_sample(audioSample);
+    retro_set_audio_sample_batch(audioBatch);
+    retro_set_input_poll(inputPoll);
+    retro_set_input_state(inputState);
+    retro_init();
+
+    struct retro_game_info info = { self.gamePath.fileSystemRepresentation, NULL, 0, NULL };
+    if (!retro_load_game(&info)) {
+        retro_deinit();
+        [self fail:@"Le jeu n'a pas pu être chargé. Vérifie le fichier et le BIOS, puis consulte le journal."];
+        return;
+    }
+    self.gameLoaded = YES;
+    if (!gHWRequested) {
+        [self stopEmulation];
+        [self fail:@"Le cœur n'a pas demandé de rendu OpenGL ES."];
+        return;
+    }
+
+    struct retro_system_av_info av;
+    memset(&av, 0, sizeof(av));
+    retro_get_system_av_info(&av);
+    gGeometry = av.geometry;
+    if (av.geometry.aspect_ratio > 0) gAspect = av.geometry.aspect_ratio;
+    unsigned maxW = av.geometry.max_width ? av.geometry.max_width : 1920;
+    unsigned maxH = av.geometry.max_height ? av.geometry.max_height : 1440;
+    retrovaLog("AV: %ux%u (max %ux%u) %.2f fps, %.0f Hz", av.geometry.base_width, av.geometry.base_height,
+               maxW, maxH, av.timing.fps, av.timing.sample_rate);
+    createFramebuffer(maxW, maxH);
+    if (gHW.context_reset) gHW.context_reset();
+
+    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    [self startAudioWithRate:av.timing.sample_rate > 0 ? av.timing.sample_rate : 44100];
+
+    self.running = YES;
+    self.paused = NO;
+    if (self.onStarted) self.onStarted();
+}
+
+- (void)startAudioWithRate:(double)rate
+{
+    [[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback
+                                            mode:AVAudioSessionModeDefault
+                                         options:AVAudioSessionCategoryOptionMixWithOthers
+                                           error:nil];
+    [[AVAudioSession sharedInstance] setPreferredIOBufferDuration:0.010 error:nil];
+    [[AVAudioSession sharedInstance] setActive:YES error:nil];
+
+    AVAudioFormat *format = [[AVAudioFormat alloc] initStandardFormatWithSampleRate:rate channels:2];
+    AVAudioSourceNode *source = [[AVAudioSourceNode alloc] initWithFormat:format renderBlock:
+        ^OSStatus(BOOL *isSilence, const AudioTimeStamp *timestamp, AVAudioFrameCount frameCount, AudioBufferList *outputData) {
+            float *left = outputData->mBuffers[0].mData;
+            float *right = outputData->mNumberBuffers > 1 ? outputData->mBuffers[1].mData : NULL;
+            os_unfair_lock_lock(&gRingLock);
+            for (AVAudioFrameCount i = 0; i < frameCount; i++) {
+                float l = 0, r = 0;
+                if (gReadPos != gWritePos) {
+                    l = gRing[gReadPos * 2] / 32768.f;
+                    r = gRing[gReadPos * 2 + 1] / 32768.f;
+                    gReadPos = (gReadPos + 1) % RING_FRAMES;
+                }
+                left[i] = l;
+                if (right) right[i] = r;
+            }
+            os_unfair_lock_unlock(&gRingLock);
+            return noErr;
+        }];
+    AVAudioEngine *engine = [[AVAudioEngine alloc] init];
+    [engine attachNode:source];
+    [engine connect:source to:engine.mainMixerNode format:format];
+    NSError *error = nil;
+    if (![engine startAndReturnError:&error])
+        retrovaLog("Audio: échec du démarrage: %s", error.localizedDescription.UTF8String);
+    self.audioEngine = engine;
+}
+
+- (void)glkView:(GLKView *)view drawInRect:(CGRect)rect
+{
+    if (!self.running) {
+        glClearColor(0, 0, 0, 1);
+        glClear(GL_COLOR_BUFFER_BIT);
+        return;
+    }
+    retro_run();
+
+    [view bindDrawable];
+    GLint drawFBO = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &drawFBO);
+    glDisable(GL_SCISSOR_TEST);
+    glViewport(0, 0, (GLsizei)view.drawableWidth, (GLsizei)view.drawableHeight);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    if (gFrameW == 0 || gFrameH == 0) return;
+
+    float dw = (float)view.drawableWidth, dh = (float)view.drawableHeight;
+    float w = dw, h = dw / gAspect;
+    if (h > dh) { h = dh; w = dh * gAspect; }
+    GLint x0 = (GLint)((dw - w) / 2), y0 = (GLint)((dh - h) / 2);
+    GLint x1 = x0 + (GLint)w, y1 = y0 + (GLint)h;
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, gFBO);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)drawFBO);
+    if (gHW.bottom_left_origin)
+        glBlitFramebuffer(0, 0, gFrameW, gFrameH, x0, y0, x1, y1, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    else
+        glBlitFramebuffer(0, 0, gFrameW, gFrameH, x0, y1, x1, y0, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)drawFBO);
+}
+
+- (void)pauseEmulation
+{
+    self.paused = YES;
+    [self.audioEngine pause];
+}
+
+- (void)resumeEmulation
+{
+    if (!self.running) return;
+    ringReset();
+    [self.audioEngine startAndReturnError:nil];
+    self.paused = NO;
+}
+
+- (BOOL)saveStateToPath:(NSString *)path
+{
+    if (!self.running) return NO;
+    [EAGLContext setCurrentContext:self.glContext];
+    size_t size = retro_serialize_size();
+    if (size == 0) return NO;
+    NSMutableData *data = [NSMutableData dataWithLength:size];
+    if (!retro_serialize(data.mutableBytes, size)) return NO;
+    [[NSFileManager defaultManager] createDirectoryAtPath:[path stringByDeletingLastPathComponent]
+                              withIntermediateDirectories:YES attributes:nil error:nil];
+    BOOL ok = [data writeToFile:path atomically:YES];
+    retrovaLog("Sauvegarde d'état (%zu octets): %s", size, ok ? "ok" : "échec");
+    return ok;
+}
+
+- (BOOL)loadStateFromPath:(NSString *)path
+{
+    if (!self.running) return NO;
+    NSData *data = [NSData dataWithContentsOfFile:path];
+    if (!data) return NO;
+    [EAGLContext setCurrentContext:self.glContext];
+    BOOL ok = retro_unserialize(data.bytes, data.length);
+    retrovaLog("Chargement d'état: %s", ok ? "ok" : "échec");
+    return ok;
+}
+
+- (UIImage *)snapshot
+{
+    return ((GLKView *)self.view).snapshot;
+}
+
+- (void)stopEmulation
+{
+    self.paused = YES;
+    [self.audioEngine stop];
+    self.audioEngine = nil;
+    if (!self.gameLoaded) return;
+    [EAGLContext setCurrentContext:self.glContext];
+    if (gHW.context_destroy) gHW.context_destroy();
+    retro_unload_game();
+    retro_deinit();
+    self.gameLoaded = NO;
+    self.running = NO;
+    if (gFBO) {
+        glDeleteFramebuffers(1, &gFBO);
+        glDeleteTextures(1, &gColorTex);
+        if (gDepthRB) glDeleteRenderbuffers(1, &gDepthRB);
+        gFBO = gColorTex = gDepthRB = 0;
+    }
+    RetrovaResetInput();
+    retrovaLog("Émulation arrêtée");
+}
+
+- (void)dealloc
+{
+    [self stopEmulation];
+}
+
+@end
