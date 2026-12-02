@@ -1,0 +1,62 @@
+// Rétrova — pont entre l'interface Swift et les cœurs libretro (Flycast pour la Dreamcast).
+#import <UIKit/UIKit.h>
+#import <GLKit/GLKit.h>
+
+NS_ASSUME_NONNULL_BEGIN
+
+/// Boutons, par position (valeurs = RETRO_DEVICE_ID_JOYPAD_*).
+typedef NS_ENUM(NSInteger, RetrovaPadButton) {
+    RetrovaPadButtonFaceBottom = 0,  // libretro B  → Dreamcast A
+    RetrovaPadButtonFaceLeft   = 1,  // libretro Y  → Dreamcast X
+    RetrovaPadButtonSelect     = 2,
+    RetrovaPadButtonStart      = 3,
+    RetrovaPadButtonUp         = 4,
+    RetrovaPadButtonDown       = 5,
+    RetrovaPadButtonLeft       = 6,
+    RetrovaPadButtonRight      = 7,
+    RetrovaPadButtonFaceRight  = 8,  // libretro A  → Dreamcast B
+    RetrovaPadButtonFaceTop    = 9,  // libretro X  → Dreamcast Y
+    RetrovaPadButtonShoulderL  = 10,
+    RetrovaPadButtonShoulderR  = 11,
+    RetrovaPadButtonTriggerL   = 12, // libretro L2 → gâchette L
+    RetrovaPadButtonTriggerR   = 13, // libretro R2 → gâchette R
+};
+
+/// Vrai si un débogueur (StikDebug) est attaché : le JIT est alors utilisable.
+BOOL RetrovaIsJITEnabled(void);
+
+/// Version majeure d'iOS (26, 27…).
+NSInteger RetrovaIOSMajorVersion(void);
+
+void RetrovaSetButton(NSInteger player, RetrovaPadButton button, BOOL pressed);
+/// x, y entre -1 et 1 (y positif = bas).
+void RetrovaSetAnalog(NSInteger player, NSInteger stick, float x, float y);
+/// Valeur analogique des gâchettes, entre 0 et 1.
+void RetrovaSetTrigger(NSInteger player, BOOL right, float value);
+void RetrovaResetInput(void);
+
+/// Chemin du journal du cœur (Documents/Journaux/flycast.log).
+NSString *RetrovaCoreLogPath(void);
+
+@interface RetrovaEmulatorViewController : GLKViewController
+
+- (instancetype)initWithGamePath:(NSString *)gamePath
+                 systemDirectory:(NSString *)systemDirectory
+                   saveDirectory:(NSString *)saveDirectory NS_DESIGNATED_INITIALIZER;
+- (instancetype)initWithNibName:(nullable NSString *)nibNameOrNil bundle:(nullable NSBundle *)nibBundleOrNil NS_UNAVAILABLE;
+- (instancetype)initWithCoder:(NSCoder *)coder NS_UNAVAILABLE;
+
+@property (nonatomic, copy, nullable) void (^onError)(NSString *message);
+@property (nonatomic, copy, nullable) void (^onStarted)(void);
+@property (nonatomic, readonly) BOOL running;
+
+- (void)pauseEmulation;
+- (void)resumeEmulation;
+- (BOOL)saveStateToPath:(NSString *)path;
+- (BOOL)loadStateFromPath:(NSString *)path;
+- (nullable UIImage *)snapshot;
+- (void)stopEmulation;
+
+@end
+
+NS_ASSUME_NONNULL_END
