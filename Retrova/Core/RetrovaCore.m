@@ -11,6 +11,8 @@
 #import <signal.h>
 #import <sys/ucontext.h>
 #import <execinfo.h>
+#import <mach/mach.h>
+#import <pthread.h>
 #import "libretro.h"
 
 // ---------------------------------------------------------------------------
@@ -161,10 +163,14 @@ static void crashDescribeAddress(const char *label, uintptr_t addr)
     crashWrite(line);
 }
 
+static volatile bool gInMachBridge;
+static volatile bool gMachBridgeUnresolved;
+
 static void crashHandler(int sig, siginfo_t *info, void *context)
 {
     ucontext_t *uc = (ucontext_t *)context;
     char line[256];
+    if (gInMachBridge) crashWrite("\n[CRASH] (faute non résolue par Flycast, reçue via Mach)");
     snprintf(line, sizeof(line), "\n[CRASH] signal %d, adresse fautive 0x%lx, code %d\n",
              sig, (unsigned long)(info ? (uintptr_t)info->si_addr : 0), info ? info->si_code : 0);
     crashWrite(line);
@@ -200,6 +206,10 @@ static void crashHandler(int sig, siginfo_t *info, void *context)
         }
     }
     crashWrite("[CRASH] fin du rapport\n");
+    if (gInMachBridge) {
+        gMachBridgeUnresolved = true;
+        return;
+    }
     signal(sig, SIG_DFL);
     raise(sig);
 }
@@ -220,6 +230,136 @@ static void installCrashLogger(void)
     static char altStack[64 * 1024];
     stack_t ss = { .ss_sp = altStack, .ss_size = sizeof(altStack), .ss_flags = 0 };
     sigaltstack(&ss, NULL);
+}
+
+// ---------------------------------------------------------------------------
+#pragma mark - Pont d'exceptions Mach (fautes mémoire → gestionnaire de Flycast)
+//
+// Flycast s'appuie sur des fautes mémoire volontaires (table de saut allouée à la demande,
+// accès mémoire rapides, protection du code et des textures). Quand StikDebug est attaché,
+// c'est lui qui reçoit ces fautes et il ne les renvoie pas correctement : la même faute se
+// répète à l'infini (écran noir). On reprend donc EXC_BAD_ACCESS au niveau de la tâche
+// (StikDebug garde les points d'arrêt pour le JIT) et on appelle nous-mêmes le gestionnaire
+// SIGSEGV de Flycast avec l'état du thread fautif.
+
+#pragma pack(4)
+typedef struct {
+    mach_msg_header_t Head;
+    mach_msg_body_t msgh_body;
+    mach_msg_port_descriptor_t thread;
+    mach_msg_port_descriptor_t task;
+    NDR_record_t NDR;
+    exception_type_t exception;
+    mach_msg_type_number_t codeCnt;
+    int64_t code[2];
+    char padding[512];
+} RetrovaExcRequest;
+
+typedef struct {
+    mach_msg_header_t Head;
+    NDR_record_t NDR;
+    kern_return_t RetCode;
+} RetrovaExcReply;
+#pragma pack()
+
+static mach_port_t gExcPort = MACH_PORT_NULL;
+static unsigned long gBridgedFaults;
+
+static kern_return_t handleBadAccess(mach_port_t thread, int64_t faultAddress)
+{
+    arm_thread_state64_t state;
+    mach_msg_type_number_t count = ARM_THREAD_STATE64_COUNT;
+    if (thread_get_state(thread, ARM_THREAD_STATE64, (thread_state_t)&state, &count) != KERN_SUCCESS)
+        return KERN_FAILURE;
+
+    struct __darwin_mcontext64 mcontext;
+    memset(&mcontext, 0, sizeof(mcontext));
+    mcontext.__ss = state;
+    mcontext.__es.__far = (uint64_t)faultAddress;
+    ucontext_t uc;
+    memset(&uc, 0, sizeof(uc));
+    uc.uc_mcontext = &mcontext;
+    siginfo_t si;
+    memset(&si, 0, sizeof(si));
+    si.si_signo = SIGSEGV;
+    si.si_addr = (void *)faultAddress;
+
+    struct sigaction current;
+    if (sigaction(SIGSEGV, NULL, &current) != 0 || !(current.sa_flags & SA_SIGINFO) || current.sa_sigaction == NULL)
+        return KERN_FAILURE;
+
+    gMachBridgeUnresolved = false;
+    gInMachBridge = true;
+    current.sa_sigaction(SIGSEGV, &si, &uc);
+    gInMachBridge = false;
+    if (gMachBridgeUnresolved)
+        return KERN_FAILURE;
+
+    if (thread_set_state(thread, ARM_THREAD_STATE64, (thread_state_t)&mcontext.__ss, ARM_THREAD_STATE64_COUNT) != KERN_SUCCESS)
+        return KERN_FAILURE;
+    gBridgedFaults++;
+    if (gBridgedFaults == 1 || gBridgedFaults == 100 || gBridgedFaults == 10000)
+        retrovaLog("Pont Mach : %lu fautes mémoire traitées", gBridgedFaults);
+    return KERN_SUCCESS;
+}
+
+static void *exceptionThread(void *arg)
+{
+    (void)arg;
+    pthread_setname_np("Retrova exceptions");
+    for (;;) {
+        RetrovaExcRequest request;
+        memset(&request, 0, sizeof(request));
+        kern_return_t kr = mach_msg(&request.Head, MACH_RCV_MSG, 0, sizeof(request), gExcPort,
+                                    MACH_MSG_TIMEOUT_NONE, MACH_PORT_NULL);
+        if (kr != KERN_SUCCESS) {
+            retrovaLog("Pont Mach : mach_msg en réception a échoué (%d)", kr);
+            continue;
+        }
+        kern_return_t result = KERN_FAILURE;
+        // 2405 = mach_exception_raise (EXCEPTION_DEFAULT | MACH_EXCEPTION_CODES)
+        if (request.Head.msgh_id == 2405 && request.exception == EXC_BAD_ACCESS && request.codeCnt >= 2)
+            result = handleBadAccess(request.thread.name, request.code[1]);
+
+        mach_port_deallocate(mach_task_self(), request.thread.name);
+        mach_port_deallocate(mach_task_self(), request.task.name);
+
+        RetrovaExcReply reply;
+        memset(&reply, 0, sizeof(reply));
+        reply.Head.msgh_bits = MACH_MSGH_BITS(MACH_MSGH_BITS_REMOTE(request.Head.msgh_bits), 0);
+        reply.Head.msgh_remote_port = request.Head.msgh_remote_port;
+        reply.Head.msgh_local_port = MACH_PORT_NULL;
+        reply.Head.msgh_size = sizeof(reply);
+        reply.Head.msgh_id = request.Head.msgh_id + 100;
+        reply.NDR = NDR_record;
+        reply.RetCode = result;
+        mach_msg(&reply.Head, MACH_SEND_MSG, sizeof(reply), 0, MACH_PORT_NULL, MACH_MSG_TIMEOUT_NONE, MACH_PORT_NULL);
+    }
+    return NULL;
+}
+
+static void installMachFaultBridge(void)
+{
+    if (gExcPort == MACH_PORT_NULL) {
+        mach_port_t port;
+        if (mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &port) != KERN_SUCCESS
+            || mach_port_insert_right(mach_task_self(), port, port, MACH_MSG_TYPE_MAKE_SEND) != KERN_SUCCESS) {
+            retrovaLog("Pont Mach : création du port impossible");
+            return;
+        }
+        gExcPort = port;
+        pthread_t thread;
+        pthread_create(&thread, NULL, exceptionThread, NULL);
+        pthread_detach(thread);
+    }
+    // Remplace (ou ré-affirme) seulement EXC_BAD_ACCESS ; les points d'arrêt restent au débogueur.
+    kern_return_t kr = task_set_exception_ports(mach_task_self(), EXC_MASK_BAD_ACCESS, gExcPort,
+                                                (exception_behavior_t)(EXCEPTION_DEFAULT | MACH_EXCEPTION_CODES),
+                                                ARM_THREAD_STATE64);
+    retrovaLog("Pont Mach des fautes mémoire : %s (%d)", kr == KERN_SUCCESS ? "installé" : "échec", kr);
+    struct sigaction current;
+    sigaction(SIGSEGV, NULL, &current);
+    retrovaLog("Gestionnaire SIGSEGV actuel : %s", current.sa_sigaction == crashHandler ? "Rétrova (Flycast n'en a pas installé !)" : "Flycast");
 }
 
 // ---------------------------------------------------------------------------
@@ -586,6 +726,7 @@ static bool environment(unsigned cmd, void *data)
     if (gHW.context_reset) gHW.context_reset();
 
     retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    installMachFaultBridge();
     [self startAudioWithRate:av.timing.sample_rate > 0 ? av.timing.sample_rate : 44100];
 
     self.running = YES;
