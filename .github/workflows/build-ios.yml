@@ -29,6 +29,21 @@ jobs:
         if: steps.cache-core.outputs.cache-hit != 'true'
         run: bash scripts/build_flycast_ios.sh
 
+      - name: Cache CHD/7z library
+        id: cache-chd
+        uses: actions/cache@v4
+        with:
+          path: Vendor/chd
+          key: chd-ios-${{ hashFiles('scripts/build_chd_lib.sh', 'chdtool/**', 'Retrova/Core/Retrova7z.h') }}
+
+      - name: Build CHD/7z library (MAME CHD engine + LZMA SDK)
+        if: steps.cache-chd.outputs.cache-hit != 'true'
+        run: |
+          SDK="$(xcrun -sdk iphoneos --show-sdk-path)"
+          CC="$(xcrun -sdk iphoneos -f clang)" CXX="$(xcrun -sdk iphoneos -f clang++)" AR="$(xcrun -sdk iphoneos -f ar)" \
+          CFLAGS_EXTRA="-isysroot $SDK -arch arm64 -miphoneos-version-min=16.0" \
+          bash scripts/build_chd_lib.sh "$PWD/Vendor/chd"
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

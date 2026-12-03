@@ -162,6 +162,14 @@ struct LibraryView: View {
             Spacer()
             if library.isImporting { ProgressView().tint(Theme.accent) }
         }
+        if let text = library.progressText {
+            Label(text, systemImage: "arrow.triangle.2.circlepath")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.accent)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
+        }
         if library.games.isEmpty {
             EmptyLibraryCard { importFolder = false; showImporter = true }
         } else {

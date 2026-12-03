@@ -1,17 +1,17 @@
 // Rétrova — extraction d'archives .7z (LZMA SDK, domaine public).
 // Chaque « dossier » 7z est décodé en mémoire puis écrit fichier par fichier.
 #include "Retrova7z.h"
-#include "../Vendor/LZMA/Precomp.h"
+#include "Precomp.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
 #include <sys/stat.h>
-#include "../Vendor/LZMA/7z.h"
-#include "../Vendor/LZMA/7zAlloc.h"
-#include "../Vendor/LZMA/7zBuf.h"
-#include "../Vendor/LZMA/7zCrc.h"
-#include "../Vendor/LZMA/7zFile.h"
+#include "7z.h"
+#include "7zAlloc.h"
+#include "7zBuf.h"
+#include "7zCrc.h"
+#include "7zFile.h"
 
 static const ISzAlloc kAlloc = { SzAlloc, SzFree };
 static const ISzAlloc kAllocTemp = { SzAllocTemp, SzFreeTemp };

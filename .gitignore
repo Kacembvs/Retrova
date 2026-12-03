@@ -4,3 +4,4 @@ Retrova.xcodeproj/
 Payload/
 *.ipa
 .DS_Store
+Vendor/chd/

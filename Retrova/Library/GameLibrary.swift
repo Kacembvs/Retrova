@@ -117,11 +117,59 @@ final class GameLibrary: ObservableObject {
     }
 
     @Published private(set) var isImporting = false
+    @Published private(set) var progressText: String?
+
+    /// Convertit en .chd les jeux déjà présents (.cue/.gdi/.iso rangés dans leur dossier).
+    func convertExistingToCHD() {
+        isImporting = true
+        Task.detached(priority: .userInitiated) {
+            let fm = FileManager.default
+            let root = Storage.dreamcastGames
+            let folders = ((try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])) ?? [])
+                .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+            var result = CHDConverter.Result()
+            let report: (String) -> Void = { text in Task { @MainActor in self.progressText = text.isEmpty ? nil : text } }
+            for folder in folders {
+                let r = CHDConverter.convertFolder(folder, progress: report)
+                result.converted += r.converted
+                result.savedBytes += r.savedBytes
+                result.errors += r.errors
+            }
+            // .cue/.gdi/.iso posés directement à la racine
+            let loose = ((try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [])
+                .filter { CHDConverter.convertible.contains($0.pathExtension.lowercased()) && DiscSheet.missingFiles(for: $0).isEmpty }
+            for sheet in loose {
+                let name = sheet.deletingPathExtension().lastPathComponent
+                let output = root.appendingPathComponent(name + ".chd")
+                let refs = DiscSheet.referencedFiles(in: sheet).map { sheet.deletingLastPathComponent().appendingPathComponent($0) }
+                let before = ([sheet] + refs).reduce(Int64(0)) { $0 + ((try? fm.attributesOfItem(atPath: $1.path)[.size] as? Int64) ?? 0) }
+                if let error = CHDConverter.convert(sheet, to: output, onProgress: { c, _ in report("Conversion CHD — \(name) : \(Int(c * 100)) %") }) {
+                    result.errors.append("\(sheet.lastPathComponent) : \(error)")
+                } else {
+                    result.converted += 1
+                    let after = (try? fm.attributesOfItem(atPath: output.path)[.size] as? Int64) ?? 0
+                    result.savedBytes += before - after
+                    ([sheet] + refs).forEach { try? fm.removeItem(at: $0) }
+                }
+            }
+            report("")
+            let saved = ByteCountFormatter.string(fromByteCount: max(0, result.savedBytes), countStyle: .file)
+            var message = result.converted == 0 ? "Aucun jeu à convertir (les .cdi ne sont pas convertibles)." : "\(result.converted) jeu\(result.converted > 1 ? "x" : "") converti\(result.converted > 1 ? "s" : "") en CHD, \(saved) gagnés."
+            if !result.errors.isEmpty { message += "\n\n" + result.errors.joined(separator: "\n") }
+            await MainActor.run {
+                self.isImporting = false
+                self.lastImportMessage = message
+                self.refresh()
+            }
+        }
+    }
 
     func importFiles(_ urls: [URL]) {
         isImporting = true
         Task.detached(priority: .userInitiated) {
-            let message = GameImporter.run(urls)
+            let message = GameImporter.run(urls) { text in
+                Task { @MainActor in self.progressText = text.isEmpty ? nil : text }
+            }
             await MainActor.run {
                 self.isImporting = false
                 self.lastImportMessage = message
@@ -197,7 +245,7 @@ enum DiscSheet {
 
 enum GameImporter {
     /// Copie / extrait les fichiers choisis et renvoie le message à afficher.
-    static func run(_ selection: [URL]) -> String {
+    static func run(_ selection: [URL], progress: @escaping (String) -> Void = { _ in }) -> String {
         let fm = FileManager.default
         var accessed: [URL] = []
         for url in selection where url.startAccessingSecurityScopedResource() { accessed.append(url) }
@@ -221,6 +269,7 @@ enum GameImporter {
 
         var games = 0, bios = 0, zips = 0
         var problems: [String] = []
+        var createdFolders: [URL] = []   // dossiers de jeux créés pendant cet import (candidats à la conversion CHD)
         var tracks: [URL] = []   // pistes choisies (.bin…), pas encore rangées
         var sheets: [URL] = []
 
@@ -248,6 +297,7 @@ enum GameImporter {
                                               : "\(name) ne contient pas de jeu Dreamcast reconnu.")
                 } else {
                     zips += 1
+                    createdFolders.append(folder)
                 }
             } else if DiscSheet.sheetExtensions.contains(ext) {
                 sheets.append(url)
@@ -263,6 +313,7 @@ enum GameImporter {
             let folder = Storage.dreamcastGames.appendingPathComponent(sheet.deletingPathExtension().lastPathComponent, isDirectory: true)
             try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
             guard copy(sheet, to: folder.appendingPathComponent(sheet.lastPathComponent)) else { continue }
+            createdFolders.append(folder)
             var missing: [String] = []
             for ref in DiscSheet.referencedFiles(in: sheet) {
                 if let track = takeTrack(named: ref, near: sheet, from: &tracks) {
@@ -291,7 +342,22 @@ enum GameImporter {
             problems.append("Pistes sans .cue/.gdi correspondant, ignorées : \(tracks.map(\.lastPathComponent).sorted().joined(separator: ", ")).")
         }
 
+        // Conversion automatique en .chd (un seul fichier, bien plus léger)
+        var converted = 0
+        var saved: Int64 = 0
+        if CHDConverter.autoConvert {
+            for folder in createdFolders {
+                let result = CHDConverter.convertFolder(folder, progress: progress)
+                converted += result.converted
+                saved += result.savedBytes
+                problems.append(contentsOf: result.errors)
+            }
+        }
+
         var parts: [String] = []
+        if converted > 0 {
+            parts.append("\(converted) converti\(converted > 1 ? "s" : "") en CHD (\(ByteCountFormatter.string(fromByteCount: max(0, saved), countStyle: .file)) gagnés)")
+        }
         if zips > 0 { parts.append("\(zips) zip\(zips > 1 ? "s" : "") extrait\(zips > 1 ? "s" : "")") }
         if games > 0 { parts.append("\(games) jeu\(games > 1 ? "x" : "")") }
         if bios > 0 { parts.append("\(bios) fichier\(bios > 1 ? "s" : "") BIOS") }
@@ -320,5 +386,89 @@ enum GameImporter {
         } catch {
             return false
         }
+    }
+}
+
+// MARK: - Conversion CHD
+
+enum CHDConverter {
+    static let autoConvertKey = "retrova.autoCHD"
+    static var autoConvert: Bool { UserDefaults.standard.object(forKey: autoConvertKey) as? Bool ?? true }
+    /// Formats que le moteur CHD de MAME sait lire (le .cdi n'en fait pas partie)
+    static let convertible: Set<String> = ["cue", "gdi", "iso"]
+
+    private final class ProgressBox {
+        let handler: (Double, Double) -> Void
+        init(_ handler: @escaping (Double, Double) -> Void) { self.handler = handler }
+    }
+
+    /// Convertit une image de disque en .chd. Renvoie nil si tout va bien, sinon le message d'erreur.
+    static func convert(_ sheet: URL, to output: URL, onProgress: @escaping (Double, Double) -> Void) -> String? {
+        let box = ProgressBox(onProgress)
+        let context = Unmanaged.passRetained(box).toOpaque()
+        defer { Unmanaged<ProgressBox>.fromOpaque(context).release() }
+        var err = [CChar](repeating: 0, count: 512)
+        try? FileManager.default.removeItem(at: output)
+        let rc = retrova_chd_create_cd(sheet.path, output.path, { ctx, complete, ratio in
+            guard let ctx else { return 1 }
+            Unmanaged<ProgressBox>.fromOpaque(ctx).takeUnretainedValue().handler(complete, ratio)
+            return 1
+        }, context, &err, err.count)
+        return rc == 0 ? nil : String(cString: err)
+    }
+
+    struct Result { var converted = 0; var savedBytes: Int64 = 0; var errors: [String] = [] }
+
+    /// Convertit chaque .cue/.gdi/.iso complet du dossier en « Dreamcast/<nom>.chd ».
+    /// Si tout le dossier a été converti, il est supprimé (pistes .bin comprises).
+    static func convertFolder(_ folder: URL, progress: @escaping (String) -> Void) -> Result {
+        let fm = FileManager.default
+        var result = Result()
+        guard let e = fm.enumerator(at: folder, includingPropertiesForKeys: nil) else { return result }
+        var sheets: [URL] = []
+        var otherGames = false
+        for case let url as URL in e {
+            let ext = url.pathExtension.lowercased()
+            if convertible.contains(ext) { sheets.append(url) }
+            else if GameLibrary.dreamcastExtensions.contains(ext) && ext != "m3u" { otherGames = true }
+        }
+        // Un .iso cité par un .cue est une piste, pas un jeu à part
+        let referenced = Set(sheets.flatMap { DiscSheet.referencedFiles(in: $0).map { $0.lowercased() } })
+        sheets = sheets.filter { !($0.pathExtension.lowercased() == "iso" && referenced.contains($0.lastPathComponent.lowercased())) }
+
+        var allOK = !sheets.isEmpty
+        let before = folderSize(folder)
+        for sheet in sheets {
+            if !DiscSheet.missingFiles(for: sheet).isEmpty { allOK = false; continue }
+            let name = sheet.deletingPathExtension().lastPathComponent
+            let output = Storage.dreamcastGames.appendingPathComponent(name + ".chd")
+            if let error = convert(sheet, to: output, onProgress: { complete, _ in
+                progress("Conversion CHD — \(name) : \(Int(complete * 100)) %")
+            }) {
+                allOK = false
+                result.errors.append("\(sheet.lastPathComponent) : conversion CHD impossible (\(error)). Le jeu reste dans son format d'origine.")
+            } else {
+                result.converted += 1
+            }
+        }
+        if allOK && !otherGames {
+            let after = sheets.reduce(Int64(0)) { sum, sheet in
+                let chd = Storage.dreamcastGames.appendingPathComponent(sheet.deletingPathExtension().lastPathComponent + ".chd")
+                return sum + ((try? fm.attributesOfItem(atPath: chd.path)[.size] as? Int64) ?? 0)
+            }
+            result.savedBytes = before - after
+            try? fm.removeItem(at: folder)
+        }
+        progress("")
+        return result
+    }
+
+    static func folderSize(_ folder: URL) -> Int64 {
+        guard let e = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey]) else { return 0 }
+        var total: Int64 = 0
+        for case let url as URL in e {
+            total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        return total
     }
 }

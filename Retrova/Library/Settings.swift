@@ -25,6 +25,7 @@ struct SettingsView: View {
     @AppStorage(SettingKey.controlsScale) private var scale = 1.0
     @AppStorage(SettingKey.haptics) private var haptics = true
     @State private var showBIOSImporter = false
+    @AppStorage(CHDConverter.autoConvertKey) private var autoCHD = true
 
     private let resolutions: [(String, String)] = [
         ("640x480", "Native (640×480)"),
@@ -65,6 +66,27 @@ struct SettingsView: View {
                     Text("BIOS Dreamcast")
                 } footer: {
                     Text("Uniquement le BIOS de ta propre console. Sans BIOS, les jeux démarrent directement, sans animation.")
+                }
+
+                Section {
+                    Toggle(isOn: $autoCHD) {
+                        VStack(alignment: .leading) {
+                            Text("Convertir en CHD à l'import")
+                            Text("Zip, 7z, .cue + .bin, .gdi, .iso → un seul fichier .chd bien plus léger")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Button {
+                        library.convertExistingToCHD()
+                        dismiss()
+                    } label: {
+                        Label("Convertir mes jeux existants en CHD", systemImage: "arrow.down.right.and.arrow.up.left")
+                    }
+                    .disabled(library.isImporting)
+                } header: {
+                    Text("Format CHD")
+                } footer: {
+                    Text("Les .cdi ne peuvent pas être convertis. La conversion prend de l'ordre d'une minute par jeu.")
                 }
 
                 Section("Image Dreamcast") {
