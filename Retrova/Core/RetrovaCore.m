@@ -13,6 +13,7 @@
 #import <execinfo.h>
 #import <mach/mach.h>
 #import <pthread.h>
+#import <QuartzCore/QuartzCore.h>
 #import "libretro.h"
 
 // ---------------------------------------------------------------------------
@@ -373,7 +374,7 @@ void RetrovaSetButton(NSInteger player, RetrovaPadButton button, BOOL pressed)
 {
     if (player < 0 || player > 3 || button < 0 || button > 15) return;
     static int logged;
-    if (pressed && logged < 5) { logged++; retrovaLog("Entrée : bouton %ld appuyé (joueur %ld)", (long)button, (long)player); }
+    if (logged < 60) { logged++; retrovaLog("Tactile/manette : bouton %ld %s", (long)button, pressed ? "appuyé" : "relâché"); }
     uint16_t bit = (uint16_t)(1u << button);
     if (pressed) atomic_fetch_or(&gButtons[player], bit);
     else atomic_fetch_and(&gButtons[player], (uint16_t)~bit);
@@ -420,7 +421,16 @@ static int16_t inputState(unsigned port, unsigned device, unsigned index, unsign
     uint16_t buttons = atomic_load(&gButtons[port]);
     switch (device) {
         case RETRO_DEVICE_JOYPAD:
-            if (id == RETRO_DEVICE_ID_JOYPAD_MASK) return (int16_t)buttons;
+            if (id == RETRO_DEVICE_ID_JOYPAD_MASK) {
+                static uint16_t lastSeen;
+                static int seenLogs;
+                if (port == 0 && buttons != lastSeen && seenLogs < 60) {
+                    seenLogs++;
+                    retrovaLog("Le cœur lit les boutons : 0x%04x", buttons);
+                }
+                if (port == 0) lastSeen = buttons;
+                return (int16_t)buttons;
+            }
             if (id > 15) return 0;
             return (buttons >> id) & 1;
         case RETRO_DEVICE_ANALOG:
@@ -848,9 +858,18 @@ static bool environment(unsigned cmd, void *data)
         return;
     }
     static int frameCount;
+    static CFTimeInterval lastBeat, runTime;
+    CFTimeInterval t0 = CACurrentMediaTime();
+    if (lastBeat == 0) lastBeat = t0;
+    if (t0 - lastBeat >= 5.0) {
+        retrovaLog("Pouls : %d images, retro_run %.1f ms en moyenne, %lu fautes traitées, image %ux%u",
+                   frameCount, runTime * 1000.0 / 300.0, gBridgedFaults, gFrameW, gFrameH);
+        lastBeat = t0;
+    }
     if (frameCount < 3) retrovaLog("retro_run #%d…", frameCount + 1);
     retro_run();
     if (frameCount < 3) retrovaLog("retro_run #%d terminé (image %ux%u)", frameCount + 1, gFrameW, gFrameH);
+    runTime = runTime * 299.0 / 300.0 + (CACurrentMediaTime() - t0);
     frameCount++;
 
     [view bindDrawable];
