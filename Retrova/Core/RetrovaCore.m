@@ -538,6 +538,63 @@ static void createFramebuffer(unsigned width, unsigned height)
 // ---------------------------------------------------------------------------
 #pragma mark - Environnement libretro
 
+// Options du cœur : valeurs par défaut déclarées par le cœur (SET_VARIABLES),
+// puis nos réglages imposés pour l'iPhone.
+#define MAX_OPTIONS 512
+static char *gOptionKeys[MAX_OPTIONS];
+static char *gOptionValues[MAX_OPTIONS];
+static int gOptionCount;
+
+static void setOption(const char *key, const char *value)
+{
+    for (int i = 0; i < gOptionCount; i++)
+        if (!strcmp(gOptionKeys[i], key)) {
+            free(gOptionValues[i]);
+            gOptionValues[i] = strdup(value);
+            return;
+        }
+    if (gOptionCount >= MAX_OPTIONS) return;
+    gOptionKeys[gOptionCount] = strdup(key);
+    gOptionValues[gOptionCount] = strdup(value);
+    gOptionCount++;
+}
+
+static const char *getOption(const char *key)
+{
+    for (int i = 0; i < gOptionCount; i++)
+        if (!strcmp(gOptionKeys[i], key)) return gOptionValues[i];
+    return NULL;
+}
+
+static void registerVariables(const struct retro_variable *vars)
+{
+    int count = 0;
+    for (; vars && vars->key; vars++) {
+        if (!vars->value) continue;
+        // Format : "Description; défaut|autre|autre"
+        const char *start = strstr(vars->value, "; ");
+        if (!start) continue;
+        start += 2;
+        const char *end = strchr(start, '|');
+        size_t len = end ? (size_t)(end - start) : strlen(start);
+        char value[256];
+        if (len >= sizeof(value)) len = sizeof(value) - 1;
+        memcpy(value, start, len);
+        value[len] = 0;
+        if (!getOption(vars->key)) setOption(vars->key, value);
+        count++;
+    }
+    retrovaLog("Options du cœur : %d déclarées", count);
+}
+
+static void applyRetrovaOverrides(void)
+{
+    // Carte mémoire (VMU) dans la manette A, emplacement 1
+    setOption("reicast_device_port1_slot1", "VMU");
+    // Une sauvegarde VMU par jeu, pour ne jamais manquer de blocs libres
+    setOption("reicast_per_content_vmus", "VMU A1");
+}
+
 static bool environment(unsigned cmd, void *data)
 {
     switch (cmd) {
@@ -599,9 +656,16 @@ static bool environment(unsigned cmd, void *data)
             if (msg && msg->msg) retrovaLog("Message du cœur: %s", msg->msg);
             return true;
         }
-        case RETRO_ENVIRONMENT_GET_VARIABLE:
-            // Pour l'instant : valeurs par défaut du cœur (réglages à venir).
-            return false;
+        case RETRO_ENVIRONMENT_SET_VARIABLES:
+            registerVariables(data);
+            applyRetrovaOverrides();
+            return true;
+        case RETRO_ENVIRONMENT_GET_VARIABLE: {
+            struct retro_variable *var = data;
+            if (!var || !var->key) return false;
+            var->value = getOption(var->key);
+            return var->value != NULL;
+        }
         case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
             *(bool *)data = false;
             return true;
