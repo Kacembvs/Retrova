@@ -1167,6 +1167,15 @@ static bool environment(unsigned cmd, void *data)
     [EAGLContext setCurrentContext:self.glContext];
     BOOL ok = gCore.unserialize(data.bytes, data.length);
     retrovaLog("Chargement d'état: %s", ok ? "ok" : "échec");
+    if (ok && gHWRequested) {
+        // Rendu matériel : on recrée le contexte du moteur pour qu'il recharge toutes ses textures
+        // depuis la mémoire vidéo restaurée (sinon image hachée et jeu figé après chargement).
+        if (gHW.context_destroy) gHW.context_destroy();
+        createFramebuffer(gGeometry.max_width ? gGeometry.max_width : 1920, gGeometry.max_height ? gGeometry.max_height : 1440);
+        if (gHW.context_reset) gHW.context_reset();
+        self.lastFrameTime = 0;
+        retrovaLog("Contexte de rendu réinitialisé après chargement");
+    }
     return ok;
 }
 
