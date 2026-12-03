@@ -735,8 +735,19 @@ static void applyRetrovaOverrides(void)
 {
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     if (coreIs("PCSXReARMed")) {
-        // PS1 : BIOS réel s'il est présent (sinon HLE), logo PlayStation au démarrage si demandé
-        setOption("pcsx_rearmed_bios", "auto");
+        // PS1 : BIOS réel choisi explicitement (le mode « auto » retombait sur le BIOS HLE),
+        // logo PlayStation au démarrage si demandé
+        NSArray *biosFiles = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:gSystemDir error:nil] ?: @[];
+        NSString *chosen = nil;
+        for (NSString *preferred in @[@"scph5502.bin", @"scph5501.bin", @"scph5500.bin", @"scph7502.bin", @"scph1001.bin", @"psxonpsp660.bin"])
+            if ([biosFiles containsObject:preferred]) { chosen = preferred; break; }
+        if (!chosen)
+            for (NSString *f in biosFiles) {
+                NSDictionary *attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:[gSystemDir stringByAppendingPathComponent:f] error:nil];
+                if ([attrs fileSize] == 524288 && ![f hasPrefix:@"dc_"]) { chosen = f; break; }
+            }
+        setOption("pcsx_rearmed_bios", chosen ? chosen.UTF8String : "HLE");
+        retrovaLog("BIOS PS1 choisi : %s", chosen ? chosen.UTF8String : "aucun (HLE)");
         BOOL logo = [d objectForKey:@"retrova.ps1.bootLogo"] ? [d boolForKey:@"retrova.ps1.bootLogo"] : YES;
         setOption("pcsx_rearmed_show_bios_bootlogo", logo ? "enabled_no_pcsx" : "disabled");
         setOption("pcsx_rearmed_region", "auto");
