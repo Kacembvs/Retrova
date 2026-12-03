@@ -495,8 +495,11 @@ static void ringReset(void)
     os_unfair_lock_unlock(&gRingLock);
 }
 
+static volatile int gSpeed = 1;
+
 static size_t audioBatch(const int16_t *data, size_t frames)
 {
+    if (gSpeed > 1) return frames; // avance rapide : son coupé
     os_unfair_lock_lock(&gRingLock);
     for (size_t i = 0; i < frames; i++) {
         uint32_t next = (gWritePos + 1) % RING_FRAMES;
@@ -630,6 +633,19 @@ static void registerVariables(const struct retro_variable *vars)
 
 static void applyRetrovaOverrides(void)
 {
+    // Réglages choisis dans Rétrova (écran Réglages)
+    NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    NSString *resolution = [d stringForKey:@"retrova.dc.resolution"] ?: @"1280x960";
+    setOption("reicast_internal_resolution", resolution.UTF8String);
+    setOption("reicast_widescreen_hack", [d boolForKey:@"retrova.dc.widescreen"] ? "enabled" : "disabled");
+    setOption("reicast_language", ([d stringForKey:@"retrova.dc.language"] ?: @"French").UTF8String);
+    setOption("reicast_texture_filtering", ([d stringForKey:@"retrova.dc.textureFiltering"] ?: @"0").UTF8String);
+    BOOL hasBIOS = [[NSFileManager defaultManager] fileExistsAtPath:[gSystemDir stringByAppendingPathComponent:@"dc/dc_boot.bin"]];
+    BOOL useBIOS = [d objectForKey:@"retrova.dc.useBIOS"] ? [d boolForKey:@"retrova.dc.useBIOS"] : YES;
+    // BIOS réel = animation et logo Dreamcast au démarrage ; sinon BIOS de remplacement (HLE), démarrage direct
+    setOption("reicast_hle_bios", (hasBIOS && useBIOS) ? "disabled" : "enabled");
+    retrovaLog("Réglages : résolution %s, écran large %d, BIOS %s", resolution.UTF8String,
+               [d boolForKey:@"retrova.dc.widescreen"], (hasBIOS && useBIOS) ? "réel" : "intégré (HLE)");
     // Carte mémoire (VMU) dans la manette A, emplacement 1
     setOption("reicast_device_port1_slot1", "VMU");
     // Une sauvegarde VMU par jeu, pour ne jamais manquer de blocs libres
@@ -733,6 +749,7 @@ static bool environment(unsigned cmd, void *data)
 {
     if ((self = [super initWithNibName:nil bundle:nil])) {
         _gamePath = [gamePath copy];
+        _speed = 1;
         gSystemDir = [systemDirectory copy];
         gSaveDir = [saveDirectory copy];
     }
@@ -898,7 +915,9 @@ static bool environment(unsigned cmd, void *data)
         lastBeat = t0;
     }
     if (frameCount < 3) retrovaLog("retro_run #%d…", frameCount + 1);
-    retro_run();
+    gSpeed = (int)MAX(1, MIN(self.speed, 4));
+    for (int i = 0; i < gSpeed; i++)
+        retro_run();
     if (frameCount < 3) retrovaLog("retro_run #%d terminé (image %ux%u)", frameCount + 1, gFrameW, gFrameH);
     runTime = runTime * 299.0 / 300.0 + (CACurrentMediaTime() - t0);
     frameCount++;

@@ -54,4 +54,8 @@ enum Storage {
     static func stateURL(for game: Game, slot: Int) -> URL {
         states.appendingPathComponent("\(game.fileName).slot\(slot).state")
     }
+
+    static func stateThumbnailURL(for game: Game, slot: Int) -> URL {
+        states.appendingPathComponent("\(game.fileName).slot\(slot).png")
+    }
 }

@@ -18,6 +18,17 @@ enum Console: String, CaseIterable, Identifiable {
 
     var available: Bool { self == .dreamcast }
 
+    /// Dossier de la base libretro-thumbnails
+    var thumbnailSystem: String {
+        switch self {
+        case .dreamcast: return "Sega_-_Dreamcast"
+        case .ps1: return "Sony_-_PlayStation"
+        case .ps2: return "Sony_-_PlayStation_2"
+        case .n64: return "Nintendo_-_Nintendo_64"
+        case .gba: return "Nintendo_-_Game_Boy_Advance"
+        }
+    }
+
     var colors: [Color] {
         switch self {
         case .dreamcast: return [Color(red: 0.95, green: 0.45, blue: 0.10), Color(red: 0.80, green: 0.15, blue: 0.20)]
@@ -44,6 +55,12 @@ struct Game: Identifiable, Hashable {
     /// Pistes (.bin…) citées par le .cue/.gdi mais absentes du dossier
     var missingTracks: [String] = []
     var id: String { url.path }
+    /// Identifiant stable (chemin relatif au dossier de la console), insensible aux mises à jour de l'app
+    var key: String {
+        let root = Storage.dreamcastGames.standardizedFileURL.path
+        let path = url.standardizedFileURL.path
+        return path.hasPrefix(root) ? String(path.dropFirst(root.count)) : url.lastPathComponent
+    }
     var fileName: String { url.lastPathComponent }
     var format: String { url.pathExtension.uppercased() }
 

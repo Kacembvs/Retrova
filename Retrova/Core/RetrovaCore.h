@@ -49,6 +49,8 @@ NSString *RetrovaCoreLogPath(void);
 @property (nonatomic, copy, nullable) void (^onError)(NSString *message);
 @property (nonatomic, copy, nullable) void (^onStarted)(void);
 @property (nonatomic, readonly) BOOL running;
+/// Vitesse d'émulation : 1 = normale, 2 ou 3 = avance rapide (son coupé)
+@property (nonatomic) NSInteger speed;
 
 - (void)pauseEmulation;
 - (void)resumeEmulation;

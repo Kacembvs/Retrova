@@ -15,6 +15,9 @@ struct EmulatorScreen: View {
     @StateObject private var session = EmulatorSession()
     @State private var showMenu = false
     @State private var showControls = true
+    @State private var slotsMode: StateSlotsView.Mode?
+    @State private var speed = 1
+    @State private var sessionStart = Date()
 
     var body: some View {
         ZStack {
@@ -33,16 +36,29 @@ struct EmulatorScreen: View {
                 TouchControlsView()
             }
 
-            // Bouton pause centré en haut : ne chevauche plus les gâchettes L/R en paysage
+            // Barre du haut centrée (pause + avance rapide) : ne chevauche pas les gâchettes L/R
             VStack {
-                Button {
-                    session.controller?.pauseEmulation()
-                    showMenu = true
-                } label: {
-                    Image(systemName: "pause.fill")
+                HStack(spacing: 10) {
+                    Button {
+                        session.controller?.pauseEmulation()
+                        showMenu = true
+                    } label: {
+                        Image(systemName: "pause.fill")
+                            .font(.subheadline.weight(.bold))
+                            .frame(width: 54, height: 30)
+                            .background(.ultraThinMaterial, in: Capsule())
+                    }
+                    Button { cycleSpeed() } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "forward.fill")
+                            if speed > 1 { Text("×\(speed)") }
+                        }
                         .font(.subheadline.weight(.bold))
-                        .frame(width: 54, height: 30)
+                        .foregroundStyle(speed > 1 ? Theme.accent : .white)
+                        .frame(minWidth: 54, minHeight: 30)
+                        .padding(.horizontal, speed > 1 ? 6 : 0)
                         .background(.ultraThinMaterial, in: Capsule())
+                    }
                 }
                 .padding(.top, 6)
                 Spacer()
@@ -62,14 +78,22 @@ struct EmulatorScreen: View {
         .persistentSystemOverlays(.hidden)
         .confirmationDialog(game.title, isPresented: $showMenu, titleVisibility: .visible) {
             Button("Reprendre", role: .cancel) { session.controller?.resumeEmulation() }
-            Button("Sauvegarder l'état") { saveState() }
-            Button("Charger l'état") { loadState() }
+            Button("Sauvegarder l'état…") { slotsMode = .save }
+            Button("Charger un état…") { slotsMode = .load }
             Button(showControls ? "Masquer les contrôles tactiles" : "Afficher les contrôles tactiles") {
                 showControls.toggle()
                 session.controller?.resumeEmulation()
             }
             Button("Quitter le jeu", role: .destructive) { quit() }
         }
+        .sheet(item: Binding(get: { slotsMode.map { SlotsRequest(mode: $0) } },
+                             set: { if $0 == nil { slotsMode = nil } })) { request in
+            StateSlotsView(game: game, mode: request.mode) { slot in
+                if request.mode == .save { saveState(slot) } else { loadState(slot) }
+            }
+            .onDisappear { session.controller?.resumeEmulation() }
+        }
+        .onAppear { sessionStart = Date() }
         .alert("Oups", isPresented: Binding(get: { session.error != nil }, set: { if !$0 { session.error = nil } })) {
             Button("Retour") { quit() }
         } message: {
@@ -77,16 +101,25 @@ struct EmulatorScreen: View {
         }
     }
 
-    private func saveState() {
-        let ok = session.controller?.saveState(toPath: Storage.stateURL(for: game, slot: 1).path) ?? false
-        flash(ok ? "État sauvegardé" : "Échec de la sauvegarde")
+    private func saveState(_ slot: Int) {
+        let ok = session.controller?.saveState(toPath: Storage.stateURL(for: game, slot: slot).path) ?? false
+        if ok, let image = session.controller?.snapshot(), let png = image.pngData() {
+            try? png.write(to: Storage.stateThumbnailURL(for: game, slot: slot))
+        }
+        flash(ok ? "État sauvegardé (emplacement \(slot))" : "Échec de la sauvegarde")
         session.controller?.resumeEmulation()
     }
 
-    private func loadState() {
-        let ok = session.controller?.loadState(fromPath: Storage.stateURL(for: game, slot: 1).path) ?? false
-        flash(ok ? "État chargé" : "Aucun état sauvegardé")
+    private func loadState(_ slot: Int) {
+        let ok = session.controller?.loadState(fromPath: Storage.stateURL(for: game, slot: slot).path) ?? false
+        flash(ok ? "État chargé (emplacement \(slot))" : "Impossible de charger cet état")
         session.controller?.resumeEmulation()
+    }
+
+    private func cycleSpeed() {
+        speed = speed >= 3 ? 1 : speed + 1
+        session.controller?.speed = speed
+        flash(speed == 1 ? "Vitesse normale" : "Avance rapide ×\(speed)")
     }
 
     private func flash(_ text: String) {
@@ -97,6 +130,9 @@ struct EmulatorScreen: View {
     }
 
     private func quit() {
+        if session.started {
+            GameStatsStore.shared.recordSession(game, seconds: Date().timeIntervalSince(sessionStart))
+        }
         session.controller?.stopEmulation()
         dismiss()
     }
@@ -121,4 +157,9 @@ struct EmulatorContainer: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ uiViewController: RetrovaEmulatorViewController, context: Context) {}
+}
+
+private struct SlotsRequest: Identifiable {
+    let mode: StateSlotsView.Mode
+    var id: Int { mode == .save ? 0 : 1 }
 }

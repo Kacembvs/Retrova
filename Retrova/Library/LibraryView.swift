@@ -12,6 +12,8 @@ struct LibraryView: View {
     @State private var playing: Game?
     @State private var jitEnabled = RetrovaIsJITEnabled()
     @State private var search = ""
+    @State private var showSettings = false
+    @ObservedObject private var stats = GameStatsStore.shared
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 14)]
 
@@ -42,6 +44,7 @@ struct LibraryView: View {
             if case .success(let urls) = result { library.importFiles(urls) }
         }
         .sheet(isPresented: $showJITHelp) { JITHelpView() }
+        .sheet(isPresented: $showSettings) { SettingsView().environmentObject(library) }
         .fullScreenCover(item: $playing) { game in
             EmulatorScreen(game: game)
                 .environmentObject(gamepads)
@@ -69,6 +72,13 @@ struct LibraryView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            Button { showSettings = true } label: {
+                Image(systemName: "gearshape.fill")
+                    .font(.title3.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .background(.ultraThinMaterial, in: Circle())
+            }
+            .accessibilityLabel("Réglages")
             Menu {
                 Button { importFolder = false; showImporter = true } label: {
                     Label("Importer des fichiers (zip, 7z, chd…)", systemImage: "doc.badge.plus")
@@ -163,17 +173,55 @@ struct LibraryView: View {
                 .padding(12)
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
             }
+            if search.isEmpty {
+                shelf("Continuer", games: recentGames)
+                shelf("Favoris", games: favoriteGames)
+            }
+            Text(search.isEmpty ? "Tous les jeux" : "Résultats").font(.headline).foregroundStyle(.secondary)
             LazyVGrid(columns: columns, spacing: 14) {
                 ForEach(filteredGames) { game in
-                    GameCard(game: game)
-                        .onTapGesture { launch(game) }
-                        .contextMenu {
-                            Button { launch(game) } label: { Label("Jouer", systemImage: "play.fill") }
-                            Button(role: .destructive) { library.delete(game) } label: { Label("Supprimer", systemImage: "trash") }
-                        }
+                    gameCell(game)
                 }
             }
         }
+    }
+
+    private var recentGames: [Game] {
+        library.games
+            .filter { stats.stat($0).lastPlayed != nil }
+            .sorted { (stats.stat($0).lastPlayed ?? .distantPast) > (stats.stat($1).lastPlayed ?? .distantPast) }
+            .prefix(8).map { $0 }
+    }
+
+    private var favoriteGames: [Game] {
+        library.games.filter { stats.stat($0).favorite }
+    }
+
+    @ViewBuilder
+    private func shelf(_ title: String, games: [Game]) -> some View {
+        if !games.isEmpty {
+            Text(title).font(.headline).foregroundStyle(.secondary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(games) { game in
+                        gameCell(game).frame(width: 130)
+                    }
+                }
+            }
+        }
+    }
+
+    private func gameCell(_ game: Game) -> some View {
+        GameCard(game: game, stat: stats.stat(game))
+            .onTapGesture { launch(game) }
+            .contextMenu {
+                Button { launch(game) } label: { Label("Jouer", systemImage: "play.fill") }
+                Button { stats.toggleFavorite(game) } label: {
+                    Label(stats.stat(game).favorite ? "Retirer des favoris" : "Ajouter aux favoris",
+                          systemImage: stats.stat(game).favorite ? "star.slash" : "star")
+                }
+                Button(role: .destructive) { library.delete(game) } label: { Label("Supprimer", systemImage: "trash") }
+            }
     }
 
     private func launch(_ game: Game) {
@@ -249,30 +297,58 @@ struct StatusPill: View {
 
 struct GameCard: View {
     let game: Game
+    var stat = GameStat()
+    @State private var cover: UIImage?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             ZStack(alignment: .bottomLeading) {
                 RoundedRectangle(cornerRadius: 16)
                     .fill(LinearGradient(colors: game.console.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-                Image(systemName: game.console.symbol)
-                    .font(.system(size: 64))
-                    .foregroundStyle(.white.opacity(0.15))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Text(game.missingTracks.isEmpty ? game.format : "PISTES MANQUANTES")
-                    .font(.caption2.weight(.bold))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(game.missingTracks.isEmpty ? Color.black.opacity(0.35) : Color.orange, in: Capsule())
-                    .padding(8)
+                if let cover {
+                    Image(uiImage: cover)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipped()
+                } else {
+                    Image(systemName: game.console.symbol)
+                        .font(.system(size: 64))
+                        .foregroundStyle(.white.opacity(0.15))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                HStack(spacing: 4) {
+                    Text(game.missingTracks.isEmpty ? game.format : "PISTES MANQUANTES")
+                        .font(.caption2.weight(.bold))
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(game.missingTracks.isEmpty ? Color.black.opacity(0.45) : Color.orange, in: Capsule())
+                    if stat.favorite {
+                        Image(systemName: "star.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.yellow)
+                            .padding(4)
+                            .background(Color.black.opacity(0.45), in: Circle())
+                    }
+                }
+                .padding(8)
             }
             .aspectRatio(1, contentMode: .fit)
+            .clipShape(RoundedRectangle(cornerRadius: 16))
             Text(game.title)
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(2)
                 .foregroundStyle(.white)
+            if stat.playSeconds > 0 {
+                Text(GameStatsStore.format(stat.playSeconds))
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
         }
         .contentShape(Rectangle())
+        .task(id: game.key) {
+            cover = await CoverLoader.shared.cover(for: game)
+        }
     }
 }
 

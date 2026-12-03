@@ -1,0 +1,122 @@
+import SwiftUI
+
+/// Clés des réglages (partagées avec RetrovaCore.m via NSUserDefaults).
+enum SettingKey {
+    static let resolution = "retrova.dc.resolution"
+    static let widescreen = "retrova.dc.widescreen"
+    static let language = "retrova.dc.language"
+    static let useBIOS = "retrova.dc.useBIOS"
+    static let textureFiltering = "retrova.dc.textureFiltering"
+    static let controlsOpacity = "retrova.controls.opacity"
+    static let controlsScale = "retrova.controls.scale"
+    static let haptics = "retrova.controls.haptics"
+}
+
+struct SettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var library: GameLibrary
+
+    @AppStorage(SettingKey.resolution) private var resolution = "1280x960"
+    @AppStorage(SettingKey.widescreen) private var widescreen = false
+    @AppStorage(SettingKey.language) private var language = "French"
+    @AppStorage(SettingKey.useBIOS) private var useBIOS = true
+    @AppStorage(SettingKey.textureFiltering) private var textureFiltering = "0"
+    @AppStorage(SettingKey.controlsOpacity) private var opacity = 0.85
+    @AppStorage(SettingKey.controlsScale) private var scale = 1.0
+    @AppStorage(SettingKey.haptics) private var haptics = true
+    @State private var showBIOSImporter = false
+
+    private let resolutions: [(String, String)] = [
+        ("640x480", "Native (640×480)"),
+        ("1280x960", "×2 (1280×960) — recommandé"),
+        ("1920x1440", "×3 (1920×1440)"),
+        ("2560x1920", "×4 (2560×1920)")
+    ]
+    private let languages: [(String, String)] = [
+        ("French", "Français"), ("English", "Anglais"), ("Spanish", "Espagnol"),
+        ("German", "Allemand"), ("Italian", "Italien"), ("Japanese", "Japonais")
+    ]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack {
+                        Image(systemName: library.hasBIOS ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                            .foregroundStyle(library.hasBIOS ? .green : .orange)
+                        VStack(alignment: .leading) {
+                            Text(library.hasBIOS ? "BIOS Dreamcast installé" : "Aucun BIOS installé")
+                            Text(library.hasBIOS ? "dc_boot.bin" : "Le BIOS de remplacement intégré est utilisé")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Button { showBIOSImporter = true } label: {
+                        Label(library.hasBIOS ? "Remplacer le BIOS" : "Ajouter mon BIOS (dc_boot.bin, dc_flash.bin)", systemImage: "cpu")
+                    }
+                    Toggle(isOn: $useBIOS) {
+                        VStack(alignment: .leading) {
+                            Text("Démarrer avec mon BIOS")
+                            Text("Affiche l'animation et le logo Dreamcast au lancement")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(!library.hasBIOS)
+                } header: {
+                    Text("BIOS Dreamcast")
+                } footer: {
+                    Text("Uniquement le BIOS de ta propre console. Sans BIOS, les jeux démarrent directement, sans animation.")
+                }
+
+                Section("Image Dreamcast") {
+                    Picker("Résolution interne", selection: $resolution) {
+                        ForEach(resolutions, id: \.0) { Text($0.1).tag($0.0) }
+                    }
+                    Toggle(isOn: $widescreen) {
+                        VStack(alignment: .leading) {
+                            Text("Écran large 16:9")
+                            Text("Élargit le champ de vision (peut créer des défauts sur certains jeux)")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Picker("Filtrage des textures", selection: $textureFiltering) {
+                        Text("Par défaut").tag("0")
+                        Text("Pixels nets").tag("1")
+                        Text("Lissé").tag("2")
+                    }
+                    Picker("Langue de la console", selection: $language) {
+                        ForEach(languages, id: \.0) { Text($0.1).tag($0.0) }
+                    }
+                }
+
+                Section {
+                    VStack(alignment: .leading) {
+                        Text("Opacité : \(Int(opacity * 100)) %")
+                        Slider(value: $opacity, in: 0.2...1.0)
+                    }
+                    VStack(alignment: .leading) {
+                        Text("Taille : \(Int(scale * 100)) %")
+                        Slider(value: $scale, in: 0.7...1.3)
+                    }
+                    Toggle("Vibrations", isOn: $haptics)
+                } header: {
+                    Text("Contrôles tactiles")
+                } footer: {
+                    Text("Les réglages d'image s'appliquent au prochain lancement d'un jeu.")
+                }
+
+                Section("À propos") {
+                    LabeledContent("Version", value: "build \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?")")
+                    LabeledContent("Moteur Dreamcast", value: "Flycast (libretro)")
+                }
+            }
+            .navigationTitle("Réglages")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } }
+            }
+            .fileImporter(isPresented: $showBIOSImporter, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+                if case .success(let urls) = result { library.importFiles(urls) }
+            }
+        }
+    }
+}

@@ -2,6 +2,9 @@ import SwiftUI
 
 /// Manette Dreamcast tactile : stick analogique, croix, A/B/X/Y, gâchettes L/R et Start.
 struct TouchControlsView: View {
+    @AppStorage(SettingKey.controlsOpacity) private var opacity = 0.85
+    @AppStorage(SettingKey.controlsScale) private var scale = 1.0
+
     var body: some View {
         GeometryReader { geo in
             let landscape = geo.size.width > geo.size.height
@@ -10,8 +13,10 @@ struct TouchControlsView: View {
                 VStack {
                     HStack {
                         TriggerButton(label: "L", right: false)
+                            .scaleEffect(scale, anchor: .topLeading)
                         Spacer()
                         TriggerButton(label: "R", right: true)
+                            .scaleEffect(scale, anchor: .topTrailing)
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, landscape ? 12 : geo.size.height * 0.52)
@@ -26,11 +31,13 @@ struct TouchControlsView: View {
                             AnalogStick()
                             DPad()
                         }
+                        .scaleEffect(scale, anchor: .bottomLeading)
                         Spacer()
                         VStack(spacing: 22) {
                             FaceButtons()
                             PadButton(label: "START", button: .start, size: CGSize(width: 70, height: 30), shape: .capsule)
                         }
+                        .scaleEffect(scale, anchor: .bottomTrailing)
                     }
                     .padding(.horizontal, 22)
                     .padding(.bottom, landscape ? 14 : 34)
@@ -38,6 +45,7 @@ struct TouchControlsView: View {
             }
         }
         .ignoresSafeArea(.keyboard)
+        .opacity(opacity)
     }
 }
 
@@ -65,7 +73,7 @@ struct PadButton: View {
                     if !pressed {
                         pressed = true
                         RetrovaSetButton(0, button, true)
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        Haptics.tap()
                     }
                 }
                 .onEnded { _ in
@@ -127,7 +135,7 @@ struct TriggerButton: View {
                         pressed = true
                         RetrovaSetTrigger(0, right, 1)
                         RetrovaSetButton(0, right ? .triggerR : .triggerL, true)
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        Haptics.tap()
                     }
                 }
                 .onEnded { _ in
@@ -166,5 +174,12 @@ struct AnalogStick: View {
                 RetrovaSetAnalog(0, 0, 0, 0)
             })
         .frame(width: radius * 2, height: radius * 2)
+    }
+}
+
+enum Haptics {
+    static func tap() {
+        let enabled = UserDefaults.standard.object(forKey: SettingKey.haptics) as? Bool ?? true
+        if enabled { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
     }
 }
