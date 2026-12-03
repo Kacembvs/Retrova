@@ -27,6 +27,7 @@ struct SettingsView: View {
     @State private var showBIOSImporter = false
     @AppStorage(CHDConverter.autoConvertKey) private var autoCHD = true
     @AppStorage("retrova.ps1.bootLogo") private var ps1BootLogo = true
+    @AppStorage("retrova.ps1.hd") private var ps1HD = true
     @AppStorage("retrova.showFPS") private var showFPS = false
 
     private let resolutions: [(String, String)] = [
@@ -91,6 +92,13 @@ struct SettingsView: View {
                         }
                     }
                     .disabled(library.ps1BIOS.isEmpty)
+                    Toggle(isOn: $ps1HD) {
+                        VStack(alignment: .leading) {
+                            Text("Haute résolution (×2)")
+                            Text("Rend la 3D deux fois plus fine. Les décors 2D et les vidéos restent en résolution d'origine.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                 } header: {
                     Text("PlayStation")
                 } footer: {

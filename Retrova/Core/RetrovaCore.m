@@ -740,7 +740,12 @@ static void applyRetrovaOverrides(void)
         BOOL logo = [d objectForKey:@"retrova.ps1.bootLogo"] ? [d boolForKey:@"retrova.ps1.bootLogo"] : YES;
         setOption("pcsx_rearmed_show_bios_bootlogo", logo ? "enabled_no_pcsx" : "disabled");
         setOption("pcsx_rearmed_region", "auto");
-        retrovaLog("Réglages PS1 : logo BIOS %s", logo ? "oui" : "non");
+        // Résolution ×2 du rendu 3D (GPU NEON) : modèles 3D bien plus nets
+        BOOL hd = [d objectForKey:@"retrova.ps1.hd"] ? [d boolForKey:@"retrova.ps1.hd"] : YES;
+        setOption("pcsx_rearmed_neon_enhancement_enable", hd ? "enabled" : "disabled");
+        NSArray *files = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:gSystemDir error:nil] ?: @[];
+        retrovaLog("Réglages PS1 : logo BIOS %s, résolution %s, dossier BIOS %s : %s", logo ? "oui" : "non",
+                   hd ? "×2" : "native", gSystemDir.UTF8String, [files componentsJoinedByString:@", "].UTF8String);
         return;
     }
     // --- Dreamcast (Flycast) ---
