@@ -1,0 +1,39 @@
+name: Build PS2 core (ARMSX2)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - scripts/build_armsx2_ios.sh
+      - .github/workflows/build-ps2-core.yml
+
+jobs:
+  core:
+    runs-on: macos-15-intel
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Outils (Xcode, CMake, Ninja, Rust iOS)
+        run: |
+          xcodebuild -version
+          brew install ninja cmake || brew upgrade cmake || true
+          cmake --version
+          rustup target add aarch64-apple-ios || true
+
+      - name: Cache du cœur ARMSX2
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: Vendor/ARMSX2
+          key: armsx2-ios-${{ hashFiles('scripts/build_armsx2_ios.sh') }}
+
+      - name: Compiler le cœur ARMSX2
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash scripts/build_armsx2_ios.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: armsx2-core-ios
+          path: Vendor/ARMSX2
