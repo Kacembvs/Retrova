@@ -1,4 +1,5 @@
 import SwiftUI
+import MachO
 import UniformTypeIdentifiers
 
 struct LibraryView: View {
@@ -6,6 +7,7 @@ struct LibraryView: View {
     @EnvironmentObject private var gamepads: GamepadManager
     @State private var selectedConsole: Console = .dreamcast
     @State private var showImporter = false
+    @State private var importFolder = false
     @State private var showJITHelp = false
     @State private var playing: Game?
     @State private var jitEnabled = RetrovaIsJITEnabled()
@@ -35,7 +37,7 @@ struct LibraryView: View {
             .toolbar(.hidden, for: .navigationBar)
         }
         .fileImporter(isPresented: $showImporter,
-                      allowedContentTypes: [.item],
+                      allowedContentTypes: importFolder ? [.folder] : [.item],
                       allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { library.importFiles(urls) }
         }
@@ -67,7 +69,14 @@ struct LibraryView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            Button { showImporter = true } label: {
+            Menu {
+                Button { importFolder = false; showImporter = true } label: {
+                    Label("Importer des fichiers (zip, 7z, chd…)", systemImage: "doc.badge.plus")
+                }
+                Button { importFolder = true; showImporter = true } label: {
+                    Label("Importer un dossier (.cue + .bin, .gdi…)", systemImage: "folder.badge.plus")
+                }
+            } label: {
                 Image(systemName: "plus")
                     .font(.title3.weight(.bold))
                     .frame(width: 44, height: 44)
@@ -144,7 +153,7 @@ struct LibraryView: View {
             if library.isImporting { ProgressView().tint(Theme.accent) }
         }
         if library.games.isEmpty {
-            EmptyLibraryCard { showImporter = true }
+            EmptyLibraryCard { importFolder = false; showImporter = true }
         } else {
             if library.games.count > 6 {
                 HStack {
@@ -169,7 +178,7 @@ struct LibraryView: View {
 
     private func launch(_ game: Game) {
         if !game.missingTracks.isEmpty {
-            library.lastImportMessage = "Il manque des pistes pour \(game.title) : \(game.missingTracks.joined(separator: ", ")).\n\nImporte ces fichiers avec + (sélection multiple) : Rétrova les rangera automatiquement à côté du jeu. Ou importe le .zip complet."
+            library.lastImportMessage = "Il manque des pistes pour \(game.title) : \(game.missingTracks.joined(separator: ", ")).\n\nLe plus simple : + › « Importer un dossier » et choisis le dossier qui contient le .cue et ses .bin. Ou importe le .zip / .7z complet."
             return
         }
         jitEnabled = RetrovaIsJITEnabled()
@@ -184,7 +193,7 @@ struct LibraryView: View {
         components.host = "enable-jit"
         components.queryItems = [
             URLQueryItem(name: "pid", value: String(ProcessInfo.processInfo.processIdentifier)),
-            URLQueryItem(name: "bundle-id", value: Bundle.main.bundleIdentifier ?? "com.kacembvs.retrova"),
+            URLQueryItem(name: "bundle-id", value: HostApp.bundleIdentifier),
             URLQueryItem(name: "script-name", value: "universal.js")
         ]
         guard let url = components.url else { return }
@@ -293,5 +302,24 @@ struct EmptyLibraryCard: View {
         .frame(maxWidth: .infinity)
         .padding(26)
         .background(Theme.card, in: RoundedRectangle(cornerRadius: 22))
+    }
+}
+
+/// L'app « hôte » réelle du processus : Rétrova elle-même, ou LiveContainer quand Rétrova tourne dedans.
+/// StikDebug a besoin de son identifiant pour nous ramener dans la bonne app après avoir activé le JIT.
+enum HostApp {
+    static var executableBundle: Bundle? {
+        guard let image = _dyld_get_image_name(0) else { return nil }
+        let appPath = (String(cString: image) as NSString).deletingLastPathComponent
+        return Bundle(path: appPath)
+    }
+
+    static var isInsideLiveContainer: Bool {
+        guard let host = executableBundle else { return false }
+        return host.bundleURL.standardizedFileURL != Bundle.main.bundleURL.standardizedFileURL
+    }
+
+    static var bundleIdentifier: String {
+        executableBundle?.bundleIdentifier ?? Bundle.main.bundleIdentifier ?? "com.kacembvs.retrova"
     }
 }

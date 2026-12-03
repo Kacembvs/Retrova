@@ -12,6 +12,7 @@
 #import <sys/ucontext.h>
 #import <execinfo.h>
 #import <mach/mach.h>
+#import <mach-o/dyld.h>
 #import <pthread.h>
 #import <QuartzCore/QuartzCore.h>
 #import "libretro.h"
@@ -776,6 +777,7 @@ static bool environment(unsigned cmd, void *data)
     NSString *build = [NSBundle mainBundle].infoDictionary[@"CFBundleVersion"] ?: @"?";
     retrovaLog("Démarrage — Rétrova build %s, iOS %ld, JIT %s", build.UTF8String, (long)RetrovaIOSMajorVersion(), RetrovaIsJITEnabled() ? "actif" : "inactif");
     retrovaLog("Jeu: %s", self.gamePath.UTF8String);
+    retrovaLog("Processus hôte : %s", _dyld_get_image_name(0));
 
     if (!RetrovaIsJITEnabled()) {
         [self fail:@"Le JIT n'est pas actif. Lance Rétrova depuis StikDebug (script universal.js)."];

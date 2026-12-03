@@ -180,15 +180,31 @@ enum DiscSheet {
 
 enum GameImporter {
     /// Copie / extrait les fichiers choisis et renvoie le message à afficher.
-    static func run(_ urls: [URL]) -> String {
+    static func run(_ selection: [URL]) -> String {
         let fm = FileManager.default
         var accessed: [URL] = []
-        for url in urls where url.startAccessingSecurityScopedResource() { accessed.append(url) }
+        for url in selection where url.startAccessingSecurityScopedResource() { accessed.append(url) }
         defer { accessed.forEach { $0.stopAccessingSecurityScopedResource() } }
+
+        // Un dossier choisi donne accès à tout son contenu : on le parcourt (sous-dossiers compris).
+        // C'est la seule façon de récupérer les .bin d'un .cue : iOS n'autorise que les fichiers choisis.
+        var urls: [URL] = []
+        for url in selection {
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue,
+               let e = fm.enumerator(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) {
+                for case let file as URL in e {
+                    var sub: ObjCBool = false
+                    if fm.fileExists(atPath: file.path, isDirectory: &sub), !sub.boolValue { urls.append(file) }
+                }
+            } else {
+                urls.append(url)
+            }
+        }
 
         var games = 0, bios = 0, zips = 0
         var problems: [String] = []
-        var tracks: [String: URL] = [:]   // nom en minuscules → fichier choisi
+        var tracks: [URL] = []   // pistes choisies (.bin…), pas encore rangées
         var sheets: [URL] = []
 
         for url in urls {
@@ -219,7 +235,7 @@ enum GameImporter {
             } else if DiscSheet.sheetExtensions.contains(ext) {
                 sheets.append(url)
             } else if DiscSheet.trackExtensions.contains(ext) && ext != "iso" {
-                tracks[lower] = url
+                tracks.append(url)
             } else if GameLibrary.dreamcastExtensions.contains(ext) {
                 if copy(url, to: Storage.dreamcastGames.appendingPathComponent(name)) { games += 1 }
             }
@@ -232,7 +248,7 @@ enum GameImporter {
             guard copy(sheet, to: folder.appendingPathComponent(sheet.lastPathComponent)) else { continue }
             var missing: [String] = []
             for ref in DiscSheet.referencedFiles(in: sheet) {
-                if let track = tracks.removeValue(forKey: ref.lowercased()) {
+                if let track = takeTrack(named: ref, near: sheet, from: &tracks) {
                     _ = copy(track, to: folder.appendingPathComponent(ref))
                 } else if !fm.fileExists(atPath: folder.appendingPathComponent(ref).path) {
                     missing.append(ref)
@@ -240,7 +256,7 @@ enum GameImporter {
             }
             games += 1
             if !missing.isEmpty {
-                problems.append("\(sheet.lastPathComponent) : il manque \(missing.joined(separator: ", ")). Importe aussi ces fichiers (sélection multiple) ou le .zip complet.")
+                problems.append("\(sheet.lastPathComponent) : il manque \(missing.joined(separator: ", ")). Utilise + › « Importer un dossier » sur le dossier du jeu, ou importe le .zip / .7z complet.")
             }
         }
 
@@ -248,14 +264,14 @@ enum GameImporter {
         if !tracks.isEmpty, let e = fm.enumerator(at: Storage.dreamcastGames, includingPropertiesForKeys: nil) {
             for case let sheet as URL in e where DiscSheet.sheetExtensions.contains(sheet.pathExtension.lowercased()) {
                 for ref in DiscSheet.missingFiles(for: sheet) {
-                    if let track = tracks.removeValue(forKey: ref.lowercased()) {
+                    if let track = takeTrack(named: ref, near: sheet, from: &tracks) {
                         _ = copy(track, to: sheet.deletingLastPathComponent().appendingPathComponent(ref))
                     }
                 }
             }
         }
         if !tracks.isEmpty {
-            problems.append("Pistes sans .cue/.gdi correspondant, ignorées : \(tracks.values.map(\.lastPathComponent).sorted().joined(separator: ", ")).")
+            problems.append("Pistes sans .cue/.gdi correspondant, ignorées : \(tracks.map(\.lastPathComponent).sorted().joined(separator: ", ")).")
         }
 
         var parts: [String] = []
@@ -265,6 +281,17 @@ enum GameImporter {
         var message = parts.isEmpty ? "" : "Importé : " + parts.joined(separator: ", ") + "."
         if !problems.isEmpty { message += (message.isEmpty ? "" : "\n\n") + problems.joined(separator: "\n") }
         return message.isEmpty ? "Aucun fichier compatible." : message
+    }
+
+    /// Piste du même nom, de préférence dans le même dossier que le .cue/.gdi
+    /// (plusieurs jeux ont souvent des « Track 01.bin » homonymes).
+    private static func takeTrack(named name: String, near sheet: URL, from tracks: inout [URL]) -> URL? {
+        let lower = name.lowercased()
+        let dir = sheet.deletingLastPathComponent().standardizedFileURL.path
+        let index = tracks.firstIndex { $0.lastPathComponent.lowercased() == lower && $0.deletingLastPathComponent().standardizedFileURL.path == dir }
+            ?? tracks.firstIndex { $0.lastPathComponent.lowercased() == lower }
+        guard let index else { return nil }
+        return tracks.remove(at: index)
     }
 
     @discardableResult
