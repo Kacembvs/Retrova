@@ -41,7 +41,7 @@ struct LibraryView: View {
         .fileImporter(isPresented: $showImporter,
                       allowedContentTypes: importFolder ? [.folder] : [.item],
                       allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result { library.importFiles(urls) }
+            if case .success(let urls) = result { library.importFiles(urls, console: selectedConsole) }
         }
         .sheet(isPresented: $showJITHelp) { JITHelpView() }
         .sheet(isPresented: $showSettings) { SettingsView().environmentObject(library) }
@@ -127,17 +127,20 @@ struct LibraryView: View {
 
     private var statusRow: some View {
         VStack(spacing: 10) {
-            Button { if jitEnabled { showJITHelp = true } else { enableJIT() } } label: {
-                StatusPill(icon: jitEnabled ? "bolt.fill" : "bolt.slash.fill",
-                           title: jitEnabled ? "JIT actif" : "Activer le JIT",
-                           detail: jitEnabled ? "Prêt à jouer à pleine vitesse" : "Touche ici : StikDebug l'active et te ramène ici",
-                           color: jitEnabled ? .green : .orange)
+            if selectedConsole.needsJIT {
+                Button { if jitEnabled { showJITHelp = true } else { enableJIT() } } label: {
+                    StatusPill(icon: jitEnabled ? "bolt.fill" : "bolt.slash.fill",
+                               title: jitEnabled ? "JIT actif" : "Activer le JIT",
+                               detail: jitEnabled ? "Prêt à jouer à pleine vitesse" : "Touche ici : StikDebug l'active et te ramène ici",
+                               color: jitEnabled ? .green : .orange)
+                }
             }
             HStack(spacing: 10) {
-                StatusPill(icon: library.hasBIOS ? "checkmark.seal.fill" : "cpu",
-                           title: library.hasBIOS ? "BIOS trouvé" : "BIOS intégré",
-                           detail: library.hasBIOS ? "dc_boot.bin" : "Facultatif",
-                           color: library.hasBIOS ? .green : .gray)
+                let biosOK = selectedConsole == .dreamcast ? library.hasBIOS : !library.ps1BIOS.isEmpty
+                StatusPill(icon: biosOK ? "checkmark.seal.fill" : "cpu",
+                           title: biosOK ? "BIOS trouvé" : "BIOS intégré",
+                           detail: biosOK ? (selectedConsole == .dreamcast ? "dc_boot.bin" : library.ps1BIOS.joined(separator: ", ")) : "Facultatif",
+                           color: biosOK ? .green : .gray)
                 StatusPill(icon: "gamecontroller.fill",
                            title: gamepads.connectedName ?? "Tactile",
                            detail: gamepads.connectedName == nil ? "Aucune manette" : "Manette connectée",
@@ -150,15 +153,15 @@ struct LibraryView: View {
 
     private var filteredGames: [Game] {
         let trimmed = search.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return library.games }
-        return library.games.filter { $0.title.localizedCaseInsensitiveContains(trimmed) }
+        guard !trimmed.isEmpty else { return consoleGames }
+        return consoleGames.filter { $0.title.localizedCaseInsensitiveContains(trimmed) }
     }
 
     @ViewBuilder
     private var gamesSection: some View {
         HStack {
-            Text("Jeux Dreamcast").font(.title2.weight(.bold))
-            Text("\(library.games.count)").font(.subheadline).foregroundStyle(.secondary)
+            Text("Jeux \(selectedConsole.name)").font(.title2.weight(.bold))
+            Text("\(consoleGames.count)").font(.subheadline).foregroundStyle(.secondary)
             Spacer()
             if library.isImporting { ProgressView().tint(Theme.accent) }
         }
@@ -170,10 +173,10 @@ struct LibraryView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
         }
-        if library.games.isEmpty {
-            EmptyLibraryCard { importFolder = false; showImporter = true }
+        if consoleGames.isEmpty {
+            EmptyLibraryCard(console: selectedConsole) { importFolder = false; showImporter = true }
         } else {
-            if library.games.count > 6 {
+            if consoleGames.count > 6 {
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField("Rechercher un jeu", text: $search)
@@ -194,15 +197,17 @@ struct LibraryView: View {
         }
     }
 
+    private var consoleGames: [Game] { library.games.filter { $0.console == selectedConsole } }
+
     private var recentGames: [Game] {
-        library.games
+        consoleGames
             .filter { stats.stat($0).lastPlayed != nil }
             .sorted { (stats.stat($0).lastPlayed ?? .distantPast) > (stats.stat($1).lastPlayed ?? .distantPast) }
             .prefix(8).map { $0 }
     }
 
     private var favoriteGames: [Game] {
-        library.games.filter { stats.stat($0).favorite }
+        consoleGames.filter { stats.stat($0).favorite }
     }
 
     @ViewBuilder
@@ -238,7 +243,7 @@ struct LibraryView: View {
             return
         }
         jitEnabled = RetrovaIsJITEnabled()
-        if jitEnabled { playing = game } else { enableJIT() }
+        if !game.console.needsJIT || jitEnabled { playing = game } else { enableJIT() }
     }
 
     /// Demande à StikDebug d'activer le JIT sur CETTE instance de Rétrova (pid), avec universal.js,
@@ -361,16 +366,22 @@ struct GameCard: View {
 }
 
 struct EmptyLibraryCard: View {
+    var console: Console = .dreamcast
     let onImport: () -> Void
+
+    private var formats: String {
+        console == .dreamcast ? "CHD (recommandé), CDI, GDI (avec ses pistes), CUE, M3U, zip, 7z"
+                              : "CHD (recommandé), CUE + BIN, PBP, ISO, M3U, zip, 7z"
+    }
 
     var body: some View {
         VStack(spacing: 14) {
             Image(systemName: "square.and.arrow.down.on.square")
                 .font(.system(size: 44))
                 .foregroundStyle(Theme.accent)
-            Text("Ajoute tes jeux Dreamcast")
+            Text("Ajoute tes jeux \(console.name)")
                 .font(.headline)
-            Text("Formats : CHD (recommandé), CDI, GDI (avec ses pistes), CUE, M3U.\nTu peux aussi les déposer dans Fichiers › Sur mon iPhone › Rétrova › Dreamcast.")
+            Text("Formats : \(formats).\nTu peux aussi les déposer dans Fichiers › Sur mon iPhone › Rétrova › \(console.folderName).")
                 .font(.footnote)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)

@@ -33,7 +33,7 @@ struct EmulatorScreen: View {
             }
 
             if showControls && gamepads.connectedName == nil && session.error == nil {
-                TouchControlsView()
+                TouchControlsView(console: game.console)
             }
 
             // Barre du haut centrée (pause + avance rapide) : ne chevauche pas les gâchettes L/R
@@ -144,7 +144,9 @@ struct EmulatorContainer: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> RetrovaEmulatorViewController {
         let vc = RetrovaEmulatorViewController(gamePath: game.url.path,
-                                               systemDirectory: Storage.system.path,
+                                               coreName: game.console.coreName,
+                                               requiresJIT: game.console.needsJIT,
+                                               systemDirectory: game.console.systemDir.path,
                                                saveDirectory: Storage.saves.path)
         vc.onError = { message in
             DispatchQueue.main.async { session.error = message }

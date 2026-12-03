@@ -5,3 +5,4 @@ Payload/
 *.ipa
 .DS_Store
 Vendor/chd/
+Vendor/PCSXReARMed.framework/

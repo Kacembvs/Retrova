@@ -29,6 +29,17 @@ jobs:
         if: steps.cache-core.outputs.cache-hit != 'true'
         run: bash scripts/build_flycast_ios.sh
 
+      - name: Cache PS1 core
+        id: cache-pcsx
+        uses: actions/cache@v4
+        with:
+          path: Vendor/PCSXReARMed.framework
+          key: pcsx-ios-${{ hashFiles('scripts/build_pcsx_ios.sh') }}
+
+      - name: Build PS1 core (PCSX ReARMed)
+        if: steps.cache-pcsx.outputs.cache-hit != 'true'
+        run: bash scripts/build_pcsx_ios.sh
+
       - name: Cache CHD/7z library
         id: cache-chd
         uses: actions/cache@v4

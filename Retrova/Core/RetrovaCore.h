@@ -40,7 +40,10 @@ NSString *RetrovaCoreLogPath(void);
 
 @interface RetrovaEmulatorViewController : GLKViewController
 
+/// coreName : nom du framework du cœur (« Flycast », « PCSXReARMed »…)
 - (instancetype)initWithGamePath:(NSString *)gamePath
+                        coreName:(NSString *)coreName
+                      requiresJIT:(BOOL)requiresJIT
                  systemDirectory:(NSString *)systemDirectory
                    saveDirectory:(NSString *)saveDirectory NS_DESIGNATED_INITIALIZER;
 - (instancetype)initWithNibName:(nullable NSString *)nibNameOrNil bundle:(nullable NSBundle *)nibBundleOrNil NS_UNAVAILABLE;

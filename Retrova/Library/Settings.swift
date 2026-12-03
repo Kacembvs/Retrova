@@ -26,6 +26,7 @@ struct SettingsView: View {
     @AppStorage(SettingKey.haptics) private var haptics = true
     @State private var showBIOSImporter = false
     @AppStorage(CHDConverter.autoConvertKey) private var autoCHD = true
+    @AppStorage("retrova.ps1.bootLogo") private var ps1BootLogo = true
 
     private let resolutions: [(String, String)] = [
         ("640x480", "Native (640×480)"),
@@ -66,6 +67,33 @@ struct SettingsView: View {
                     Text("BIOS Dreamcast")
                 } footer: {
                     Text("Uniquement le BIOS de ta propre console. Sans BIOS, les jeux démarrent directement, sans animation.")
+                }
+
+                Section {
+                    HStack {
+                        Image(systemName: library.ps1BIOS.isEmpty ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
+                            .foregroundStyle(library.ps1BIOS.isEmpty ? .orange : .green)
+                        VStack(alignment: .leading) {
+                            Text(library.ps1BIOS.isEmpty ? "Aucun BIOS PlayStation" : "BIOS PlayStation installé")
+                            Text(library.ps1BIOS.isEmpty ? "Le BIOS de remplacement intégré est utilisé" : library.ps1BIOS.joined(separator: ", "))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Button { showBIOSImporter = true } label: {
+                        Label("Ajouter un BIOS PlayStation (scph5501.bin…)", systemImage: "cpu")
+                    }
+                    Toggle(isOn: $ps1BootLogo) {
+                        VStack(alignment: .leading) {
+                            Text("Logo PlayStation au démarrage")
+                            Text("Avec un vrai BIOS : écran Sony + logo PlayStation, comme sur la console")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .disabled(library.ps1BIOS.isEmpty)
+                } header: {
+                    Text("PlayStation")
+                } footer: {
+                    Text("La PlayStation n'a pas besoin du JIT : pas besoin de StikDebug pour y jouer.")
                 }
 
                 Section {

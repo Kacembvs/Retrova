@@ -24,7 +24,7 @@ enum Storage {
     }
 
     static func prepare() {
-        for dir in [dreamcastGames, bios, saves, states, logs, system] {
+        for dir in [dreamcastGames, Console.ps1.gamesDir, bios, saves, states, logs, system] {
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }
         // Lien RELATIF : le chemin absolu du conteneur change à chaque mise à jour de l'app,
@@ -38,13 +38,35 @@ enum Storage {
         let readme = bios.appendingPathComponent("A LIRE.txt")
         if !fm.fileExists(atPath: readme.path) {
             let text = """
-            Place ici le BIOS de TA Dreamcast (facultatif, mais recommandé) :
-              - dc_boot.bin
-              - dc_flash.bin
-            Sans BIOS, Rétrova utilise le BIOS de remplacement intégré à Flycast.
+            Place ici les BIOS de TES consoles (facultatifs, mais recommandés) :
+              Dreamcast : dc_boot.bin, dc_flash.bin
+              PlayStation : scph5501.bin (USA), scph5502.bin (Europe), scph5500.bin (Japon)…
+            Sans BIOS, Rétrova utilise un BIOS de remplacement intégré (pas d'animation de démarrage).
             """
             try? text.write(to: readme, atomically: true, encoding: .utf8)
         }
+    }
+
+    /// BIOS PS1 connus (noms habituels)
+    static let ps1BIOSNames: Set<String> = ["scph5500.bin", "scph5501.bin", "scph5502.bin", "scph1001.bin",
+                                            "scph7001.bin", "scph7502.bin", "scph101.bin", "psxonpsp660.bin", "scph1000.bin", "scph7003.bin"]
+
+    static func isBIOSFile(_ url: URL) -> Bool {
+        let lower = url.lastPathComponent.lowercased()
+        if lower == "dc_boot.bin" || lower == "dc_flash.bin" { return true }
+        if ps1BIOSNames.contains(lower) { return true }
+        // Autres BIOS PS1 : « scphXXXX.bin » de 512 Ko
+        if lower.hasPrefix("scph") && url.pathExtension.lowercased() == "bin" {
+            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            return size == 524_288
+        }
+        return false
+    }
+
+    static var ps1BIOSFiles: [String] {
+        ((try? fm.contentsOfDirectory(atPath: bios.path)) ?? [])
+            .filter { $0.lowercased().hasPrefix("scph") || $0.lowercased() == "psxonpsp660.bin" }
+            .sorted()
     }
 
     static var hasBIOS: Bool {

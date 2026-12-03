@@ -16,6 +16,9 @@
 #import <pthread.h>
 #import <QuartzCore/QuartzCore.h>
 #import "libretro.h"
+#ifndef GL_BGRA_EXT
+#define GL_BGRA_EXT 0x80E1
+#endif
 
 // ---------------------------------------------------------------------------
 #pragma mark - JIT
@@ -536,12 +539,54 @@ static retro_proc_address_t getProcAddress(const char *sym)
     return (retro_proc_address_t)dlsym(RTLD_DEFAULT, sym);
 }
 
+static enum retro_pixel_format gPixelFormat = RETRO_PIXEL_FORMAT_RGB565;
+static GLuint gSWTex, gSWFBO;
+static unsigned gSWTexW, gSWTexH;
+static GLuint gReadFBO;
+
+// Image logicielle (PS1…) : envoyée dans une texture, puis affichée comme le rendu matériel.
+static void uploadSoftwareFrame(const void *data, unsigned width, unsigned height, size_t pitch)
+{
+    if (!gSWTex) {
+        glGenTextures(1, &gSWTex);
+        glGenFramebuffers(1, &gSWFBO);
+    }
+    BOOL rgb565 = gPixelFormat == RETRO_PIXEL_FORMAT_RGB565;
+    unsigned bpp = rgb565 ? 2 : 4;
+    glBindTexture(GL_TEXTURE_2D, gSWTex);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, bpp);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, (GLint)(pitch / bpp));
+    if (width != gSWTexW || height != gSWTexH) {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        if (rgb565)
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, width, height, 0, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, data);
+        else
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_BGRA_EXT, GL_UNSIGNED_BYTE, data);
+        gSWTexW = width;
+        gSWTexH = height;
+        glBindFramebuffer(GL_FRAMEBUFFER, gSWFBO);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, gSWTex, 0);
+    } else if (rgb565) {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, data);
+    } else {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_BGRA_EXT, GL_UNSIGNED_BYTE, data);
+    }
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+}
+
 static void videoRefresh(const void *data, unsigned width, unsigned height, size_t pitch)
 {
-    (void)pitch;
     if (data == RETRO_HW_FRAME_BUFFER_VALID) {
         gFrameW = width;
         gFrameH = height;
+        gReadFBO = gFBO;
+    } else if (data != NULL && width > 0 && height > 0) {
+        uploadSoftwareFrame(data, width, height, pitch);
+        gFrameW = width;
+        gFrameH = height;
+        gReadFBO = gSWFBO;
     }
     // data == NULL : image dupliquée, on garde la précédente.
 }
@@ -578,6 +623,60 @@ static void createFramebuffer(unsigned width, unsigned height)
     glClear(GL_COLOR_BUFFER_BIT);
     retrovaLog("Framebuffer %ux%u créé", width, height);
 }
+
+// ---------------------------------------------------------------------------
+#pragma mark - Chargement dynamique des cœurs (un framework par console)
+
+typedef struct {
+    void (*set_environment)(retro_environment_t);
+    void (*set_video_refresh)(retro_video_refresh_t);
+    void (*set_audio_sample)(retro_audio_sample_t);
+    void (*set_audio_sample_batch)(retro_audio_sample_batch_t);
+    void (*set_input_poll)(retro_input_poll_t);
+    void (*set_input_state)(retro_input_state_t);
+    void (*init)(void);
+    void (*deinit)(void);
+    bool (*load_game)(const struct retro_game_info *);
+    void (*unload_game)(void);
+    void (*get_system_av_info)(struct retro_system_av_info *);
+    void (*set_controller_port_device)(unsigned, unsigned);
+    void (*run)(void);
+    size_t (*serialize_size)(void);
+    bool (*serialize)(void *, size_t);
+    bool (*unserialize)(const void *, size_t);
+} RetroCore;
+
+static RetroCore gCore;
+static char gCoreName[64];
+
+static BOOL loadCore(NSString *name, NSString **error)
+{
+    static NSMutableDictionary<NSString *, NSValue *> *handles;
+    if (!handles) handles = [NSMutableDictionary dictionary];
+    void *handle = handles[name].pointerValue;
+    if (!handle) {
+        NSString *path = [[NSBundle mainBundle].privateFrameworksPath
+                          stringByAppendingPathComponent:[NSString stringWithFormat:@"%@.framework/%@", name, name]];
+        handle = dlopen(path.fileSystemRepresentation, RTLD_NOW | RTLD_LOCAL);
+        if (!handle) {
+            if (error) *error = [NSString stringWithFormat:@"Moteur %@ introuvable : %s", name, dlerror()];
+            return NO;
+        }
+        // Jamais déchargé : les cœurs gardent un état global entre deux parties
+        handles[name] = [NSValue valueWithPointer:handle];
+    }
+#define LOAD(field) do { *(void **)&gCore.field = dlsym(handle, "retro_" #field); \
+    if (!gCore.field) { if (error) *error = [NSString stringWithFormat:@"Fonction retro_%s absente du moteur %@", #field, name]; return NO; } } while (0)
+    LOAD(set_environment); LOAD(set_video_refresh); LOAD(set_audio_sample); LOAD(set_audio_sample_batch);
+    LOAD(set_input_poll); LOAD(set_input_state); LOAD(init); LOAD(deinit); LOAD(load_game); LOAD(unload_game);
+    LOAD(get_system_av_info); LOAD(set_controller_port_device); LOAD(run);
+    LOAD(serialize_size); LOAD(serialize); LOAD(unserialize);
+#undef LOAD
+    strlcpy(gCoreName, name.UTF8String, sizeof(gCoreName));
+    return YES;
+}
+
+static BOOL coreIs(const char *name) { return strcmp(gCoreName, name) == 0; }
 
 // ---------------------------------------------------------------------------
 #pragma mark - Environnement libretro
@@ -633,8 +732,17 @@ static void registerVariables(const struct retro_variable *vars)
 
 static void applyRetrovaOverrides(void)
 {
-    // Réglages choisis dans Rétrova (écran Réglages)
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    if (coreIs("PCSXReARMed")) {
+        // PS1 : BIOS réel s'il est présent (sinon HLE), logo PlayStation au démarrage si demandé
+        setOption("pcsx_rearmed_bios", "auto");
+        BOOL logo = [d objectForKey:@"retrova.ps1.bootLogo"] ? [d boolForKey:@"retrova.ps1.bootLogo"] : YES;
+        setOption("pcsx_rearmed_show_bios_bootlogo", logo ? "enabled_no_pcsx" : "disabled");
+        setOption("pcsx_rearmed_region", "auto");
+        retrovaLog("Réglages PS1 : logo BIOS %s", logo ? "oui" : "non");
+        return;
+    }
+    // --- Dreamcast (Flycast) ---
     NSString *resolution = [d stringForKey:@"retrova.dc.resolution"] ?: @"1280x960";
     setOption("reicast_internal_resolution", resolution.UTF8String);
     setOption("reicast_widescreen_hack", [d boolForKey:@"retrova.dc.widescreen"] ? "enabled" : "disabled");
@@ -661,8 +769,12 @@ static bool environment(unsigned cmd, void *data)
         case RETRO_ENVIRONMENT_GET_CAN_DUPE:
             *(bool *)data = true;
             return true;
-        case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT:
+        case RETRO_ENVIRONMENT_SET_PIXEL_FORMAT: {
+            enum retro_pixel_format fmt = *(const enum retro_pixel_format *)data;
+            if (fmt != RETRO_PIXEL_FORMAT_RGB565 && fmt != RETRO_PIXEL_FORMAT_XRGB8888) return false;
+            gPixelFormat = fmt;
             return true;
+        }
         case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
             *(const char **)data = gSystemDir.fileSystemRepresentation;
             return true;
@@ -736,6 +848,8 @@ static bool environment(unsigned cmd, void *data)
 
 @interface RetrovaEmulatorViewController ()
 @property (nonatomic, copy) NSString *gamePath;
+@property (nonatomic, copy) NSString *coreName;
+@property (nonatomic) BOOL requiresJIT;
 @property (nonatomic, strong) EAGLContext *glContext;
 @property (nonatomic, strong) AVAudioEngine *audioEngine;
 @property (nonatomic, readwrite) BOOL running;
@@ -745,10 +859,12 @@ static bool environment(unsigned cmd, void *data)
 
 @implementation RetrovaEmulatorViewController
 
-- (instancetype)initWithGamePath:(NSString *)gamePath systemDirectory:(NSString *)systemDirectory saveDirectory:(NSString *)saveDirectory
+- (instancetype)initWithGamePath:(NSString *)gamePath coreName:(NSString *)coreName requiresJIT:(BOOL)requiresJIT systemDirectory:(NSString *)systemDirectory saveDirectory:(NSString *)saveDirectory
 {
     if ((self = [super initWithNibName:nil bundle:nil])) {
         _gamePath = [gamePath copy];
+        _coreName = [coreName copy];
+        _requiresJIT = requiresJIT;
         _speed = 1;
         gSystemDir = [systemDirectory copy];
         gSaveDir = [saveDirectory copy];
@@ -796,12 +912,19 @@ static bool environment(unsigned cmd, void *data)
     retrovaLog("Jeu: %s", self.gamePath.UTF8String);
     retrovaLog("Processus hôte : %s", _dyld_get_image_name(0));
 
-    if (!RetrovaIsJITEnabled()) {
+    retrovaLog("Moteur : %s", self.coreName.UTF8String);
+    NSString *loadError = nil;
+    if (!loadCore(self.coreName, &loadError)) {
+        [self fail:loadError];
+        return;
+    }
+
+    if (self.requiresJIT && !RetrovaIsJITEnabled()) {
         [self fail:@"Le JIT n'est pas actif. Lance Rétrova depuis StikDebug (script universal.js)."];
         return;
     }
 
-    RetrovaJITProbe probe = probeTXMJIT();
+    RetrovaJITProbe probe = self.requiresJIT ? probeTXMJIT() : RetrovaJITProbeNotNeeded;
     retrovaLog("Sonde JIT iOS 26+: %ld (0=inutile 1=ok 2=pas de script 3=legacy.js)", (long)probe);
     if (probe == RetrovaJITProbeNoScript || probe == RetrovaJITProbeLegacyScript) {
         [self fail:@"StikDebug n'utilise pas le script universal.js pour Rétrova.\n\nDans StikDebug : appui long sur Rétrova › Assign Script › universal.js. Puis ferme Rétrova et relance-la depuis StikDebug."];
@@ -812,48 +935,50 @@ static bool environment(unsigned cmd, void *data)
     gHWRequested = NO;
     memset(&gHW, 0, sizeof(gHW));
     gFrameW = gFrameH = 0;
+    gReadFBO = 0;
+    gPixelFormat = RETRO_PIXEL_FORMAT_RGB565;
+    gSWTex = gSWFBO = 0; gSWTexW = gSWTexH = 0;
     RetrovaResetInput();
     ringReset();
 
     installCrashLogger();
-    retro_set_environment(environment);
-    retro_set_video_refresh(videoRefresh);
-    retro_set_audio_sample(audioSample);
-    retro_set_audio_sample_batch(audioBatch);
-    retro_set_input_poll(inputPoll);
-    retro_set_input_state(inputState);
-    retro_init();
+    gCore.set_environment(environment);
+    gCore.set_video_refresh(videoRefresh);
+    gCore.set_audio_sample(audioSample);
+    gCore.set_audio_sample_batch(audioBatch);
+    gCore.set_input_poll(inputPoll);
+    gCore.set_input_state(inputState);
+    gCore.init();
 
     struct retro_game_info info = { self.gamePath.fileSystemRepresentation, NULL, 0, NULL };
-    if (!retro_load_game(&info)) {
-        retro_deinit();
+    if (!gCore.load_game(&info)) {
+        gCore.deinit();
         [self fail:@"Le jeu n'a pas pu être chargé. Vérifie le fichier et le BIOS, puis consulte le journal."];
         return;
     }
     self.gameLoaded = YES;
-    if (!gHWRequested) {
-        [self stopEmulation];
-        [self fail:@"Le cœur n'a pas demandé de rendu OpenGL ES."];
-        return;
-    }
+    retrovaLog("Rendu : %s", gHWRequested ? "matériel (OpenGL ES)" : "logiciel (image transmise par le cœur)");
 
     struct retro_system_av_info av;
     memset(&av, 0, sizeof(av));
-    retro_get_system_av_info(&av);
+    gCore.get_system_av_info(&av);
     gGeometry = av.geometry;
     if (av.geometry.aspect_ratio > 0) gAspect = av.geometry.aspect_ratio;
     unsigned maxW = av.geometry.max_width ? av.geometry.max_width : 1920;
     unsigned maxH = av.geometry.max_height ? av.geometry.max_height : 1440;
     retrovaLog("AV: %ux%u (max %ux%u) %.2f fps, %.0f Hz", av.geometry.base_width, av.geometry.base_height,
                maxW, maxH, av.timing.fps, av.timing.sample_rate);
-    createFramebuffer(maxW, maxH);
-    if (gHW.context_reset) gHW.context_reset();
+    if (gHWRequested) {
+        createFramebuffer(maxW, maxH);
+        if (gHW.context_reset) gHW.context_reset();
+    }
 
     // Le cœur n'applique manettes et cartes mémoire qu'une fois LES 4 ports déclarés.
     for (unsigned port = 0; port < 4; port++)
-        retro_set_controller_port_device(port, port == 0 ? RETRO_DEVICE_JOYPAD : RETRO_DEVICE_NONE);
-    retrovaLog("Ports manette déclarés (A = manette Dreamcast + VMU)");
-    installMachFaultBridge();
+        gCore.set_controller_port_device(port, port == 0 ? RETRO_DEVICE_JOYPAD : RETRO_DEVICE_NONE);
+    retrovaLog("Ports manette déclarés (port 1 = manette)");
+    // Les fautes mémoire volontaires ne concernent que les cœurs à JIT (Flycast)
+    if (self.requiresJIT) installMachFaultBridge();
     [self startAudioWithRate:av.timing.sample_rate > 0 ? av.timing.sample_rate : 44100];
 
     self.running = YES;
@@ -917,7 +1042,7 @@ static bool environment(unsigned cmd, void *data)
     if (frameCount < 3) retrovaLog("retro_run #%d…", frameCount + 1);
     gSpeed = (int)MAX(1, MIN(self.speed, 4));
     for (int i = 0; i < gSpeed; i++)
-        retro_run();
+        gCore.run();
     if (frameCount < 3) retrovaLog("retro_run #%d terminé (image %ux%u)", frameCount + 1, gFrameW, gFrameH);
     runTime = runTime * 299.0 / 300.0 + (CACurrentMediaTime() - t0);
     frameCount++;
@@ -937,7 +1062,7 @@ static bool environment(unsigned cmd, void *data)
     GLint x0 = (GLint)((dw - w) / 2), y0 = (GLint)((dh - h) / 2);
     GLint x1 = x0 + (GLint)w, y1 = y0 + (GLint)h;
 
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, gFBO);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, gReadFBO);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)drawFBO);
     if (gHW.bottom_left_origin)
         glBlitFramebuffer(0, 0, gFrameW, gFrameH, x0, y0, x1, y1, GL_COLOR_BUFFER_BIT, GL_LINEAR);
@@ -964,10 +1089,10 @@ static bool environment(unsigned cmd, void *data)
 {
     if (!self.running) return NO;
     [EAGLContext setCurrentContext:self.glContext];
-    size_t size = retro_serialize_size();
+    size_t size = gCore.serialize_size();
     if (size == 0) return NO;
     NSMutableData *data = [NSMutableData dataWithLength:size];
-    if (!retro_serialize(data.mutableBytes, size)) return NO;
+    if (!gCore.serialize(data.mutableBytes, size)) return NO;
     [[NSFileManager defaultManager] createDirectoryAtPath:[path stringByDeletingLastPathComponent]
                               withIntermediateDirectories:YES attributes:nil error:nil];
     BOOL ok = [data writeToFile:path atomically:YES];
@@ -981,7 +1106,7 @@ static bool environment(unsigned cmd, void *data)
     NSData *data = [NSData dataWithContentsOfFile:path];
     if (!data) return NO;
     [EAGLContext setCurrentContext:self.glContext];
-    BOOL ok = retro_unserialize(data.bytes, data.length);
+    BOOL ok = gCore.unserialize(data.bytes, data.length);
     retrovaLog("Chargement d'état: %s", ok ? "ok" : "échec");
     return ok;
 }
@@ -999,8 +1124,8 @@ static bool environment(unsigned cmd, void *data)
     if (!self.gameLoaded) return;
     [EAGLContext setCurrentContext:self.glContext];
     if (gHW.context_destroy) gHW.context_destroy();
-    retro_unload_game();
-    retro_deinit();
+    gCore.unload_game();
+    gCore.deinit();
     self.gameLoaded = NO;
     self.running = NO;
     if (gFBO) {

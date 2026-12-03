@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Manette Dreamcast tactile : stick analogique, croix, A/B/X/Y, gâchettes L/R et Start.
 struct TouchControlsView: View {
+    var console: Console = .dreamcast
     @AppStorage(SettingKey.controlsOpacity) private var opacity = 0.85
     @AppStorage(SettingKey.controlsScale) private var scale = 1.0
 
@@ -11,12 +12,18 @@ struct TouchControlsView: View {
             ZStack {
                 // Gâchettes
                 VStack {
-                    HStack {
-                        TriggerButton(label: "L", right: false)
-                            .scaleEffect(scale, anchor: .topLeading)
+                    HStack(alignment: .top) {
+                        VStack(spacing: 8) {
+                            TriggerButton(label: console == .ps1 ? "L2" : "L", right: false)
+                            if console == .ps1 { PadButton(label: "L1", button: .shoulderL, size: CGSize(width: 86, height: 34), shape: .rounded) }
+                        }
+                        .scaleEffect(scale, anchor: .topLeading)
                         Spacer()
-                        TriggerButton(label: "R", right: true)
-                            .scaleEffect(scale, anchor: .topTrailing)
+                        VStack(spacing: 8) {
+                            TriggerButton(label: console == .ps1 ? "R2" : "R", right: true)
+                            if console == .ps1 { PadButton(label: "R1", button: .shoulderR, size: CGSize(width: 86, height: 34), shape: .rounded) }
+                        }
+                        .scaleEffect(scale, anchor: .topTrailing)
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, landscape ? 12 : geo.size.height * 0.52)
@@ -34,8 +41,13 @@ struct TouchControlsView: View {
                         .scaleEffect(scale, anchor: .bottomLeading)
                         Spacer()
                         VStack(spacing: 22) {
-                            FaceButtons()
-                            PadButton(label: "START", button: .start, size: CGSize(width: 70, height: 30), shape: .capsule)
+                            FaceButtons(console: console)
+                            HStack(spacing: 10) {
+                                if console == .ps1 {
+                                    PadButton(label: "SELECT", button: .select, size: CGSize(width: 70, height: 30), shape: .capsule)
+                                }
+                                PadButton(label: "START", button: .start, size: CGSize(width: 70, height: 30), shape: .capsule)
+                            }
                         }
                         .scaleEffect(scale, anchor: .bottomTrailing)
                     }
@@ -93,15 +105,19 @@ struct PadButton: View {
 }
 
 struct FaceButtons: View {
+    var console: Console = .dreamcast
+
     var body: some View {
-        // Disposition Dreamcast : Y en haut, X à gauche, B à droite, A en bas.
+        // Même position physique sur les deux consoles :
+        // Dreamcast Y/X/B/A, PlayStation △/□/○/✕ (haut/gauche/droite/bas)
+        let ps = console == .ps1
         VStack(spacing: 4) {
-            PadButton(label: "Y", button: .faceTop, color: .yellow)
+            PadButton(label: ps ? "△" : "Y", button: .faceTop, color: ps ? .green : .yellow)
             HStack(spacing: 50) {
-                PadButton(label: "X", button: .faceLeft, color: .blue)
-                PadButton(label: "B", button: .faceRight, color: .red)
+                PadButton(label: ps ? "□" : "X", button: .faceLeft, color: ps ? .pink : .blue)
+                PadButton(label: ps ? "○" : "B", button: .faceRight, color: .red)
             }
-            PadButton(label: "A", button: .faceBottom, color: .green)
+            PadButton(label: ps ? "✕" : "A", button: .faceBottom, color: ps ? .blue : .green)
         }
     }
 }

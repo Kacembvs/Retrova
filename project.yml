@@ -35,8 +35,14 @@ targets:
         CODE_SIGNING_ALLOWED: NO
         ENABLE_BITCODE: NO
     dependencies:
+      # Cœurs chargés à la demande (dlopen) : intégrés à l'app mais pas liés
       - framework: Vendor/Flycast.framework
         embed: true
+        link: false
+        codeSign: false
+      - framework: Vendor/PCSXReARMed.framework
+        embed: true
+        link: false
         codeSign: false
       - sdk: OpenGLES.framework
       - sdk: GLKit.framework
