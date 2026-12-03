@@ -60,7 +60,7 @@ struct Game: Identifiable, Hashable {
 final class GameLibrary: ObservableObject {
     static let dreamcastExtensions: Set<String> = ["chd", "cdi", "gdi", "cue", "m3u", "iso"]
     /// Fichiers acceptés à l'import (pistes .bin/.raw des .gdi/.cue comprises)
-    static let importExtensions: Set<String> = dreamcastExtensions.union(["bin", "raw", "img"])
+    static let importExtensions: Set<String> = dreamcastExtensions.union(["bin", "raw", "img", "zip"])
 
     @Published private(set) var games: [Game] = []
     @Published private(set) var hasBIOS = false
@@ -101,7 +101,7 @@ final class GameLibrary: ObservableObject {
         isImporting = true
         let importExtensions = Self.importExtensions
         Task.detached(priority: .userInitiated) {
-            var copied = 0, bios = 0
+            var copied = 0, bios = 0, unzipped = 0
             var failure: String?
             for url in urls {
                 let access = url.startAccessingSecurityScopedResource()
@@ -110,6 +110,23 @@ final class GameLibrary: ObservableObject {
                 let lower = name.lowercased()
                 let isBIOS = lower == "dc_boot.bin" || lower == "dc_flash.bin"
                 guard isBIOS || importExtensions.contains(url.pathExtension.lowercased()) else { continue }
+                if url.pathExtension.lowercased() == "zip" {
+                    // Chaque zip est extrait dans son propre dossier (ex. « Jeu.cue » + pistes « .bin »)
+                    let folder = Storage.dreamcastGames.appendingPathComponent(url.deletingPathExtension().lastPathComponent, isDirectory: true)
+                    try? FileManager.default.removeItem(at: folder)
+                    var message: NSString?
+                    let count = RetrovaUnzip(url.path, folder.path, &message)
+                    let found = GameLibrary.containsGame(folder)
+                    if count < 0 || !found {
+                        try? FileManager.default.removeItem(at: folder)
+                        failure = count < 0
+                            ? "\(name) : \(message.map { String($0) } ?? "extraction impossible")"
+                            : "\(name) ne contient pas de jeu Dreamcast reconnu (CHD, CDI, GDI, CUE…)."
+                    } else {
+                        unzipped += 1
+                    }
+                    continue
+                }
                 let dest = (isBIOS ? Storage.bios : Storage.dreamcastGames)
                     .appendingPathComponent(isBIOS ? lower : name)
                 try? FileManager.default.removeItem(at: dest)
@@ -121,6 +138,7 @@ final class GameLibrary: ObservableObject {
                 }
             }
             var parts: [String] = []
+            if unzipped > 0 { parts.append("\(unzipped) zip\(unzipped > 1 ? "s" : "") extrait\(unzipped > 1 ? "s" : "")") }
             if copied > 0 { parts.append("\(copied) fichier\(copied > 1 ? "s" : "") de jeu") }
             if bios > 0 { parts.append("\(bios) fichier\(bios > 1 ? "s" : "") BIOS") }
             let message = failure ?? (parts.isEmpty ? "Aucun fichier compatible." : "Importé : " + parts.joined(separator: " et "))
@@ -133,7 +151,20 @@ final class GameLibrary: ObservableObject {
     }
 
     func delete(_ game: Game) {
-        try? FileManager.default.removeItem(at: game.url)
+        let folder = game.url.deletingLastPathComponent().standardizedFileURL
+        if folder != Storage.dreamcastGames.standardizedFileURL,
+           folder.path.hasPrefix(Storage.dreamcastGames.standardizedFileURL.path) {
+            // Jeu dans son propre dossier (zip extrait, .cue + .bin) : on supprime tout le dossier
+            try? FileManager.default.removeItem(at: folder)
+        } else {
+            try? FileManager.default.removeItem(at: game.url)
+        }
         refresh()
+    }
+
+    nonisolated static func containsGame(_ folder: URL) -> Bool {
+        guard let e = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else { return false }
+        for case let url as URL in e where dreamcastExtensions.contains(url.pathExtension.lowercased()) { return true }
+        return false
     }
 }

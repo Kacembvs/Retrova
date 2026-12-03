@@ -33,21 +33,18 @@ struct EmulatorScreen: View {
                 TouchControlsView()
             }
 
+            // Bouton pause centré en haut : ne chevauche plus les gâchettes L/R en paysage
             VStack {
-                HStack {
-                    Spacer()
-                    Button {
-                        session.controller?.pauseEmulation()
-                        showMenu = true
-                    } label: {
-                        Image(systemName: "pause.fill")
-                            .font(.headline)
-                            .frame(width: 40, height: 40)
-                            .background(.ultraThinMaterial, in: Circle())
-                    }
-                    .padding(.trailing, 14)
-                    .padding(.top, 8)
+                Button {
+                    session.controller?.pauseEmulation()
+                    showMenu = true
+                } label: {
+                    Image(systemName: "pause.fill")
+                        .font(.subheadline.weight(.bold))
+                        .frame(width: 54, height: 30)
+                        .background(.ultraThinMaterial, in: Capsule())
                 }
+                .padding(.top, 6)
                 Spacer()
             }
 

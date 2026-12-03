@@ -37,3 +37,4 @@ targets:
       - sdk: AVFoundation.framework
       - sdk: GameController.framework
       - sdk: QuartzCore.framework
+      - sdk: libz.tbd

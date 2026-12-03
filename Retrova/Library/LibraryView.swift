@@ -108,10 +108,10 @@ struct LibraryView: View {
 
     private var statusRow: some View {
         VStack(spacing: 10) {
-            Button { showJITHelp = true } label: {
+            Button { if jitEnabled { showJITHelp = true } else { enableJIT() } } label: {
                 StatusPill(icon: jitEnabled ? "bolt.fill" : "bolt.slash.fill",
-                           title: jitEnabled ? "JIT actif" : "JIT inactif",
-                           detail: jitEnabled ? "Prêt à jouer à pleine vitesse" : "Touche ici pour savoir comment l'activer",
+                           title: jitEnabled ? "JIT actif" : "Activer le JIT",
+                           detail: jitEnabled ? "Prêt à jouer à pleine vitesse" : "Touche ici : StikDebug l'active et te ramène ici",
                            color: jitEnabled ? .green : .orange)
             }
             HStack(spacing: 10) {
@@ -169,7 +169,24 @@ struct LibraryView: View {
 
     private func launch(_ game: Game) {
         jitEnabled = RetrovaIsJITEnabled()
-        if jitEnabled { playing = game } else { showJITHelp = true }
+        if jitEnabled { playing = game } else { enableJIT() }
+    }
+
+    /// Demande à StikDebug d'activer le JIT sur CETTE instance de Rétrova (pid), avec universal.js,
+    /// puis StikDebug nous ramène dans l'app.
+    private func enableJIT() {
+        var components = URLComponents()
+        components.scheme = "stikdebug"
+        components.host = "enable-jit"
+        components.queryItems = [
+            URLQueryItem(name: "pid", value: String(ProcessInfo.processInfo.processIdentifier)),
+            URLQueryItem(name: "bundle-id", value: Bundle.main.bundleIdentifier ?? "com.kacembvs.retrova"),
+            URLQueryItem(name: "script-name", value: "universal.js")
+        ]
+        guard let url = components.url else { return }
+        UIApplication.shared.open(url) { opened in
+            if !opened { showJITHelp = true }
+        }
     }
 
     private var comingSoon: some View {
