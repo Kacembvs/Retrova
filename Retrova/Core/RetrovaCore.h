@@ -54,6 +54,8 @@ NSString *RetrovaCoreLogPath(void);
 @property (nonatomic, readonly) BOOL running;
 /// Vitesse d'émulation : 1 = normale, 2 ou 3 = avance rapide (son coupé)
 @property (nonatomic) NSInteger speed;
+/// Statistiques (« 60 i/s · 2,1 ms · 1280×960 · Flycast »), mises à jour chaque seconde
+@property (nonatomic, readonly, copy) NSString *statsText;
 
 - (void)pauseEmulation;
 - (void)resumeEmulation;

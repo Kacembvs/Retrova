@@ -18,6 +18,13 @@ struct EmulatorScreen: View {
     @State private var slotsMode: StateSlotsView.Mode?
     @State private var speed = 1
     @State private var sessionStart = Date()
+    @State private var showHUD = true
+    @State private var hideTask: DispatchWorkItem?
+    @State private var showSettings = false
+    @State private var stats = ""
+    @AppStorage("retrova.showFPS") private var showFPS = false
+    @EnvironmentObject private var library: GameLibrary
+    private let statsTimer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     var body: some View {
         ZStack {
@@ -32,11 +39,34 @@ struct EmulatorScreen: View {
                 }
             }
 
+            // Toucher l'écran (hors boutons) fait réapparaître la barre, comme un lecteur vidéo
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture { revealHUD() }
+
             if showControls && gamepads.connectedName == nil && session.error == nil {
                 TouchControlsView(console: game.console)
             }
 
-            // Barre du haut centrée (pause + avance rapide) : ne chevauche pas les gâchettes L/R
+            if showFPS && !stats.isEmpty {
+                VStack {
+                    HStack {
+                        Text(stats)
+                            .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.green)
+                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
+                        Spacer()
+                    }
+                    Spacer()
+                }
+                .padding(.leading, 8)
+                .padding(.top, 4)
+                .allowsHitTesting(false)
+            }
+
+            // Barre du haut centrée (pause, avance rapide, réglages) : masquée automatiquement en jeu
+            if showHUD {
             VStack {
                 HStack(spacing: 10) {
                     Button {
@@ -59,9 +89,20 @@ struct EmulatorScreen: View {
                         .padding(.horizontal, speed > 1 ? 6 : 0)
                         .background(.ultraThinMaterial, in: Capsule())
                     }
+                    Button {
+                        session.controller?.pauseEmulation()
+                        showSettings = true
+                    } label: {
+                        Image(systemName: "gearshape.fill")
+                            .font(.subheadline.weight(.bold))
+                            .frame(width: 54, height: 30)
+                            .background(.ultraThinMaterial, in: Capsule())
+                    }
                 }
                 .padding(.top, 6)
                 Spacer()
+            }
+            .transition(.opacity)
             }
 
             if let toast = session.toast {
@@ -77,7 +118,7 @@ struct EmulatorScreen: View {
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .confirmationDialog(game.title, isPresented: $showMenu, titleVisibility: .visible) {
-            Button("Reprendre", role: .cancel) { session.controller?.resumeEmulation() }
+            Button("Reprendre", role: .cancel) { session.controller?.resumeEmulation(); revealHUD() }
             Button("Sauvegarder l'état…") { slotsMode = .save }
             Button("Charger un état…") { slotsMode = .load }
             Button(showControls ? "Masquer les contrôles tactiles" : "Afficher les contrôles tactiles") {
@@ -93,7 +134,16 @@ struct EmulatorScreen: View {
             }
             .onDisappear { session.controller?.resumeEmulation() }
         }
-        .onAppear { sessionStart = Date() }
+        .onAppear { sessionStart = Date(); revealHUD() }
+        .onReceive(statsTimer) { _ in
+            if showFPS { stats = session.controller?.statsText ?? "" }
+        }
+        .sheet(isPresented: $showSettings, onDismiss: {
+            session.controller?.resumeEmulation()
+            revealHUD()
+        }) {
+            SettingsView().environmentObject(library)
+        }
         .alert("Oups", isPresented: Binding(get: { session.error != nil }, set: { if !$0 { session.error = nil } })) {
             Button("Retour") { quit() }
         } message: {
@@ -116,7 +166,21 @@ struct EmulatorScreen: View {
         session.controller?.resumeEmulation()
     }
 
+    /// Affiche la barre du haut puis la masque après 3 secondes sans toucher l'écran
+    private func revealHUD() {
+        withAnimation(.easeOut(duration: 0.2)) { showHUD = true }
+        hideTask?.cancel()
+        let task = DispatchWorkItem {
+            if !showMenu && !showSettings && slotsMode == nil {
+                withAnimation(.easeIn(duration: 0.3)) { showHUD = false }
+            }
+        }
+        hideTask = task
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: task)
+    }
+
     private func cycleSpeed() {
+        revealHUD()
         speed = speed >= 3 ? 1 : speed + 1
         session.controller?.speed = speed
         flash(speed == 1 ? "Vitesse normale" : "Avance rapide ×\(speed)")

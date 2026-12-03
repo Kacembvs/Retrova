@@ -48,6 +48,7 @@ struct LibraryView: View {
         .fullScreenCover(item: $playing) { game in
             EmulatorScreen(game: game)
                 .environmentObject(gamepads)
+                .environmentObject(library)
         }
         .alert(library.lastImportMessage ?? "", isPresented: Binding(
             get: { library.lastImportMessage != nil },

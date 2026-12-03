@@ -27,6 +27,7 @@ struct SettingsView: View {
     @State private var showBIOSImporter = false
     @AppStorage(CHDConverter.autoConvertKey) private var autoCHD = true
     @AppStorage("retrova.ps1.bootLogo") private var ps1BootLogo = true
+    @AppStorage("retrova.showFPS") private var showFPS = false
 
     private let resolutions: [(String, String)] = [
         ("640x480", "Native (640×480)"),
@@ -136,6 +137,18 @@ struct SettingsView: View {
                     Picker("Langue de la console", selection: $language) {
                         ForEach(languages, id: \.0) { Text($0.1).tag($0.0) }
                     }
+                }
+
+                Section {
+                    Toggle(isOn: $showFPS) {
+                        VStack(alignment: .leading) {
+                            Text("Afficher les statistiques")
+                            Text("Images par seconde, temps de calcul, résolution, moteur")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                } header: {
+                    Text("Affichage en jeu")
                 }
 
                 Section {

@@ -499,6 +499,7 @@ static void ringReset(void)
 }
 
 static volatile int gSpeed = 1;
+static double gCoreFPS = 60.0;
 
 static size_t audioBatch(const int16_t *data, size_t frames)
 {
@@ -809,6 +810,13 @@ static bool environment(unsigned cmd, void *data)
         case RETRO_ENVIRONMENT_GET_LANGUAGE:
             *(unsigned *)data = RETRO_LANGUAGE_FRENCH;
             return true;
+        case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO: {
+            const struct retro_system_av_info *av = data;
+            if (av->timing.fps > 1) gCoreFPS = av->timing.fps;
+            if (av->geometry.aspect_ratio > 0) gAspect = av->geometry.aspect_ratio;
+            retrovaLog("Nouvelle cadence du cœur : %.2f i/s", gCoreFPS);
+            return true;
+        }
         case RETRO_ENVIRONMENT_SET_GEOMETRY: {
             const struct retro_game_geometry *geo = data;
             gGeometry = *geo;
@@ -849,6 +857,12 @@ static bool environment(unsigned cmd, void *data)
 @interface RetrovaEmulatorViewController ()
 @property (nonatomic, copy) NSString *gamePath;
 @property (nonatomic, copy) NSString *coreName;
+@property (nonatomic, readwrite, copy) NSString *statsText;
+@property (nonatomic) CFTimeInterval lastFrameTime;
+@property (nonatomic) double frameAccumulator;
+@property (nonatomic) int statFrames;
+@property (nonatomic) double statRunTime;
+@property (nonatomic) CFTimeInterval statStart;
 @property (nonatomic) BOOL requiresJIT;
 @property (nonatomic, strong) EAGLContext *glContext;
 @property (nonatomic, strong) AVAudioEngine *audioEngine;
@@ -964,6 +978,10 @@ static bool environment(unsigned cmd, void *data)
     gCore.get_system_av_info(&av);
     gGeometry = av.geometry;
     if (av.geometry.aspect_ratio > 0) gAspect = av.geometry.aspect_ratio;
+    gCoreFPS = av.timing.fps > 1 ? av.timing.fps : 60.0;
+    self.lastFrameTime = 0;
+    self.frameAccumulator = 0;
+    self.statsText = @"";
     unsigned maxW = av.geometry.max_width ? av.geometry.max_width : 1920;
     unsigned maxH = av.geometry.max_height ? av.geometry.max_height : 1440;
     retrovaLog("AV: %ux%u (max %ux%u) %.2f fps, %.0f Hz", av.geometry.base_width, av.geometry.base_height,
@@ -1035,17 +1053,41 @@ static bool environment(unsigned cmd, void *data)
     CFTimeInterval t0 = CACurrentMediaTime();
     if (lastBeat == 0) lastBeat = t0;
     if (t0 - lastBeat >= 5.0) {
-        retrovaLog("Pouls : %d images, retro_run %.1f ms en moyenne, %lu fautes traitées, image %ux%u",
-                   frameCount, runTime * 1000.0 / 300.0, gBridgedFaults, gFrameW, gFrameH);
+        retrovaLog("Pouls : %d images, %s, %lu fautes traitées", frameCount, self.statsText.UTF8String ?: "", gBridgedFaults);
         lastBeat = t0;
     }
-    if (frameCount < 3) retrovaLog("retro_run #%d…", frameCount + 1);
+    // Cadence calée sur l'horloge et sur la fréquence du jeu (59,94 Hz NTSC, 50 Hz PAL),
+    // et non sur celle de l'écran : le jeu tourne à sa vraie vitesse quel que soit l'iPhone.
     gSpeed = (int)MAX(1, MIN(self.speed, 4));
-    for (int i = 0; i < gSpeed; i++)
+    double frameTime = 1.0 / gCoreFPS;
+    double dt = self.lastFrameTime > 0 ? t0 - self.lastFrameTime : frameTime;
+    self.lastFrameTime = t0;
+    if (dt > 0.25) dt = frameTime; // retour de pause : pas de rattrapage
+    self.frameAccumulator += dt * gSpeed;
+    int ran = 0;
+    while (self.frameAccumulator >= frameTime && ran < 4 * gSpeed) {
+        if (frameCount < 3) retrovaLog("retro_run #%d…", frameCount + 1);
+        CFTimeInterval r0 = CACurrentMediaTime();
         gCore.run();
-    if (frameCount < 3) retrovaLog("retro_run #%d terminé (image %ux%u)", frameCount + 1, gFrameW, gFrameH);
+        self.statRunTime += CACurrentMediaTime() - r0;
+        if (frameCount < 3) retrovaLog("retro_run #%d terminé (image %ux%u)", frameCount + 1, gFrameW, gFrameH);
+        self.frameAccumulator -= frameTime;
+        ran++;
+        frameCount++;
+        self.statFrames++;
+    }
+    if (self.frameAccumulator > frameTime * 2) self.frameAccumulator = 0; // trop de retard : on lâche
     runTime = runTime * 299.0 / 300.0 + (CACurrentMediaTime() - t0);
-    frameCount++;
+    if (self.statStart == 0) self.statStart = t0;
+    if (t0 - self.statStart >= 1.0) {
+        double fps = self.statFrames / (t0 - self.statStart);
+        double ms = self.statFrames ? self.statRunTime * 1000.0 / self.statFrames : 0;
+        self.statsText = [NSString stringWithFormat:@"%.0f i/s (jeu %.2f) · %.1f ms · %u×%u · %@%@",
+                          fps, gCoreFPS, ms, gFrameW, gFrameH, self.coreName, gSpeed > 1 ? [NSString stringWithFormat:@" · ×%d", gSpeed] : @""];
+        self.statFrames = 0;
+        self.statRunTime = 0;
+        self.statStart = t0;
+    }
 
     [view bindDrawable];
     GLint drawFBO = 0;
@@ -1080,6 +1122,7 @@ static bool environment(unsigned cmd, void *data)
 - (void)resumeEmulation
 {
     if (!self.running) return;
+    self.lastFrameTime = 0;
     ringReset();
     [self.audioEngine startAndReturnError:nil];
     self.paused = NO;
