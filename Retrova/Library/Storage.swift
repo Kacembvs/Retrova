@@ -51,21 +51,31 @@ enum Storage {
     static let ps1BIOSNames: Set<String> = ["scph5500.bin", "scph5501.bin", "scph5502.bin", "scph1001.bin",
                                             "scph7001.bin", "scph7502.bin", "scph101.bin", "psxonpsp660.bin", "scph1000.bin", "scph7003.bin"]
 
-    static func isBIOSFile(_ url: URL) -> Bool {
+    static func fileSize(_ url: URL) -> Int {
+        (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+            ?? ((try? fm.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0)
+    }
+
+    /// BIOS reconnus : Dreamcast (dc_boot/dc_flash) ; PlayStation = tout fichier de 512 Ko
+    /// (scph5501.bin, SCPH-5502.BIN, psxonpsp660.bin…), quel que soit son nom.
+    static func isBIOSFile(_ url: URL, console: Console? = nil) -> Bool {
         let lower = url.lastPathComponent.lowercased()
         if lower == "dc_boot.bin" || lower == "dc_flash.bin" { return true }
         if ps1BIOSNames.contains(lower) { return true }
-        // Autres BIOS PS1 : « scphXXXX.bin » de 512 Ko
-        if lower.hasPrefix("scph") && url.pathExtension.lowercased() == "bin" {
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            return size == 524_288
+        let ext = url.pathExtension.lowercased()
+        let looksLikePS1BIOS = lower.contains("scph") || lower.contains("bios") || lower.contains("psx") || console == .ps1
+        if looksLikePS1BIOS && (ext == "bin" || ext == "rom" || ext == "bios") {
+            return fileSize(url) == 524_288
         }
         return false
     }
 
     static var ps1BIOSFiles: [String] {
         ((try? fm.contentsOfDirectory(atPath: bios.path)) ?? [])
-            .filter { $0.lowercased().hasPrefix("scph") || $0.lowercased() == "psxonpsp660.bin" }
+            .filter { name in
+                let lower = name.lowercased()
+                return !lower.hasPrefix("dc_") && fileSize(bios.appendingPathComponent(name)) == 524_288
+            }
             .sorted()
     }
 

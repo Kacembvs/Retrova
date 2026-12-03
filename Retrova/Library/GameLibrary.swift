@@ -327,7 +327,7 @@ enum GameImporter {
             let name = url.lastPathComponent
             let lower = name.lowercased()
             let ext = url.pathExtension.lowercased()
-            if Storage.isBIOSFile(url) {
+            if Storage.isBIOSFile(url, console: console) {
                 if copy(url, to: Storage.bios.appendingPathComponent(lower)) { bios += 1 }
             } else if ext == "zip" || ext == "7z" {
                 let folder = root.appendingPathComponent(url.deletingPathExtension().lastPathComponent, isDirectory: true)

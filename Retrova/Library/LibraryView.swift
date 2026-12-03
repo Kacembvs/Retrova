@@ -138,10 +138,13 @@ struct LibraryView: View {
             }
             HStack(spacing: 10) {
                 let biosOK = selectedConsole == .dreamcast ? library.hasBIOS : !library.ps1BIOS.isEmpty
-                StatusPill(icon: biosOK ? "checkmark.seal.fill" : "cpu",
-                           title: biosOK ? "BIOS trouvé" : "BIOS intégré",
-                           detail: biosOK ? (selectedConsole == .dreamcast ? "dc_boot.bin" : library.ps1BIOS.joined(separator: ", ")) : "Facultatif",
-                           color: biosOK ? .green : .gray)
+                Button { importFolder = false; showImporter = true } label: {
+                    StatusPill(icon: biosOK ? "checkmark.seal.fill" : "plus.circle.fill",
+                               title: biosOK ? "BIOS \(selectedConsole.name) trouvé" : "Ajouter le BIOS",
+                               detail: biosOK ? (selectedConsole == .dreamcast ? "dc_boot.bin" : library.ps1BIOS.joined(separator: ", "))
+                                              : (selectedConsole == .dreamcast ? "dc_boot.bin (facultatif)" : "scph5501.bin… (facultatif)"),
+                               color: biosOK ? .green : .orange)
+                }
                 StatusPill(icon: "gamecontroller.fill",
                            title: gamepads.connectedName ?? "Tactile",
                            detail: gamepads.connectedName == nil ? "Aucune manette" : "Manette connectée",
