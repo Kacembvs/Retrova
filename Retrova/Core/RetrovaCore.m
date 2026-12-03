@@ -444,13 +444,17 @@ void RetrovaResetInput(void)
     }
 }
 
-static void inputPoll(void) {}
+// Une lecture par image : les cœurs qui lisent bouton par bouton (sans masque) voient aussi les appuis brefs
+static uint16_t readButtonsForCore(unsigned port);
+static void inputPoll(void)
+{
+    for (unsigned p = 0; p < 4; p++) readButtonsForCore(p);
+}
 
 static int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id)
 {
     if (port > 3) return 0;
-    uint16_t buttons = (device == RETRO_DEVICE_JOYPAD && id == RETRO_DEVICE_ID_JOYPAD_MASK)
-        ? readButtonsForCore(port) : atomic_load(&gButtons[port]);
+    uint16_t buttons = atomic_load(&gButtons[port]);
     switch (device) {
         case RETRO_DEVICE_JOYPAD:
             if (id == RETRO_DEVICE_ID_JOYPAD_MASK) {
@@ -642,6 +646,10 @@ typedef struct {
     void (*get_system_av_info)(struct retro_system_av_info *);
     void (*set_controller_port_device)(unsigned, unsigned);
     void (*run)(void);
+    void (*reset)(void);
+    void (*get_system_info)(struct retro_system_info *);
+    void *(*get_memory_data)(unsigned);
+    size_t (*get_memory_size)(unsigned);
     size_t (*serialize_size)(void);
     bool (*serialize)(void *, size_t);
     bool (*unserialize)(const void *, size_t);
@@ -670,7 +678,7 @@ static BOOL loadCore(NSString *name, NSString **error)
     if (!gCore.field) { if (error) *error = [NSString stringWithFormat:@"Fonction retro_%s absente du moteur %@", #field, name]; return NO; } } while (0)
     LOAD(set_environment); LOAD(set_video_refresh); LOAD(set_audio_sample); LOAD(set_audio_sample_batch);
     LOAD(set_input_poll); LOAD(set_input_state); LOAD(init); LOAD(deinit); LOAD(load_game); LOAD(unload_game);
-    LOAD(get_system_av_info); LOAD(set_controller_port_device); LOAD(run);
+    LOAD(get_system_av_info); LOAD(set_controller_port_device); LOAD(run); LOAD(reset); LOAD(get_system_info); LOAD(get_memory_data); LOAD(get_memory_size);
     LOAD(serialize_size); LOAD(serialize); LOAD(unserialize);
 #undef LOAD
     strlcpy(gCoreName, name.UTF8String, sizeof(gCoreName));
@@ -757,6 +765,10 @@ static void applyRetrovaOverrides(void)
         NSArray *files = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:gSystemDir error:nil] ?: @[];
         retrovaLog("Réglages PS1 : logo BIOS %s, résolution %s, dossier BIOS %s : %s", logo ? "oui" : "non",
                    hd ? "×2" : "native", gSystemDir.UTF8String, [files componentsJoinedByString:@", "].UTF8String);
+        return;
+    }
+    if (!coreIs("Flycast")) {
+        retrovaLog("Réglages par défaut du cœur");
         return;
     }
     // --- Dreamcast (Flycast) ---
@@ -885,6 +897,9 @@ static bool environment(unsigned cmd, void *data)
 @property (nonatomic, readwrite) BOOL running;
 @property (nonatomic) BOOL gameLoaded;
 @property (nonatomic) BOOL didStart;
+@property (nonatomic, strong) NSData *romData;
+@property (nonatomic, strong) NSData *lastSavedRAM;
+@property (nonatomic) CFTimeInterval lastSRAMCheck;
 @end
 
 @implementation RetrovaEmulatorViewController
@@ -917,6 +932,8 @@ static bool environment(unsigned cmd, void *data)
     view.drawableDepthFormat = GLKViewDrawableDepthFormatNone;
     view.multipleTouchEnabled = YES;
     self.paused = YES;
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(writeSaveRAM)
+                                                 name:UIApplicationWillResignActiveNotification object:nil];
 }
 
 - (void)viewDidAppear:(BOOL)animated
@@ -980,13 +997,37 @@ static bool environment(unsigned cmd, void *data)
     gCore.set_input_state(inputState);
     gCore.init();
 
-    struct retro_game_info info = { self.gamePath.fileSystemRepresentation, NULL, 0, NULL };
-    if (!gCore.load_game(&info)) {
+    struct retro_system_info sysinfo;
+    memset(&sysinfo, 0, sizeof(sysinfo));
+    gCore.get_system_info(&sysinfo);
+    retrovaLog("Cœur %s %s (chemin complet : %s)", sysinfo.library_name ?: "?", sysinfo.library_version ?: "",
+               sysinfo.need_fullpath ? "oui" : "non");
+    // Cartouches (SNES, Mega Drive, GBA…) : le cœur attend le contenu du fichier en mémoire
+    NSData *romData = nil;
+    if (!sysinfo.need_fullpath) {
+        romData = [NSData dataWithContentsOfFile:self.gamePath options:NSDataReadingMappedIfSafe error:nil];
+        if (!romData) { [self fail:@"Impossible de lire le fichier du jeu."]; gCore.deinit(); return; }
+    }
+    struct retro_game_info info = { self.gamePath.fileSystemRepresentation, romData.bytes, romData.length, NULL };
+    BOOL loaded = gCore.load_game(&info);
+    self.romData = romData;
+    if (!loaded) {
         gCore.deinit();
         [self fail:@"Le jeu n'a pas pu être chargé. Vérifie le fichier et le BIOS, puis consulte le journal."];
         return;
     }
     self.gameLoaded = YES;
+    [self loadSaveRAM];
+    // PS1 : sur iOS, le premier démarrage de PCSX ReARMed retombe en BIOS HLE
+    // (pas de logo) bien que le BIOS soit choisi. Une réinitialisation demandée au cœur
+    // recharge le BIOS (prepare_bios + SysReset) au premier retro_run : démarrage réel, avec logo.
+    if (coreIs("PCSXReARMed") && gCore.reset) {
+        const char *bios = getOption("pcsx_rearmed_bios");
+        if (bios && strcmp(bios, "HLE") != 0) {
+            gCore.reset();
+            retrovaLog("PS1 : redémarrage sur le BIOS réel demandé (%s)", bios);
+        }
+    }
     retrovaLog("Rendu : %s", gHWRequested ? "matériel (OpenGL ES)" : "logiciel (image transmise par le cœur)");
 
     struct retro_system_av_info av;
@@ -1072,6 +1113,10 @@ static bool environment(unsigned cmd, void *data)
         retrovaLog("Pouls : %d images, %s, %lu fautes traitées", frameCount, self.statsText.UTF8String ?: "", gBridgedFaults);
         lastBeat = t0;
     }
+    if (t0 - self.lastSRAMCheck >= 5.0) {
+        self.lastSRAMCheck = t0;
+        [self writeSaveRAM];
+    }
     // Cadence calée sur l'horloge et sur la fréquence du jeu (59,94 Hz NTSC, 50 Hz PAL),
     // et non sur celle de l'écran : le jeu tourne à sa vraie vitesse quel que soit l'iPhone.
     gSpeed = (int)MAX(1, MIN(self.speed, 4));
@@ -1132,6 +1177,7 @@ static bool environment(unsigned cmd, void *data)
 - (void)pauseEmulation
 {
     self.paused = YES;
+    [self writeSaveRAM];
     [self.audioEngine pause];
 }
 
@@ -1184,6 +1230,44 @@ static bool environment(unsigned cmd, void *data)
     return ((GLKView *)self.view).snapshot;
 }
 
+#pragma mark Sauvegardes internes (SRAM des cartouches, carte mémoire PS1 gérée par libretro)
+
+- (NSString *)saveRAMPath
+{
+    NSString *name = self.gamePath.lastPathComponent.stringByDeletingPathExtension;
+    return [gSaveDir stringByAppendingPathComponent:[name stringByAppendingPathExtension:@"srm"]];
+}
+
+- (void)loadSaveRAM
+{
+    size_t size = gCore.get_memory_size(RETRO_MEMORY_SAVE_RAM);
+    void *ram = gCore.get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    if (!size || !ram) return;
+    NSData *data = [NSData dataWithContentsOfFile:[self saveRAMPath]];
+    if (data.length) {
+        memcpy(ram, data.bytes, MIN(size, data.length));
+        retrovaLog("Sauvegarde du jeu chargée (%zu octets) : %s", (size_t)data.length, [self saveRAMPath].lastPathComponent.UTF8String);
+    } else {
+        retrovaLog("Pas encore de sauvegarde pour ce jeu (mémoire de %zu octets)", size);
+    }
+    self.lastSavedRAM = [NSData dataWithBytes:ram length:size];
+}
+
+/// Écrit la SRAM si elle a changé (appelé à l'arrêt, à la pause et toutes les 5 s)
+- (void)writeSaveRAM
+{
+    if (!self.gameLoaded) return;
+    size_t size = gCore.get_memory_size(RETRO_MEMORY_SAVE_RAM);
+    void *ram = gCore.get_memory_data(RETRO_MEMORY_SAVE_RAM);
+    if (!size || !ram) return;
+    NSData *now = [NSData dataWithBytes:ram length:size];
+    if ([now isEqualToData:self.lastSavedRAM]) return;
+    if ([now writeToFile:[self saveRAMPath] atomically:YES]) {
+        self.lastSavedRAM = now;
+        retrovaLog("Sauvegarde du jeu écrite (%zu octets)", size);
+    }
+}
+
 - (void)stopEmulation
 {
     self.paused = YES;
@@ -1191,6 +1275,7 @@ static bool environment(unsigned cmd, void *data)
     self.audioEngine = nil;
     if (!self.gameLoaded) return;
     [EAGLContext setCurrentContext:self.glContext];
+    [self writeSaveRAM];
     if (gHW.context_destroy) gHW.context_destroy();
     gCore.unload_game();
     gCore.deinit();

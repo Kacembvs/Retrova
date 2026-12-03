@@ -1,33 +1,51 @@
 import SwiftUI
 
-/// Manette Dreamcast tactile : stick analogique, croix, A/B/X/Y, gâchettes L/R et Start.
+/// Manette tactile adaptée à chaque console : stick (Dreamcast / PS1), croix,
+/// boutons de façade, gâchettes ou boutons de tranche, Start / Select.
 struct TouchControlsView: View {
     var console: Console = .dreamcast
     @AppStorage(SettingKey.controlsOpacity) private var opacity = 0.85
     @AppStorage(SettingKey.controlsScale) private var scale = 1.0
 
+    /// Consoles avec stick analogique
+    private var hasStick: Bool { console == .dreamcast || console == .ps1 }
+    /// Boutons de tranche simples (L/R) plutôt que des gâchettes analogiques
+    private var hasShoulders: Bool { console == .snes || console == .gba }
+    private var hasSelect: Bool { console != .dreamcast && console != .megadrive }
+    private var selectLabel: String { console == .neogeo ? "COIN" : "SELECT" }
+
     var body: some View {
         GeometryReader { geo in
             let landscape = geo.size.width > geo.size.height
             ZStack {
-                // Gâchettes
-                VStack {
-                    HStack(alignment: .top) {
-                        VStack(spacing: 8) {
-                            TriggerButton(label: console == .ps1 ? "L2" : "L", right: false)
-                            if console == .ps1 { PadButton(label: "L1", button: .shoulderL, size: CGSize(width: 86, height: 34), shape: .rounded) }
+                // Gâchettes / boutons de tranche
+                if console == .dreamcast || console == .ps1 || hasShoulders {
+                    VStack {
+                        HStack(alignment: .top) {
+                            VStack(spacing: 8) {
+                                if hasShoulders {
+                                    PadButton(label: "L", button: .shoulderL, size: CGSize(width: 86, height: 40), shape: .rounded)
+                                } else {
+                                    TriggerButton(label: console == .ps1 ? "L2" : "L", right: false)
+                                }
+                                if console == .ps1 { PadButton(label: "L1", button: .shoulderL, size: CGSize(width: 86, height: 34), shape: .rounded) }
+                            }
+                            .scaleEffect(scale, anchor: .topLeading)
+                            Spacer()
+                            VStack(spacing: 8) {
+                                if hasShoulders {
+                                    PadButton(label: "R", button: .shoulderR, size: CGSize(width: 86, height: 40), shape: .rounded)
+                                } else {
+                                    TriggerButton(label: console == .ps1 ? "R2" : "R", right: true)
+                                }
+                                if console == .ps1 { PadButton(label: "R1", button: .shoulderR, size: CGSize(width: 86, height: 34), shape: .rounded) }
+                            }
+                            .scaleEffect(scale, anchor: .topTrailing)
                         }
-                        .scaleEffect(scale, anchor: .topLeading)
+                        .padding(.horizontal, 20)
+                        .padding(.top, landscape ? 12 : geo.size.height * 0.52)
                         Spacer()
-                        VStack(spacing: 8) {
-                            TriggerButton(label: console == .ps1 ? "R2" : "R", right: true)
-                            if console == .ps1 { PadButton(label: "R1", button: .shoulderR, size: CGSize(width: 86, height: 34), shape: .rounded) }
-                        }
-                        .scaleEffect(scale, anchor: .topTrailing)
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.top, landscape ? 12 : geo.size.height * 0.52)
-                    Spacer()
                 }
 
                 // Bas de l'écran
@@ -35,16 +53,16 @@ struct TouchControlsView: View {
                     Spacer()
                     HStack(alignment: .bottom) {
                         VStack(spacing: 18) {
-                            AnalogStick()
-                            DPad()
+                            if hasStick { AnalogStick() }
+                            DPad(big: !hasStick)
                         }
                         .scaleEffect(scale, anchor: .bottomLeading)
                         Spacer()
                         VStack(spacing: 22) {
                             FaceButtons(console: console)
                             HStack(spacing: 10) {
-                                if console == .ps1 {
-                                    PadButton(label: "SELECT", button: .select, size: CGSize(width: 70, height: 30), shape: .capsule)
+                                if hasSelect {
+                                    PadButton(label: selectLabel, button: .select, size: CGSize(width: 70, height: 30), shape: .capsule)
                                 }
                                 PadButton(label: "START", button: .start, size: CGSize(width: 70, height: 30), shape: .capsule)
                             }
@@ -108,29 +126,57 @@ struct FaceButtons: View {
     var console: Console = .dreamcast
 
     var body: some View {
-        // Même position physique sur les deux consoles :
-        // Dreamcast Y/X/B/A, PlayStation △/□/○/✕ (haut/gauche/droite/bas)
-        let ps = console == .ps1
-        VStack(spacing: 4) {
-            PadButton(label: ps ? "△" : "Y", button: .faceTop, color: ps ? .green : .yellow)
-            HStack(spacing: 50) {
-                PadButton(label: ps ? "□" : "X", button: .faceLeft, color: ps ? .pink : .blue)
-                PadButton(label: ps ? "○" : "B", button: .faceRight, color: .red)
+        switch console {
+        case .megadrive:
+            // Mega Drive : A B C en ligne (Genesis Plus GX : Y→A, B→B, A→C)
+            HStack(alignment: .bottom, spacing: 10) {
+                PadButton(label: "A", button: .faceLeft, size: CGSize(width: 62, height: 62))
+                PadButton(label: "B", button: .faceBottom, size: CGSize(width: 62, height: 62)).offset(y: -18)
+                PadButton(label: "C", button: .faceRight, size: CGSize(width: 62, height: 62)).offset(y: -36)
             }
-            PadButton(label: ps ? "✕" : "A", button: .faceBottom, color: ps ? .blue : .green)
+        case .gba:
+            HStack(alignment: .bottom, spacing: 18) {
+                PadButton(label: "B", button: .faceBottom, size: CGSize(width: 66, height: 66))
+                PadButton(label: "A", button: .faceRight, size: CGSize(width: 66, height: 66)).offset(y: -30)
+            }
+        case .neogeo:
+            // Neo Geo : A B C D (FBNeo : B→A, A→B, Y→C, X→D)
+            HStack(alignment: .bottom, spacing: 8) {
+                PadButton(label: "A", button: .faceBottom, size: CGSize(width: 56, height: 56), color: .red)
+                PadButton(label: "B", button: .faceRight, size: CGSize(width: 56, height: 56), color: .yellow).offset(y: -22)
+                PadButton(label: "C", button: .faceLeft, size: CGSize(width: 56, height: 56), color: .green).offset(y: -30)
+                PadButton(label: "D", button: .faceTop, size: CGSize(width: 56, height: 56), color: .blue).offset(y: -22)
+            }
+        default:
+            // Même position physique partout :
+            // Dreamcast Y/X/B/A, PlayStation △/□/○/✕, Super Nintendo X/Y/A/B (haut/gauche/droite/bas)
+            let ps = console == .ps1
+            let snes = console == .snes
+            VStack(spacing: 4) {
+                PadButton(label: ps ? "△" : (snes ? "X" : "Y"), button: .faceTop, color: ps ? .green : (snes ? .blue : .yellow))
+                HStack(spacing: 50) {
+                    PadButton(label: ps ? "□" : (snes ? "Y" : "X"), button: .faceLeft, color: ps ? .pink : (snes ? .green : .blue))
+                    PadButton(label: ps ? "○" : (snes ? "A" : "B"), button: .faceRight, color: .red)
+                }
+                PadButton(label: ps ? "✕" : (snes ? "B" : "A"), button: .faceBottom, color: ps ? .blue : (snes ? .yellow : .green))
+            }
         }
     }
 }
 
 struct DPad: View {
+    /// Croix plus grande quand il n'y a pas de stick (consoles 2D)
+    var big = false
+
     var body: some View {
+        let side: CGFloat = big ? 58 : 46
         VStack(spacing: 0) {
-            PadButton(label: "▲", button: .up, size: CGSize(width: 46, height: 46), shape: .rounded)
-            HStack(spacing: 46) {
-                PadButton(label: "◀", button: .left, size: CGSize(width: 46, height: 46), shape: .rounded)
-                PadButton(label: "▶", button: .right, size: CGSize(width: 46, height: 46), shape: .rounded)
+            PadButton(label: "▲", button: .up, size: CGSize(width: side, height: side), shape: .rounded)
+            HStack(spacing: side) {
+                PadButton(label: "◀", button: .left, size: CGSize(width: side, height: side), shape: .rounded)
+                PadButton(label: "▶", button: .right, size: CGSize(width: side, height: side), shape: .rounded)
             }
-            PadButton(label: "▼", button: .down, size: CGSize(width: 46, height: 46), shape: .rounded)
+            PadButton(label: "▼", button: .down, size: CGSize(width: side, height: side), shape: .rounded)
         }
     }
 }

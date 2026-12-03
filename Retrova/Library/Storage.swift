@@ -24,7 +24,7 @@ enum Storage {
     }
 
     static func prepare() {
-        for dir in [dreamcastGames, Console.ps1.gamesDir, bios, saves, states, logs, system] {
+        for dir in Console.allCases.filter(\.available).map(\.gamesDir) + [dreamcastGames, bios, saves, states, logs, system] {
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }
         // Lien RELATIF : le chemin absolu du conteneur change à chaque mise à jour de l'app,
@@ -41,6 +41,8 @@ enum Storage {
             Place ici les BIOS de TES consoles (facultatifs, mais recommandés) :
               Dreamcast : dc_boot.bin, dc_flash.bin
               PlayStation : scph5501.bin (USA), scph5502.bin (Europe), scph5500.bin (Japon)…
+              Game Boy Advance : gba_bios.bin
+              Neo Geo : neogeo.zip (obligatoire pour les jeux Neo Geo)
             Sans BIOS, Rétrova utilise un BIOS de remplacement intégré (pas d'animation de démarrage).
             """
             try? text.write(to: readme, atomically: true, encoding: .utf8)
@@ -61,6 +63,8 @@ enum Storage {
     static func isBIOSFile(_ url: URL, console: Console? = nil) -> Bool {
         let lower = url.lastPathComponent.lowercased()
         if lower == "dc_boot.bin" || lower == "dc_flash.bin" { return true }
+        // Game Boy (Advance) pour mGBA, Neo Geo pour FBNeo
+        if ["gba_bios.bin", "gb_bios.bin", "gbc_bios.bin", "sgb_bios.bin", "neogeo.zip"].contains(lower) { return true }
         if ps1BIOSNames.contains(lower) { return true }
         let ext = url.pathExtension.lowercased()
         let looksLikePS1BIOS = lower.contains("scph") || lower.contains("bios") || lower.contains("psx") || console == .ps1
@@ -78,6 +82,21 @@ enum Storage {
             }
             .sorted()
     }
+
+    /// BIOS présents pour une console (noms de fichiers)
+    static func biosFiles(for console: Console) -> [String] {
+        func has(_ name: String) -> Bool { fm.fileExists(atPath: bios.appendingPathComponent(name).path) }
+        switch console {
+        case .dreamcast: return has("dc_boot.bin") ? ["dc_boot.bin"] : []
+        case .ps1: return ps1BIOSFiles
+        case .gba: return ["gba_bios.bin", "gb_bios.bin", "gbc_bios.bin"].filter(has)
+        case .neogeo: return has("neogeo.zip") ? ["neogeo.zip"] : []
+        default: return []
+        }
+    }
+
+    /// Consoles qui n'ont besoin d'aucun BIOS
+    static func needsNoBIOS(_ console: Console) -> Bool { console == .snes || console == .megadrive }
 
     static var hasBIOS: Bool {
         fm.fileExists(atPath: bios.appendingPathComponent("dc_boot.bin").path)

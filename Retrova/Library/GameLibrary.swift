@@ -2,7 +2,8 @@ import Foundation
 import SwiftUI
 
 enum Console: String, CaseIterable, Identifiable {
-    case dreamcast, ps1, ps2, n64, gba
+    // Ordre d'affichage dans le sélecteur
+    case dreamcast, ps1, snes, megadrive, gba, neogeo, ps2, n64
 
     var id: String { rawValue }
 
@@ -11,12 +12,15 @@ enum Console: String, CaseIterable, Identifiable {
         case .dreamcast: return "Dreamcast"
         case .ps1: return "PlayStation"
         case .ps2: return "PlayStation 2"
-        case .n64: return "Nintendo 64"
+        case .snes: return "Super Nintendo"
+        case .megadrive: return "Mega Drive"
         case .gba: return "Game Boy Advance"
+        case .neogeo: return "Neo Geo"
+        case .n64: return "Nintendo 64"
         }
     }
 
-    var available: Bool { self == .dreamcast || self == .ps1 }
+    var available: Bool { !coreName.isEmpty }
 
     /// Consoles qui ont besoin du JIT (StikDebug) sur iOS
     var needsJIT: Bool { self == .dreamcast || self == .ps2 }
@@ -26,6 +30,10 @@ enum Console: String, CaseIterable, Identifiable {
         switch self {
         case .dreamcast: return "Flycast"
         case .ps1: return "PCSXReARMed"
+        case .snes: return "Snes9x"
+        case .megadrive: return "GenesisPlusGX"
+        case .gba: return "mGBA"
+        case .neogeo: return "FBNeoNeoGeo"
         default: return ""
         }
     }
@@ -36,8 +44,11 @@ enum Console: String, CaseIterable, Identifiable {
         case .dreamcast: return "Dreamcast"
         case .ps1: return "PlayStation"
         case .ps2: return "PlayStation 2"
-        case .n64: return "Nintendo 64"
+        case .snes: return "Super Nintendo"
+        case .megadrive: return "Mega Drive"
         case .gba: return "Game Boy Advance"
+        case .neogeo: return "Neo Geo"
+        case .n64: return "Nintendo 64"
         }
     }
 
@@ -48,9 +59,20 @@ enum Console: String, CaseIterable, Identifiable {
         switch self {
         case .dreamcast: return ["chd", "cdi", "gdi", "cue", "m3u", "iso"]
         case .ps1: return ["chd", "cue", "pbp", "m3u", "iso", "img", "ccd", "mds"]
-        default: return []
+        case .ps2: return ["chd", "iso", "cso", "bin", "cue"]
+        case .snes: return ["sfc", "smc", "fig", "swc", "bs"]
+        case .megadrive: return ["md", "gen", "smd", "bin", "sms", "gg", "sg", "68k"]
+        case .gba: return ["gba", "gb", "gbc", "sgb"]
+        case .neogeo: return ["zip", "7z"]
+        case .n64: return ["n64", "z64", "v64"]
         }
     }
+
+    /// Jeux sur cartouche : un fichier ROM, pas de .cue/.bin ni de conversion CHD
+    var isCartridge: Bool { [.snes, .megadrive, .gba, .n64].contains(self) }
+
+    /// L'archive EST le jeu (jeux d'arcade FBNeo) : on la garde telle quelle, sans l'extraire
+    var keepsArchives: Bool { self == .neogeo }
 
     /// Images de disque convertibles en .chd par le moteur de MAME
     var chdConvertible: Set<String> {
@@ -70,8 +92,24 @@ enum Console: String, CaseIterable, Identifiable {
         case .dreamcast: return "Sega_-_Dreamcast"
         case .ps1: return "Sony_-_PlayStation"
         case .ps2: return "Sony_-_PlayStation_2"
-        case .n64: return "Nintendo_-_Nintendo_64"
+        case .snes: return "Nintendo_-_Super_Nintendo_Entertainment_System"
+        case .megadrive: return "Sega_-_Mega_Drive_-_Genesis"
         case .gba: return "Nintendo_-_Game_Boy_Advance"
+        case .neogeo: return "SNK_-_Neo_Geo"
+        case .n64: return "Nintendo_-_Nintendo_64"
+        }
+    }
+
+    /// BIOS attendus par la console (texte du panneau BIOS)
+    var biosHint: String {
+        switch self {
+        case .dreamcast: return "dc_boot.bin (facultatif)"
+        case .ps1: return "scph5501.bin… (facultatif)"
+        case .gba: return "gba_bios.bin (facultatif)"
+        case .neogeo: return "neogeo.zip (obligatoire)"
+        case .megadrive: return "aucun"
+        case .snes: return "aucun"
+        default: return "à venir"
         }
     }
 
@@ -80,8 +118,11 @@ enum Console: String, CaseIterable, Identifiable {
         case .dreamcast: return [Color(red: 0.95, green: 0.45, blue: 0.10), Color(red: 0.80, green: 0.15, blue: 0.20)]
         case .ps1: return [Color(white: 0.55), Color(white: 0.30)]
         case .ps2: return [Color(red: 0.10, green: 0.20, blue: 0.60), Color(red: 0.05, green: 0.08, blue: 0.30)]
-        case .n64: return [Color(red: 0.15, green: 0.55, blue: 0.25), Color(red: 0.70, green: 0.15, blue: 0.15)]
+        case .snes: return [Color(red: 0.55, green: 0.50, blue: 0.80), Color(red: 0.30, green: 0.25, blue: 0.55)]
+        case .megadrive: return [Color(red: 0.15, green: 0.15, blue: 0.18), Color(red: 0.75, green: 0.10, blue: 0.12)]
         case .gba: return [Color(red: 0.40, green: 0.25, blue: 0.75), Color(red: 0.20, green: 0.10, blue: 0.45)]
+        case .neogeo: return [Color(red: 0.85, green: 0.70, blue: 0.20), Color(red: 0.15, green: 0.12, blue: 0.10)]
+        case .n64: return [Color(red: 0.15, green: 0.55, blue: 0.25), Color(red: 0.70, green: 0.15, blue: 0.15)]
         }
     }
 
@@ -89,8 +130,9 @@ enum Console: String, CaseIterable, Identifiable {
         switch self {
         case .dreamcast: return "circle.hexagongrid.fill"
         case .ps1, .ps2: return "opticaldisc.fill"
-        case .n64: return "gamecontroller.fill"
+        case .snes, .megadrive, .n64: return "gamecontroller.fill"
         case .gba: return "rectangle.portrait.fill"
+        case .neogeo: return "arcade.stick"
         }
     }
 }
@@ -329,6 +371,38 @@ enum GameImporter {
             let ext = url.pathExtension.lowercased()
             if Storage.isBIOSFile(url, console: console) {
                 if copy(url, to: Storage.bios.appendingPathComponent(lower)) { bios += 1 }
+            } else if console.keepsArchives && console.extensions.contains(ext) {
+                // Arcade : le .zip est le jeu lui-même (nom de « romset » : mslug.zip, kof98.zip…)
+                if copy(url, to: root.appendingPathComponent(name)) { games += 1 }
+            } else if console.isCartridge && console.extensions.contains(ext) {
+                if copy(url, to: root.appendingPathComponent(name)) { games += 1 }
+            } else if console.isCartridge && (ext == "zip" || ext == "7z") {
+                // Cartouche compressée : on extrait la ROM à la racine du dossier de la console
+                let temp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                defer { try? fm.removeItem(at: temp) }
+                var message: NSString?
+                let count: Int
+                if ext == "zip" {
+                    count = RetrovaUnzip(url.path, temp.path, &message)
+                } else {
+                    var buffer = [CChar](repeating: 0, count: 512)
+                    count = Int(Retrova7zExtract(url.path, temp.path, &buffer, buffer.count))
+                    if count < 0 { message = String(cString: buffer) as NSString }
+                }
+                var found = 0
+                if count >= 0, let e = fm.enumerator(at: temp, includingPropertiesForKeys: nil) {
+                    for case let rom as URL in e where console.extensions.contains(rom.pathExtension.lowercased()) {
+                        try? fm.removeItem(at: root.appendingPathComponent(rom.lastPathComponent))
+                        if (try? fm.moveItem(at: rom, to: root.appendingPathComponent(rom.lastPathComponent))) != nil { found += 1 }
+                    }
+                }
+                if found == 0 {
+                    problems.append(count < 0 ? "\(name) : \(message.map { String($0) } ?? "extraction impossible")"
+                                              : "\(name) ne contient pas de jeu \(console.name) reconnu.")
+                } else {
+                    zips += 1
+                    games += found
+                }
             } else if ext == "zip" || ext == "7z" {
                 let folder = root.appendingPathComponent(url.deletingPathExtension().lastPathComponent, isDirectory: true)
                 try? fm.removeItem(at: folder)

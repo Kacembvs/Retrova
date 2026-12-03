@@ -137,13 +137,18 @@ struct LibraryView: View {
                 }
             }
             HStack(spacing: 10) {
-                let biosOK = selectedConsole == .dreamcast ? library.hasBIOS : !library.ps1BIOS.isEmpty
-                Button { importFolder = false; showImporter = true } label: {
-                    StatusPill(icon: biosOK ? "checkmark.seal.fill" : "plus.circle.fill",
-                               title: biosOK ? "BIOS \(selectedConsole.name) trouvé" : "Ajouter le BIOS",
-                               detail: biosOK ? (selectedConsole == .dreamcast ? "dc_boot.bin" : library.ps1BIOS.joined(separator: ", "))
-                                              : (selectedConsole == .dreamcast ? "dc_boot.bin (facultatif)" : "scph5501.bin… (facultatif)"),
-                               color: biosOK ? .green : .orange)
+                let _ = library.ps1BIOS   // se redessine après un import
+                let found = Storage.biosFiles(for: selectedConsole)
+                if Storage.needsNoBIOS(selectedConsole) {
+                    StatusPill(icon: "checkmark.seal.fill", title: "Aucun BIOS requis",
+                               detail: "Importe directement tes jeux", color: .green)
+                } else {
+                    Button { importFolder = false; showImporter = true } label: {
+                        StatusPill(icon: found.isEmpty ? "plus.circle.fill" : "checkmark.seal.fill",
+                                   title: found.isEmpty ? "Ajouter le BIOS" : "BIOS \(selectedConsole.name) trouvé",
+                                   detail: found.isEmpty ? selectedConsole.biosHint : found.joined(separator: ", "),
+                                   color: found.isEmpty ? (selectedConsole == .neogeo ? .red : .orange) : .green)
+                    }
                 }
                 StatusPill(icon: "gamecontroller.fill",
                            title: gamepads.connectedName ?? "Tactile",
@@ -374,8 +379,15 @@ struct EmptyLibraryCard: View {
     let onImport: () -> Void
 
     private var formats: String {
-        console == .dreamcast ? "CHD (recommandé), CDI, GDI (avec ses pistes), CUE, M3U, zip, 7z"
-                              : "CHD (recommandé), CUE + BIN, PBP, ISO, M3U, zip, 7z"
+        switch console {
+        case .dreamcast: return "CHD (recommandé), CDI, GDI (avec ses pistes), CUE, M3U, zip, 7z"
+        case .ps1: return "CHD (recommandé), CUE + BIN, PBP, ISO, M3U, zip, 7z"
+        case .snes: return "SFC, SMC, zip, 7z"
+        case .megadrive: return "MD, GEN, SMD, BIN, et Master System / Game Gear (SMS, GG), zip, 7z"
+        case .gba: return "GBA, et Game Boy / Game Boy Color (GB, GBC), zip, 7z"
+        case .neogeo: return "zip FBNeo (mslug.zip, kof98.zip…) + le BIOS neogeo.zip"
+        default: return "bientôt"
+        }
     }
 
     var body: some View {

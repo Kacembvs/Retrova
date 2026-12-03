@@ -11,7 +11,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15-intel  # les Mac ARM de GitHub sont saturés en ce moment
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
 
@@ -39,6 +39,50 @@ jobs:
       - name: Build PS1 core (PCSX ReARMed)
         if: steps.cache-pcsx.outputs.cache-hit != 'true'
         run: bash scripts/build_pcsx_ios.sh
+
+      - name: Cache Super Nintendo core
+        id: cache-snes9x
+        uses: actions/cache@v4
+        with:
+          path: Vendor/Snes9x.framework
+          key: snes9x-ios-${{ hashFiles('scripts/build_libretro_core.sh') }}
+
+      - name: Build Super Nintendo core (Snes9x)
+        if: steps.cache-snes9x.outputs.cache-hit != 'true'
+        run: bash scripts/build_libretro_core.sh snes9x
+
+      - name: Cache Mega Drive / Master System core
+        id: cache-genesis
+        uses: actions/cache@v4
+        with:
+          path: Vendor/GenesisPlusGX.framework
+          key: genesis-ios-${{ hashFiles('scripts/build_libretro_core.sh') }}
+
+      - name: Build Mega Drive / Master System core (GenesisPlusGX)
+        if: steps.cache-genesis.outputs.cache-hit != 'true'
+        run: bash scripts/build_libretro_core.sh genesis
+
+      - name: Cache Game Boy Advance core
+        id: cache-mgba
+        uses: actions/cache@v4
+        with:
+          path: Vendor/mGBA.framework
+          key: mgba-ios-${{ hashFiles('scripts/build_libretro_core.sh') }}
+
+      - name: Build Game Boy Advance core (mGBA)
+        if: steps.cache-mgba.outputs.cache-hit != 'true'
+        run: bash scripts/build_libretro_core.sh mgba
+
+      - name: Cache Neo Geo core
+        id: cache-fbneo-neogeo
+        uses: actions/cache@v4
+        with:
+          path: Vendor/FBNeoNeoGeo.framework
+          key: fbneo-neogeo-ios-${{ hashFiles('scripts/build_libretro_core.sh') }}
+
+      - name: Build Neo Geo core (FBNeoNeoGeo)
+        if: steps.cache-fbneo-neogeo.outputs.cache-hit != 'true'
+        run: bash scripts/build_libretro_core.sh fbneo-neogeo
 
       - name: Cache CHD/7z library
         id: cache-chd

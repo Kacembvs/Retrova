@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Construit un cœur libretro « simple » (sans JIT) pour iOS arm64 et l'emballe en Vendor/<Nom>.framework.
+#   bash scripts/build_libretro_core.sh snes9x | genesis | mgba | fbneo-neogeo
+set -euo pipefail
+
+CORE="${1:?nom du cœur}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SDK="$(xcrun -sdk iphoneos --show-sdk-path)"
+JOBS="$(sysctl -n hw.ncpu 2>/dev/null || nproc)"
+
+case "$CORE" in
+  snes9x)       REPO=libretro/snes9x;          SHA=204ea1c0b851f960cbf223075eb1c25641cb483c; NAME=Snes9x ;;
+  genesis)      REPO=libretro/Genesis-Plus-GX; SHA=51348f65738b0c75f4b8b4488fbc67645e3769af; NAME=GenesisPlusGX ;;
+  mgba)         REPO=libretro/mgba;            SHA=1cf9aba08f86ce07e855cb255bfc254c56e24cd8; NAME=mGBA ;;
+  fbneo-neogeo) REPO=libretro/FBNeo;           SHA=c1a73a6b35c6405c1f11d77afb2bdd9031bb8fa9; NAME=FBNeoNeoGeo ;;
+  *) echo "cœur inconnu : $CORE" >&2; exit 1 ;;
+esac
+
+WORK="$ROOT/build/$CORE-src"
+OUT="$ROOT/Vendor/$NAME.framework"
+
+if [ ! -d "$WORK/.git" ]; then
+  mkdir -p "$WORK"
+  git -C "$WORK" init -q
+  git -C "$WORK" remote add origin "https://github.com/$REPO.git"
+fi
+git -C "$WORK" fetch -q --depth 1 origin "$SHA"
+git -C "$WORK" checkout -q -f FETCH_HEAD
+git -C "$WORK" submodule update --init --recursive --depth 1 || true
+
+echo "== Compilation $NAME ($SHA)"
+case "$CORE" in
+  snes9x)
+    make -C "$WORK/libretro" platform=ios-arm64 IOSSDK="$SDK" -j"$JOBS" 2>&1 | tail -n 30
+    DYLIB="$(find "$WORK/libretro" -maxdepth 1 -name '*libretro*.dylib' | head -n 1)" ;;
+  genesis)
+    make -C "$WORK" -f Makefile.libretro platform=ios-arm64 IOSSDK="$SDK" -j"$JOBS" 2>&1 | tail -n 30
+    DYLIB="$(find "$WORK" -maxdepth 1 -name '*libretro*.dylib' | head -n 1)" ;;
+  fbneo-neogeo)
+    make -C "$WORK/src/burner/libretro" platform=ios-arm64 SUBSET=neogeo IOSSDK="$SDK" -j"$JOBS" 2>&1 | tail -n 30
+    DYLIB="$(find "$WORK/src/burner/libretro" -maxdepth 1 -name '*libretro*.dylib' | head -n 1)" ;;
+  mgba)
+    cmake -S "$WORK" -B "$WORK/build-ios" -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=iphoneos -DCMAKE_OSX_ARCHITECTURES=arm64 \
+      -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 \
+      -DBUILD_LIBRETRO=ON -DBUILD_QT=OFF -DBUILD_SDL=OFF -DBUILD_SHARED=OFF -DBUILD_STATIC=OFF \
+      -DSKIP_LIBRARY=ON -DUSE_DEBUGGERS=OFF -DUSE_GDB_STUB=OFF -DUSE_SQLITE3=OFF -DUSE_ELF=OFF \
+      -DUSE_LUA=OFF -DUSE_JSON_C=OFF -DUSE_FFMPEG=OFF -DUSE_ZLIB=OFF -DUSE_LIBZIP=OFF -DUSE_MINIZIP=OFF \
+      -DUSE_PNG=OFF -DUSE_EPOXY=OFF -DBUILD_GL=OFF -DBUILD_GLES2=OFF -DBUILD_GLES3=OFF \
+      -DUSE_DISCORD_RPC=OFF -DENABLE_SCRIPTING=OFF 2>&1 | tail -n 20
+    cmake --build "$WORK/build-ios" --target mgba_libretro -j"$JOBS" 2>&1 | tail -n 30
+    DYLIB="$(find "$WORK/build-ios" -maxdepth 2 \( -name 'mgba_libretro*.dylib' -o -name 'mgba_libretro*.so' \) | head -n 1)" ;;
+esac
+
+[ -n "${DYLIB:-}" ] || { echo "bibliothèque du cœur introuvable" >&2; exit 1; }
+
+rm -rf "$OUT"; mkdir -p "$OUT"
+cp "$DYLIB" "$OUT/$NAME"
+install_name_tool -id "@rpath/$NAME.framework/$NAME" "$OUT/$NAME"
+cat > "$OUT/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key><string>$NAME</string>
+  <key>CFBundleIdentifier</key><string>com.kacembvs.retrova.core.$(echo "$NAME" | tr 'A-Z' 'a-z')</string>
+  <key>CFBundleName</key><string>$NAME</string>
+  <key>CFBundlePackageType</key><string>FMWK</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+  <key>MinimumOSVersion</key><string>16.0</string>
+</dict>
+</plist>
+PLIST
+echo "== OK : $OUT"

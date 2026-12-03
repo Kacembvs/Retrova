@@ -44,6 +44,22 @@ targets:
         embed: true
         link: false
         codeSign: false
+      - framework: Vendor/Snes9x.framework
+        embed: true
+        link: false
+        codeSign: false
+      - framework: Vendor/GenesisPlusGX.framework
+        embed: true
+        link: false
+        codeSign: false
+      - framework: Vendor/mGBA.framework
+        embed: true
+        link: false
+        codeSign: false
+      - framework: Vendor/FBNeoNeoGeo.framework
+        embed: true
+        link: false
+        codeSign: false
       - sdk: OpenGLES.framework
       - sdk: GLKit.framework
       - sdk: AVFoundation.framework
