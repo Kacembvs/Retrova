@@ -372,6 +372,8 @@ static _Atomic int16_t gTriggers[4][2];
 void RetrovaSetButton(NSInteger player, RetrovaPadButton button, BOOL pressed)
 {
     if (player < 0 || player > 3 || button < 0 || button > 15) return;
+    static int logged;
+    if (pressed && logged < 5) { logged++; retrovaLog("Entrée : bouton %ld appuyé (joueur %ld)", (long)button, (long)player); }
     uint16_t bit = (uint16_t)(1u << button);
     if (pressed) atomic_fetch_or(&gButtons[player], bit);
     else atomic_fetch_and(&gButtons[player], (uint16_t)~bit);
@@ -789,7 +791,10 @@ static bool environment(unsigned cmd, void *data)
     createFramebuffer(maxW, maxH);
     if (gHW.context_reset) gHW.context_reset();
 
-    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    // Le cœur n'applique manettes et cartes mémoire qu'une fois LES 4 ports déclarés.
+    for (unsigned port = 0; port < 4; port++)
+        retro_set_controller_port_device(port, port == 0 ? RETRO_DEVICE_JOYPAD : RETRO_DEVICE_NONE);
+    retrovaLog("Ports manette déclarés (A = manette Dreamcast + VMU)");
     installMachFaultBridge();
     [self startAudioWithRate:av.timing.sample_rate > 0 ? av.timing.sample_rate : 44100];
 
