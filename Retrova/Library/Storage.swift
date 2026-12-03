@@ -27,10 +27,13 @@ enum Storage {
         for dir in [dreamcastGames, bios, saves, states, logs, system] {
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }
+        // Lien RELATIF : le chemin absolu du conteneur change à chaque mise à jour de l'app,
+        // un lien absolu se retrouve cassé (impossible d'écrire dc_nvmem.bin).
         let link = system.appendingPathComponent("dc")
-        if (try? fm.destinationOfSymbolicLink(atPath: link.path)) == nil {
+        let relativeTarget = "../../../Documents/BIOS"
+        if (try? fm.destinationOfSymbolicLink(atPath: link.path)) != relativeTarget {
             try? fm.removeItem(at: link)
-            try? fm.createSymbolicLink(at: link, withDestinationURL: bios)
+            try? fm.createSymbolicLink(atPath: link.path, withDestinationPath: relativeTarget)
         }
         let readme = bios.appendingPathComponent("A LIRE.txt")
         if !fm.fileExists(atPath: readme.path) {

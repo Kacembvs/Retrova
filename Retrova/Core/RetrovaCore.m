@@ -366,7 +366,10 @@ static void installMachFaultBridge(void)
 // ---------------------------------------------------------------------------
 #pragma mark - Entrées
 
-static _Atomic uint16_t gButtons[4];
+static _Atomic uint16_t gButtons[4];       // dernière valeur vue par le cœur
+static uint16_t gHeld[4];                   // boutons physiquement tenus
+static uint8_t gStickyReads[4][16];
+static os_unfair_lock gInputLock = OS_UNFAIR_LOCK_INIT;
 static _Atomic int16_t gAnalog[4][2][2];
 static _Atomic int16_t gTriggers[4][2];
 
@@ -376,8 +379,30 @@ void RetrovaSetButton(NSInteger player, RetrovaPadButton button, BOOL pressed)
     static int logged;
     if (logged < 60) { logged++; retrovaLog("Tactile/manette : bouton %ld %s", (long)button, pressed ? "appuyé" : "relâché"); }
     uint16_t bit = (uint16_t)(1u << button);
-    if (pressed) atomic_fetch_or(&gButtons[player], bit);
-    else atomic_fetch_and(&gButtons[player], (uint16_t)~bit);
+    os_unfair_lock_lock(&gInputLock);
+    if (pressed) {
+        gHeld[player] |= bit;
+        gStickyReads[player][button] = 4; // reste visible au moins 4 lectures du cœur
+    } else {
+        gHeld[player] &= (uint16_t)~bit;
+    }
+    os_unfair_lock_unlock(&gInputLock);
+}
+
+// Ce que voit le cœur : boutons tenus + appuis brefs pas encore lus plusieurs fois.
+// Évite qu'un appui tactile rapide tombe entre deux images et soit perdu.
+static uint16_t readButtonsForCore(unsigned port)
+{
+    os_unfair_lock_lock(&gInputLock);
+    uint16_t value = gHeld[port];
+    for (int b = 0; b < 16; b++)
+        if (gStickyReads[port][b] > 0) {
+            value |= (uint16_t)(1u << b);
+            gStickyReads[port][b]--;
+        }
+    os_unfair_lock_unlock(&gInputLock);
+    atomic_store(&gButtons[port], value);
+    return value;
 }
 
 static int16_t toAxis(float v)
@@ -405,6 +430,8 @@ void RetrovaResetInput(void)
 {
     for (int p = 0; p < 4; p++) {
         atomic_store(&gButtons[p], 0);
+        gHeld[p] = 0;
+        memset(gStickyReads[p], 0, sizeof(gStickyReads[p]));
         for (int s = 0; s < 2; s++) {
             atomic_store(&gAnalog[p][s][0], 0);
             atomic_store(&gAnalog[p][s][1], 0);
@@ -418,7 +445,8 @@ static void inputPoll(void) {}
 static int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id)
 {
     if (port > 3) return 0;
-    uint16_t buttons = atomic_load(&gButtons[port]);
+    uint16_t buttons = (device == RETRO_DEVICE_JOYPAD && id == RETRO_DEVICE_ID_JOYPAD_MASK)
+        ? readButtonsForCore(port) : atomic_load(&gButtons[port]);
     switch (device) {
         case RETRO_DEVICE_JOYPAD:
             if (id == RETRO_DEVICE_ID_JOYPAD_MASK) {
@@ -745,7 +773,8 @@ static bool environment(unsigned cmd, void *data)
 - (void)startCore
 {
     openLog();
-    retrovaLog("Démarrage — iOS %ld, JIT %s", (long)RetrovaIOSMajorVersion(), RetrovaIsJITEnabled() ? "actif" : "inactif");
+    NSString *build = [NSBundle mainBundle].infoDictionary[@"CFBundleVersion"] ?: @"?";
+    retrovaLog("Démarrage — Rétrova build %s, iOS %ld, JIT %s", build.UTF8String, (long)RetrovaIOSMajorVersion(), RetrovaIsJITEnabled() ? "actif" : "inactif");
     retrovaLog("Jeu: %s", self.gamePath.UTF8String);
 
     if (!RetrovaIsJITEnabled()) {

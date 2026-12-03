@@ -62,7 +62,7 @@ struct LibraryView: View {
                 Text("Rétrova")
                     .font(.system(size: 38, weight: .heavy, design: .rounded))
                     .foregroundStyle(LinearGradient(colors: [Theme.accent, .pink], startPoint: .leading, endPoint: .trailing))
-                Text("Toutes tes consoles, une seule app")
+                Text("Toutes tes consoles, une seule app · build \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?")")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
