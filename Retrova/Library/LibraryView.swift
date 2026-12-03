@@ -168,6 +168,10 @@ struct LibraryView: View {
     }
 
     private func launch(_ game: Game) {
+        if !game.missingTracks.isEmpty {
+            library.lastImportMessage = "Il manque des pistes pour \(game.title) : \(game.missingTracks.joined(separator: ", ")).\n\nImporte ces fichiers avec + (sélection multiple) : Rétrova les rangera automatiquement à côté du jeu. Ou importe le .zip complet."
+            return
+        }
         jitEnabled = RetrovaIsJITEnabled()
         if jitEnabled { playing = game } else { enableJIT() }
     }
@@ -246,11 +250,11 @@ struct GameCard: View {
                     .font(.system(size: 64))
                     .foregroundStyle(.white.opacity(0.15))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                Text(game.format)
+                Text(game.missingTracks.isEmpty ? game.format : "PISTES MANQUANTES")
                     .font(.caption2.weight(.bold))
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
-                    .background(.black.opacity(0.35), in: Capsule())
+                    .background(game.missingTracks.isEmpty ? Color.black.opacity(0.35) : Color.orange, in: Capsule())
                     .padding(8)
             }
             .aspectRatio(1, contentMode: .fit)
