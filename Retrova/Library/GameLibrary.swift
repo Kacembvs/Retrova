@@ -62,7 +62,7 @@ struct Game: Identifiable, Hashable {
 final class GameLibrary: ObservableObject {
     static let dreamcastExtensions: Set<String> = ["chd", "cdi", "gdi", "cue", "m3u", "iso"]
     /// Fichiers acceptés à l'import (pistes .bin/.raw des .gdi/.cue comprises)
-    static let importExtensions: Set<String> = dreamcastExtensions.union(["bin", "raw", "img", "zip"])
+    static let importExtensions: Set<String> = dreamcastExtensions.union(["bin", "raw", "img", "zip", "7z"])
 
     @Published private(set) var games: [Game] = []
     @Published private(set) var hasBIOS = false
@@ -114,11 +114,12 @@ final class GameLibrary: ObservableObject {
     }
 
     func delete(_ game: Game) {
-        let folder = game.url.deletingLastPathComponent().standardizedFileURL
-        if folder != Storage.dreamcastGames.standardizedFileURL,
-           folder.path.hasPrefix(Storage.dreamcastGames.standardizedFileURL.path) {
-            // Jeu dans son propre dossier (zip extrait, .cue + .bin) : on supprime tout le dossier
-            try? FileManager.default.removeItem(at: folder)
+        let root = Storage.dreamcastGames.standardizedFileURL.pathComponents
+        let parts = game.url.standardizedFileURL.pathComponents
+        if parts.count > root.count + 1, Array(parts.prefix(root.count)) == root {
+            // Jeu dans son propre dossier (zip/7z extrait, .cue + .bin) : on supprime tout le dossier de premier niveau
+            let top = Storage.dreamcastGames.appendingPathComponent(parts[root.count], isDirectory: true)
+            try? FileManager.default.removeItem(at: top)
         } else {
             try? FileManager.default.removeItem(at: game.url)
         }
@@ -196,11 +197,18 @@ enum GameImporter {
             let ext = url.pathExtension.lowercased()
             if lower == "dc_boot.bin" || lower == "dc_flash.bin" {
                 if copy(url, to: Storage.bios.appendingPathComponent(lower)) { bios += 1 }
-            } else if ext == "zip" {
+            } else if ext == "zip" || ext == "7z" {
                 let folder = Storage.dreamcastGames.appendingPathComponent(url.deletingPathExtension().lastPathComponent, isDirectory: true)
                 try? fm.removeItem(at: folder)
                 var message: NSString?
-                let count = RetrovaUnzip(url.path, folder.path, &message)
+                let count: Int
+                if ext == "zip" {
+                    count = RetrovaUnzip(url.path, folder.path, &message)
+                } else {
+                    var buffer = [CChar](repeating: 0, count: 512)
+                    count = Int(Retrova7zExtract(url.path, folder.path, &buffer, buffer.count))
+                    if count < 0 { message = String(cString: buffer) as NSString }
+                }
                 if count < 0 || !GameLibrary.containsGame(folder) {
                     try? fm.removeItem(at: folder)
                     problems.append(count < 0 ? "\(name) : \(message.map { String($0) } ?? "extraction impossible")"
