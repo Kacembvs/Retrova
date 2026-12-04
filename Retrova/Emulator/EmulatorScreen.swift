@@ -29,6 +29,8 @@ struct EmulatorScreen: View {
     @EnvironmentObject private var gamepads: GamepadManager
     @StateObject private var session = EmulatorSession()
     @State private var showMenu = false
+    @State private var pauseFocus = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showControls = true
     @State private var slotsMode: StateSlotsView.Mode?
     @State private var speed = 1
@@ -89,10 +91,7 @@ struct EmulatorScreen: View {
             if showHUD {
             VStack {
                 HStack(spacing: 10) {
-                    Button {
-                        session.controller?.pauseEmulation()
-                        showMenu = true
-                    } label: {
+                    Button { openMenu() } label: {
                         Image(systemName: "pause.fill")
                             .font(.subheadline.weight(.bold))
                             .frame(width: 54, height: 30)
@@ -134,19 +133,14 @@ struct EmulatorScreen: View {
         }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
-        .confirmationDialog(game.title, isPresented: $showMenu, titleVisibility: .visible) {
-            Button("Reprendre", role: .cancel) { session.controller?.resumeEmulation(); revealHUD() }
-            Button("Sauvegarder l'état…") { slotsMode = .save }
-            Button("Charger un état…") { slotsMode = .load }
-            Button("Réglages de la \(game.console.name)…") { openSettings() }
-            Button("Relancer (en gardant ma partie)") { relaunch(keepProgress: true) }
-            Button("Relancer depuis le début") { relaunch(keepProgress: false) }
-            Button(showControls ? "Masquer les contrôles tactiles" : "Afficher les contrôles tactiles") {
-                showControls.toggle()
-                session.controller?.resumeEmulation()
+        .overlay {
+            if showMenu {
+                PauseMenuView(game: game, touchVisible: showControls, focus: $pauseFocus) { perform($0) }
             }
-            Button("Quitter le jeu", role: .destructive) { quit() }
         }
+        .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: showMenu)
+        // Menu ouvert : la manette pilote le menu au lieu du jeu
+        .onChange(of: showMenu) { open in gamepads.playing = open ? nil : game.console }
         .sheet(item: Binding(get: { slotsMode.map { SlotsRequest(mode: $0) } },
                              set: { if $0 == nil { slotsMode = nil } })) { request in
             StateSlotsView(game: game, mode: request.mode) { slot in
@@ -156,13 +150,7 @@ struct EmulatorScreen: View {
         }
         .onAppear { sessionStart = Date(); revealHUD(); gamepads.playing = game.console }
         .onDisappear { gamepads.playing = nil }
-        .onReceive(gamepads.commands) { command in
-            // Bouton Home de la manette : menu de pause
-            if command == .options && !showMenu {
-                session.controller?.pauseEmulation()
-                showMenu = true
-            }
-        }
+        .onReceive(gamepads.commands) { handle($0) }
         .onReceive(statsTimer) { _ in
             if showFPS { stats = session.controller?.statsText ?? "" }
         }
@@ -199,17 +187,69 @@ struct EmulatorScreen: View {
         }
     }
 
+    // MARK: Menu pause
+
+    private func openMenu() {
+        session.controller?.pauseEmulation()
+        pauseFocus = 0
+        showMenu = true
+    }
+
+    private func closeMenu() {
+        showMenu = false
+        session.controller?.resumeEmulation()
+        revealHUD()
+    }
+
+    /// Manette : Home ouvre le menu ; menu ouvert, haut / bas / A / B le pilotent
+    private func handle(_ command: NavCommand) {
+        guard showMenu else {
+            if command == .options { openMenu() }
+            return
+        }
+        guard !showSettings, slotsMode == nil, !askRelaunch else { return }
+        let grid = FocusGrid(count: PauseAction.allCases.count, columns: 1)
+        if let target = grid.move(from: pauseFocus, command), [.up, .down].contains(command) {
+            if target != pauseFocus { pauseFocus = target; FocusFeedback.shared.moved() }
+            return
+        }
+        switch command {
+        case .confirm: perform(PauseAction.allCases[pauseFocus])
+        case .back, .options: closeMenu()
+        default: break
+        }
+    }
+
+    private func perform(_ action: PauseAction) {
+        FocusFeedback.shared.confirmed()
+        switch action {
+        case .resume: closeMenu()
+        case .saveState: showMenu = false; slotsMode = .save
+        case .loadState: showMenu = false; slotsMode = .load
+        case .settings: showMenu = false; openSettings()
+        case .relaunchKeep: showMenu = false; relaunch(keepProgress: true)
+        case .relaunchFresh: showMenu = false; relaunch(keepProgress: false)
+        case .toggleTouch: showControls.toggle(); closeMenu()
+        case .quit: showMenu = false; quit()
+        }
+    }
+
     private func openSettings() {
         session.controller?.pauseEmulation()
         settingsSnapshot = Self.settingsValues()
         showSettings = true
     }
 
+    /// Réglages appliqués en direct (contrôles tactiles, interface) ou sans rapport avec le cœur :
+    /// les changer ne demande pas de relancer le jeu
+    private static let liveSettingPrefixes = ["retrova.gameStats", "retrova.touch.", "retrova.controls.", "retrova.ui.",
+                                              "retrova.homeConsole", "retrova.layout", "retrova.scope"]
+
     /// Réglages de Rétrova (hors statistiques) : sert à voir si quelque chose a changé
     private static func settingsValues() -> [String: String] {
         var values: [String: String] = [:]
         for (key, value) in UserDefaults.standard.dictionaryRepresentation()
-        where key.hasPrefix("retrova.") && key != "retrova.gameStats" && !(value is Data) {
+        where key.hasPrefix("retrova.") && !liveSettingPrefixes.contains(where: key.hasPrefix) && !(value is Data) {
             values[key] = "\(value)"
         }
         return values

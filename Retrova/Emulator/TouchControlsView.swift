@@ -1,14 +1,31 @@
 import SwiftUI
 
-/// Manette tactile adaptée à chaque console : stick (Dreamcast / PS1), croix,
+/// Choix du joystick tactile, par console (Réglages › console › Contrôles tactiles)
+enum TouchLayout {
+    /// Consoles dont la manette d'origine a un stick analogique
+    static func hasAnalogStick(_ console: Console) -> Bool { [.dreamcast, .ps1, .ps2].contains(console) }
+
+    /// Par défaut : joystick pour les consoles à stick, croix pour les autres
+    static func defaultStick(_ console: Console) -> Bool { hasAnalogStick(console) }
+}
+
+/// Manette tactile adaptée à chaque console : joystick et/ou croix,
 /// boutons de façade, gâchettes ou boutons de tranche, Start / Select.
 struct TouchControlsView: View {
-    var console: Console = .dreamcast
+    let console: Console
+    /// Suit le réglage en direct (sans relancer le jeu)
+    @AppStorage private var useStick: Bool
+
+    init(console: Console = .dreamcast) {
+        self.console = console
+        _useStick = AppStorage(wrappedValue: TouchLayout.defaultStick(console), SettingKey.touchStick(console))
+    }
     @AppStorage(SettingKey.controlsOpacity) private var opacity = 0.85
     @AppStorage(SettingKey.controlsScale) private var scale = 1.0
 
-    /// Consoles avec stick analogique
-    private var hasStick: Bool { console == .dreamcast || console == .ps1 || console == .ps2 }
+    /// Joystick affiché (au choix du joueur) ; la croix reste là pour les consoles à vrai stick
+    private var hasStick: Bool { useStick }
+    private var showsDPad: Bool { !hasStick || TouchLayout.hasAnalogStick(console) }
     /// Boutons de tranche simples (L/R) plutôt que des gâchettes analogiques
     private var hasShoulders: Bool { console == .snes || console == .gba }
     private var hasSelect: Bool { ![.dreamcast, .megadrive, .mastersystem, .gamegear].contains(console) }
@@ -19,7 +36,7 @@ struct TouchControlsView: View {
             let landscape = geo.size.width > geo.size.height
             ZStack {
                 // Gâchettes / boutons de tranche
-                if hasStick || hasShoulders {
+                if TouchLayout.hasAnalogStick(console) || hasShoulders {
                     VStack {
                         HStack(alignment: .top) {
                             VStack(spacing: 8) {
@@ -53,8 +70,8 @@ struct TouchControlsView: View {
                     Spacer()
                     HStack(alignment: .bottom) {
                         VStack(spacing: 18) {
-                            if hasStick { AnalogStick() }
-                            DPad(big: !hasStick)
+                            if hasStick { AnalogStick(drivesDpad: console.stickDrivesDpad) }
+                            if showsDPad { DPad(big: !hasStick) }
                         }
                         .scaleEffect(scale, anchor: .bottomLeading)
                         Spacer()
@@ -229,8 +246,21 @@ struct TriggerButton: View {
 }
 
 struct AnalogStick: View {
+    /// Le joystick appuie aussi sur la croix (consoles 2D, Naomi…)
+    var drivesDpad = false
     private let radius: CGFloat = 52
+    /// Inclinaison qui compte comme un appui sur la croix
+    private static let dpadThreshold: CGFloat = 0.45
     @State private var offset: CGSize = .zero
+
+    private func pressDpad(x: CGFloat, y: CGFloat) {
+        guard drivesDpad else { return }
+        let t = Self.dpadThreshold
+        RetrovaSetButton(0, .up, y < -t)
+        RetrovaSetButton(0, .down, y > t)
+        RetrovaSetButton(0, .left, x < -t)
+        RetrovaSetButton(0, .right, x > t)
+    }
 
     var body: some View {
         ZStack {
@@ -250,10 +280,12 @@ struct AnalogStick: View {
                 if dist > radius { dx *= radius / dist; dy *= radius / dist }
                 offset = CGSize(width: dx, height: dy)
                 RetrovaSetAnalog(0, 0, Float(dx / radius), Float(dy / radius))
+                pressDpad(x: dx / radius, y: dy / radius)
             }
             .onEnded { _ in
                 withAnimation(.spring(response: 0.2)) { offset = .zero }
                 RetrovaSetAnalog(0, 0, 0, 0)
+                pressDpad(x: 0, y: 0)
             })
         .frame(width: radius * 2, height: radius * 2)
     }

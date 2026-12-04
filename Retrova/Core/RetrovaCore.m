@@ -973,6 +973,9 @@ static void registerVariables(const struct retro_variable *vars)
     retrovaLog("Options du cœur : %d déclarées", count);
 }
 
+/// Jeu en cours (les réglages du cœur en dépendent : Naomi ou Dreamcast pour Flycast)
+static NSString *gGamePath;
+
 static void applyRetrovaOverrides(void)
 {
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
@@ -1042,6 +1045,15 @@ static void applyRetrovaOverrides(void)
     setOption("reicast_hle_bios", (hasBIOS && useBIOS) ? "disabled" : "enabled");
     retrovaLog("Réglages : résolution %s, écran large %d, BIOS %s", resolution.UTF8String,
                [d boolForKey:@"retrova.dc.widescreen"], (hasBIOS && useBIOS) ? "réel" : "intégré (HLE)");
+    // Naomi / Atomiswave (romset .zip, .7z ou .lst) : la région du BIOS doit être acceptée par le jeu,
+    // sinon « ERROR 01 THIS GAME IS NOT ACCEPTABLE BY MAIN BOARD ». Le Japon accepte presque tous les
+    // jeux (tous sont sortis au Japon) ; le défaut de Flycast (USA) en refuse beaucoup.
+    NSString *ext = gGamePath.pathExtension.lowercaseString;
+    if ([@[@"zip", @"7z", @"lst", @"dat"] containsObject:ext]) {
+        NSString *region = [d stringForKey:@"retrova.naomi.region"] ?: @"Japan";
+        setOption("reicast_region", region.UTF8String);
+        retrovaLog("Borne Naomi / Atomiswave : région du BIOS %s", region.UTF8String);
+    }
     // Carte mémoire (VMU) dans la manette A, emplacement 1
     setOption("reicast_device_port1_slot1", "VMU");
     // Une sauvegarde VMU par jeu, pour ne jamais manquer de blocs libres
@@ -1216,6 +1228,7 @@ static bool environment(unsigned cmd, void *data)
     NSString *build = [NSBundle mainBundle].infoDictionary[@"CFBundleVersion"] ?: @"?";
     retrovaLog("Démarrage — Rétrova build %s, iOS %ld, JIT %s", build.UTF8String, (long)RetrovaIOSMajorVersion(), RetrovaIsJITEnabled() ? "actif" : "inactif");
     retrovaLog("Jeu: %s", self.gamePath.UTF8String);
+    gGamePath = self.gamePath;
     retrovaLog("Processus hôte : %s", _dyld_get_image_name(0));
 
     retrovaLog("Moteur : %s", self.coreName.UTF8String);

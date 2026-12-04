@@ -26,6 +26,8 @@ enum DS {
         static let success = Color(red: 0.30, green: 0.85, blue: 0.45)
         static let warning = Color(red: 1.0, green: 0.62, blue: 0.20)
         static let favorite = Color(red: 1.0, green: 0.82, blue: 0.20)
+        /// Actions destructrices (quitter, supprimer)
+        static let danger = Color(red: 1.0, green: 0.36, blue: 0.36)
         /// Dégradé du logo Rétrova
         static let brandGradient = LinearGradient(colors: [accent, accentSecondary], startPoint: .leading, endPoint: .trailing)
     }
@@ -122,6 +124,8 @@ enum DS {
     enum Focus {
         /// Agrandissement de l'élément ciblé dans la grille
         static let scale: CGFloat = 1.04
+        /// Agrandissement d'une ligne de menu ciblée
+        static let rowScale: CGFloat = 1.02
         static let strokeWidth: CGFloat = 2
         static let fillOpacity: Double = 0.18
     }

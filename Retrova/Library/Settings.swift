@@ -14,6 +14,11 @@ enum SettingKey {
     static let ps1HD = "retrova.ps1.hd"
     static let ps2Resolution = "retrova.ps2.resolution"
     static let showFPS = "retrova.showFPS"
+    /// Région du BIOS des bornes Naomi / Atomiswave (lue par RetrovaCore.m)
+    static let naomiRegion = "retrova.naomi.region"
+
+    /// Contrôles tactiles : joystick à la place de la croix (la croix reste pilotée par le joystick)
+    static func touchStick(_ console: Console) -> String { "retrova.touch.stick.\(console.rawValue)" }
 
     /// Rendu à l'écran d'une console : « smooth » (lissé), « sharp » (pixels nets) ou « crt »
     static func filter(_ console: Console) -> String { "retrova.filter.\(console.coreName)" }
@@ -168,6 +173,8 @@ struct ConsoleSettingsView: View {
     @EnvironmentObject private var library: GameLibrary
     @AppStorage private var filter: String
     @AppStorage(SettingKey.resolution) private var dcResolution = "1280x960"
+    @AppStorage(SettingKey.naomiRegion) private var naomiRegion = "Japan"
+    @AppStorage private var touchStick: Bool
     @AppStorage(SettingKey.widescreen) private var widescreen = false
     @AppStorage(SettingKey.language) private var language = "French"
     @AppStorage(SettingKey.useBIOS) private var useBIOS = true
@@ -184,6 +191,7 @@ struct ConsoleSettingsView: View {
         self.console = console
         _coreRaw = State(initialValue: console.core?.rawValue ?? "")
         _filter = AppStorage(wrappedValue: Self.defaultFilter(console), SettingKey.filter(console))
+        _touchStick = AppStorage(wrappedValue: TouchLayout.defaultStick(console), SettingKey.touchStick(console))
     }
 
     static func defaultFilter(_ console: Console) -> String {
@@ -246,8 +254,21 @@ struct ConsoleSettingsView: View {
                 Text("CRT : lignes de balayage, masque de phosphores et légère courbure, comme sur une télé d'époque. Idéal pour les consoles 2D. Définition d'origine de la \(console.name) : \(nativeText).")
             }
 
+            Section {
+                Toggle(isOn: $touchStick) {
+                    VStack(alignment: .leading) {
+                        Text("Joystick à la place de la croix")
+                        Text("Sur l'écran tactile, déplace-toi avec un joystick, comme sur une manette.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("Contrôles tactiles")
+            }
+
             switch console {
-            case .dreamcast, .naomi: dreamcastSections
+            case .dreamcast: dreamcastSections
+            case .naomi: naomiSections
             case .ps1: ps1Sections
             case .ps2: ps2Sections
             default: EmptyView()
@@ -262,6 +283,40 @@ struct ConsoleSettingsView: View {
 
     @ViewBuilder
     private var dreamcastSections: some View {
+        flycastRenderSection
+        Section {
+            biosStatus(found: library.hasBIOS ? ["dc_boot.bin"] : [])
+            Toggle(isOn: $useBIOS) {
+                VStack(alignment: .leading) {
+                    Text("Démarrer avec mon BIOS")
+                    Text("Animation et logo Dreamcast au lancement").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .disabled(!library.hasBIOS)
+        } header: {
+            Text("BIOS")
+        }
+    }
+
+    @ViewBuilder
+    private var naomiSections: some View {
+        flycastRenderSection
+        Section {
+            biosStatus(found: Storage.biosFiles(for: .naomi))
+            Picker("Région de la borne", selection: $naomiRegion) {
+                Text("Japon (conseillé)").tag("Japan")
+                Text("USA").tag("USA")
+                Text("Export").tag("Europe")
+            }
+        } header: {
+            Text("BIOS")
+        } footer: {
+            Text("« ERROR 01 – This game is not acceptable by main board » : la région de la borne ne convient pas au jeu. Le Japon accepte presque tous les jeux Naomi et Atomiswave.")
+        }
+    }
+
+    /// Rendu 3D de Flycast (Dreamcast, Naomi, Atomiswave)
+    private var flycastRenderSection: some View {
         Section {
             Picker("Définition", selection: $dcResolution) {
                 Text("Native (640 × 480)").tag("640x480")
@@ -285,18 +340,6 @@ struct ConsoleSettingsView: View {
             }
         } header: {
             Text("Rendu 3D")
-        }
-        Section {
-            biosStatus(found: library.hasBIOS ? ["dc_boot.bin"] : [])
-            Toggle(isOn: $useBIOS) {
-                VStack(alignment: .leading) {
-                    Text("Démarrer avec mon BIOS")
-                    Text("Animation et logo Dreamcast au lancement").font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            .disabled(!library.hasBIOS)
-        } header: {
-            Text("BIOS")
         }
     }
 
