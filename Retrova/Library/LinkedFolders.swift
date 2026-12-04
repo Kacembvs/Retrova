@@ -116,8 +116,13 @@ enum CloudFile {
         url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud")
     }
 
+    /// Nouvelle URL sans valeurs en cache : Foundation mémorise l'état iCloud d'une URL déjà lue,
+    /// et ne verrait jamais la fin du téléchargement
+    static func fresh(_ url: URL) -> URL { URL(fileURLWithPath: url.path) }
+
     /// Le fichier est dans le nuage (pas encore sur l'iPhone)
     static func isInCloud(_ url: URL) -> Bool {
+        let url = fresh(url)
         let fm = FileManager.default
         if !fm.fileExists(atPath: url.path) { return fm.fileExists(atPath: placeholderURL(for: url).path) }
         guard let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]),
@@ -127,6 +132,7 @@ enum CloudFile {
 
     /// Fichier iCloud présent sur l'iPhone (on peut libérer sa place)
     static func isDownloadedCloudItem(_ url: URL) -> Bool {
+        let url = fresh(url)
         guard let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]),
               values.isUbiquitousItem == true else { return false }
         return values.ubiquitousItemDownloadingStatus != .notDownloaded
@@ -138,6 +144,7 @@ enum CloudFile {
     }
 
     static func size(_ url: URL) -> Int64 {
+        let url = fresh(url)
         if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize { return Int64(size) }
         // Fichier fantôme : la taille réelle est notée dans le plist
         if let data = try? Data(contentsOf: placeholderURL(for: url)),
@@ -150,7 +157,7 @@ enum CloudFile {
 
     /// Octets du fichier déjà présents sur l'iPhone (sert à la barre de progression)
     static func downloadedBytes(_ url: URL) -> Int64 {
-        let values = try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileAllocatedSizeKey])
+        let values = try? fresh(url).resourceValues(forKeys: [.totalFileAllocatedSizeKey, .fileAllocatedSizeKey])
         return Int64(values?.totalFileAllocatedSize ?? values?.fileAllocatedSize ?? 0)
     }
 
@@ -182,8 +189,20 @@ enum CloudFile {
         cancellation.attach(coordinator)
         var error: NSError?
         coordinator.coordinate(readingItemAt: url, options: [], error: &error) { _ in }
+        // La coordination peut rendre la main avant la fin : on attend que le fichier soit vraiment là
+        // (au plus 10 min sans aucun progrès)
+        var lastBytes: Int64 = -1
+        var lastProgress = Date()
+        while isInCloud(url) {
+            if cancellation.cancelled { throw DownloadError.cancelled }
+            let bytes = downloadedBytes(url)
+            if bytes != lastBytes { lastBytes = bytes; lastProgress = Date() }
+            if Date().timeIntervalSince(lastProgress) > 600 { throw DownloadError.failed(url.lastPathComponent) }
+            try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+            Thread.sleep(forTimeInterval: 0.3)
+        }
         if cancellation.cancelled { throw DownloadError.cancelled }
-        if error != nil || isInCloud(url) { throw DownloadError.failed(url.lastPathComponent) }
+        _ = error
     }
 
     /// Renvoie le fichier dans le nuage pour libérer la place sur l'iPhone
