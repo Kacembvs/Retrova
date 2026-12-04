@@ -386,7 +386,7 @@ static void dumpAllThreads(void)
     mach_msg_type_number_t count = 0;
     if (task_threads(mach_task_self(), &threads, &count) != KERN_SUCCESS) return;
     thread_t me = mach_thread_self();
-    retrovaLog("=== Image bloquée depuis plus de 6 s : état des %u fils ===", count);
+    retrovaLog("=== Image bloquée (relevé %d/3) : état des %u fils ===", atomic_load(&gRunDumped), count);
     for (mach_msg_type_number_t i = 0; i < count; i++) {
         if (threads[i] == me) continue;
         char name[64] = "";
@@ -424,7 +424,10 @@ static void *runWatchdog(void *arg)
     for (;;) {
         sleep(1);
         double started = atomic_load(&gRunStartedAt);
-        if (started > 0 && CACurrentMediaTime() - started > 6.0 && !atomic_exchange(&gRunDumped, 1)) {
+        // Trois relevés espacés de 2 s : on voit si chaque fil avance ou tourne en rond
+        int done = atomic_load(&gRunDumped);
+        if (started > 0 && done < 3 && CACurrentMediaTime() - started > 6.0 + 2.0 * done) {
+            atomic_store(&gRunDumped, done + 1);
             dumpAllThreads();
         }
     }

@@ -27,7 +27,8 @@ echo "== Configuration CMake (iOS)"
 rm -rf "$WORK/build-ios"
 cmake -S "$WORK" -B "$WORK/build-ios" -G Xcode \
   -DCMAKE_TOOLCHAIN_FILE="$WORK/deps/Dependencies/cmake-ios/ios.cmake" -DTARGET_IOS=ON \
-  -DBUILD_PLAY=OFF -DBUILD_TESTS=OFF -DBUILD_PSFPLAYER=OFF -DBUILD_LIBRETRO_CORE=yes 2>&1 | tail -n 25
+  -DBUILD_PLAY=OFF -DBUILD_TESTS=OFF -DBUILD_PSFPLAYER=OFF -DBUILD_LIBRETRO_CORE=yes \
+  -DCMAKE_CXX_FLAGS="-DLOGGING_ENABLED=1" 2>&1 | tail -n 25
 
 echo "== Compilation play_libretro"
 LOG="$WORK/build-ios.log"
