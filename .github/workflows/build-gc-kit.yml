@@ -1,0 +1,76 @@
+name: Build GameCube engine (Dolphin intégré)
+
+# Construit Vendor/DolphinKit.framework (Dolphin pour iPhone, de DolphiniOS, + hôte Rétrova) et le met en cache :
+# le workflow de l'IPA le reprend sous la même clé.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - scripts/build_dolphin_kit.sh
+      - scripts/patch_dolphin_kit.py
+      - gckit/**
+      - .github/workflows/build-gc-kit.yml
+
+concurrency:
+  group: gc-kit
+  cancel-in-progress: true
+
+jobs:
+  kit:
+    runs-on: macos-15-intel
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Outils (Xcode, CMake, Ninja)
+        run: |
+          xcodebuild -version
+          brew install ninja cmake || brew upgrade cmake || true
+          cmake --version
+
+      - name: Framework déjà construit ?
+        id: kit
+        uses: actions/cache/restore@v4
+        with:
+          path: Vendor/DolphinKit.framework
+          key: dolphin-kit-${{ hashFiles('scripts/build_dolphin_kit.sh', 'scripts/patch_dolphin_kit.py', 'gckit/**') }}
+
+      # Sources + objets déjà compilés du cœur : une nouvelle tentative ne recompile que ce qui a changé
+      - name: Reprise de la compilation précédente
+        if: steps.kit.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: build/dolphin-src
+          key: dolphin-kit-work-${{ github.run_id }}
+          restore-keys: dolphin-kit-work-
+
+      - name: Compiler DolphinKit.framework
+        if: steps.kit.outputs.cache-hit != 'true'
+        run: bash scripts/build_dolphin_kit.sh
+
+      - name: Garder la compilation pour la prochaine tentative
+        if: always() && steps.kit.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/dolphin-src
+          key: dolphin-kit-work-${{ github.run_id }}
+
+      - name: Mettre le framework en cache (pour l'IPA)
+        if: steps.kit.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: Vendor/DolphinKit.framework
+          key: dolphin-kit-${{ hashFiles('scripts/build_dolphin_kit.sh', 'scripts/patch_dolphin_kit.py', 'gckit/**') }}
+
+      - name: Journal de compilation
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dolphin-kit-log
+          path: build/dolphin-kit.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DolphinKit-framework
+          path: Vendor/DolphinKit.framework

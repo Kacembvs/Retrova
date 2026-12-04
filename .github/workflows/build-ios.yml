@@ -6,19 +6,19 @@ on:
   workflow_dispatch:
   # Le moteur PS2 vient d'être reconstruit : l'IPA est publiée avec lui
   workflow_run:
-    workflows: ["Build PS2 engine (ARMSX2 intégré)"]
+    workflows: ["Build PS2 engine (ARMSX2 intégré)", "Build GameCube engine (Dolphin intégré)"]
     types: [completed]
 
 permissions:
   contents: write
 
 jobs:
-  # Un envoi qui modifie le moteur PS2 n'attend pas sa reconstruction (~20 min) : on ne publie pas
-  # une IPA sans PS2, c'est la fin de « Build PS2 engine » qui relance ce workflow.
+  # Un envoi qui modifie un moteur intégré (PS2, GameCube) n'attend pas sa reconstruction : on ne publie
+  # pas une IPA sans lui, c'est la fin de son workflow de construction qui relance celui-ci.
   kit:
     runs-on: macos-15-intel  # même système que le cache du moteur (clé de version identique)
     outputs:
-      ready: ${{ steps.lookup.outputs.cache-hit }}
+      ready: ${{ steps.lookup.outputs.cache-hit == 'true' && steps.lookup-gc.outputs.cache-hit == 'true' }}
     steps:
       - uses: actions/checkout@v4
       - id: lookup
@@ -27,8 +27,14 @@ jobs:
           path: Vendor/ARMSX2iOS.framework
           key: armsx2-kit-${{ hashFiles('scripts/build_armsx2_kit.sh', 'scripts/patch_armsx2_kit.py', 'ps2kit/**') }}
           lookup-only: true
-      - if: steps.lookup.outputs.cache-hit != 'true' && github.event_name == 'push'
-        run: echo "::notice title=IPA différée::Moteur PS2 en reconstruction, l'IPA sera publiée à la fin de Build PS2 engine"
+      - id: lookup-gc
+        uses: actions/cache/restore@v4
+        with:
+          path: Vendor/DolphinKit.framework
+          key: dolphin-kit-${{ hashFiles('scripts/build_dolphin_kit.sh', 'scripts/patch_dolphin_kit.py', 'gckit/**') }}
+          lookup-only: true
+      - if: (steps.lookup.outputs.cache-hit != 'true' || steps.lookup-gc.outputs.cache-hit != 'true') && github.event_name == 'push'
+        run: echo "::notice title=IPA différée::Moteur intégré en reconstruction, l'IPA sera publiée à la fin de sa construction"
 
   build:
     needs: kit
@@ -148,6 +154,13 @@ jobs:
           path: Vendor/ARMSX2iOS.framework
           key: armsx2-kit-${{ hashFiles('scripts/build_armsx2_kit.sh', 'scripts/patch_armsx2_kit.py', 'ps2kit/**') }}
 
+      - name: Moteur GameCube / Wii Dolphin intégré (cache)
+        id: cache-dolphin-kit
+        uses: actions/cache/restore@v4
+        with:
+          path: Vendor/DolphinKit.framework
+          key: dolphin-kit-${{ hashFiles('scripts/build_dolphin_kit.sh', 'scripts/patch_dolphin_kit.py', 'gckit/**') }}
+
       - name: Cache CHD/7z library
         id: cache-chd
         uses: actions/cache@v4
@@ -210,6 +223,15 @@ jobs:
             done
           else
             echo "::warning title=PS2 intégrée::ARMSX2iOS.framework absent (pas encore construit) : la PS2 passe par l'app ARMSX2 ou Play!"
+          fi
+          GC="$APP/Frameworks/DolphinKit.framework"
+          if [ -d "$GC" ]; then
+            du -sh "$GC"
+            for f in DolphinKit Info.plist Sys/GameSettings Sys/Profiles/GCPad/Touchscreen.ini Sys/Shaders/retrova_crt.glsl; do
+              test -e "$GC/$f" && echo "GameCube intégrée : $f présent" || { echo "::error title=GameCube intégrée::$f absent du framework"; exit 1; }
+            done
+          else
+            echo "::warning title=GameCube intégrée::DolphinKit.framework absent (pas encore construit)"
           fi
 
       - uses: actions/upload-artifact@v4

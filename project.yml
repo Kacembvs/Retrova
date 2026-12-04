@@ -73,6 +73,11 @@ targets:
         embed: true
         link: false
         codeSign: false
+      # Moteur GameCube / Wii Dolphin intégré (scripts/build_dolphin_kit.sh), chargé par GCKit
+      - framework: Vendor/DolphinKit.framework
+        embed: true
+        link: false
+        codeSign: false
       - sdk: OpenGLES.framework
       - sdk: GLKit.framework
       - sdk: AVFoundation.framework
