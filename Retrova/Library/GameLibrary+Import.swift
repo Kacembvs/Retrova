@@ -153,8 +153,18 @@ extension GameLibrary {
         }
     }
 
+    /// Supprime un jeu : copié dans Rétrova, son dossier ; lié (iCloud, Sur mon iPhone…), ses fichiers dans le
+    /// dossier d'origine (pistes .bin d'un .cue, disques d'un .m3u). iCloud les garde 30 jours dans « Supprimés
+    /// récemment ». Le jeu quitte la liste tout de suite, puis les dossiers sont relus.
     func delete(_ game: Game) {
-        guard !game.isLinked else { return } // un jeu d'un dossier lié se gère dans Fichiers
+        publish(games.filter { $0.id != game.id })
+        guard !game.isLinked else {
+            Task.detached(priority: .userInitiated) {
+                Self.deletableFiles(for: game.url).forEach { CloudFile.coordinatedDelete($0) }
+                await MainActor.run { self.refresh(full: true) }
+            }
+            return
+        }
         let root = game.console.gamesDir.standardizedFileURL.pathComponents
         let parts = game.url.standardizedFileURL.pathComponents
         if parts.count > root.count + 1, Array(parts.prefix(root.count)) == root {
@@ -165,6 +175,23 @@ extension GameLibrary {
             try? FileManager.default.removeItem(at: game.url)
         }
         refresh()
+    }
+
+    /// Fichiers qui forment le jeu (pas le romset parent d'un clone d'arcade, partagé avec d'autres jeux)
+    nonisolated static func deletableFiles(for url: URL) -> [URL] {
+        var files = [url]
+        let ext = url.pathExtension.lowercased()
+        let dir = url.deletingLastPathComponent()
+        if DiscSheet.sheetExtensions.contains(ext) {
+            files += DiscSheet.referencedFiles(in: url).map { dir.appendingPathComponent($0) }
+        } else if ext == "m3u", let text = try? String(contentsOf: url, encoding: .utf8) {
+            for line in text.split(whereSeparator: \.isNewline) {
+                let entry = line.trimmingCharacters(in: .whitespaces)
+                guard !entry.isEmpty, !entry.hasPrefix("#") else { continue }
+                files += deletableFiles(for: dir.appendingPathComponent(entry))
+            }
+        }
+        return files
     }
 
     nonisolated static func containsGame(_ folder: URL, console: Console) -> Bool {

@@ -132,6 +132,12 @@ final class AppRouter: ObservableObject {
     // MARK: Lancement
 
     func launch(_ game: Game) {
+        // Jeu supprimé ou déplacé depuis la dernière analyse : on le dit et on relit les dossiers
+        if game.isLinked && !CloudFile.exists(game.url) {
+            library.lastImportMessage = "« \(game.title) » n'est plus dans ton dossier (supprimé ou déplacé). La liste est actualisée."
+            library.refresh(full: true)
+            return
+        }
         if !game.missingTracks.isEmpty {
             library.lastImportMessage = "Il manque des pistes pour \(game.title) : \(game.missingTracks.joined(separator: ", ")).\n\nAjoute plutôt le dossier qui contient le .cue et ses .bin."
             return

@@ -45,6 +45,16 @@ struct ConsoleBrowserView: View {
         } message: {
             Text("Chaque jeu est téléchargé, converti, contrôlé octet par octet, puis le .\(console.compressedFormat?.fileExtension ?? "chd") remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Mieux vaut être en Wi-Fi.")
         }
+        .confirmationDialog(model.pendingDeletion.map { "Supprimer « \($0.title) » ?" } ?? "", isPresented: Binding(
+            get: { model.pendingDeletion != nil },
+            set: { if !$0 { model.pendingDeletion = nil } }), titleVisibility: .visible) {
+            Button("Supprimer", role: .destructive) { model.confirmDeletion() }
+            Button("Annuler", role: .cancel) { model.pendingDeletion = nil }
+        } message: {
+            Text(model.pendingDeletion?.isLinked == true
+                 ? "Le jeu est supprimé de ton dossier (pistes et disques compris). Dans iCloud Drive, il reste 30 jours dans « Supprimés récemment ». Tes sauvegardes et états sont gardés."
+                 : "Le jeu est supprimé de Rétrova. Tes sauvegardes et états sont gardés.")
+        }
         .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: model.selecting)
         .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: model.folder)
         .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: model.layout)
@@ -164,7 +174,7 @@ struct ConsoleBrowserView: View {
             Button { router.importRequest = .init(console: console, folder: true) } label: {
                 Label("Ajouter un dossier de jeux", systemImage: "folder.badge.plus")
             }
-            Button { library.refresh() } label: { Label("Relire mes dossiers", systemImage: "arrow.clockwise") }
+            Button { library.refresh(full: true) } label: { Label("Actualiser la liste", systemImage: "arrow.clockwise") }
             if let format = console.compressedFormat {
                 Section("Format \(format.label) (gain de place)") {
                     Button { model.startSelecting() } label: {
@@ -249,6 +259,8 @@ struct ConsoleBrowserView: View {
                 .padding(.top, DS.Spacing.xs - 2)
                 .padding(.bottom, DS.Spacing.xxl * 2)
             }
+            // Tirer la liste vers le bas : relecture complète des dossiers
+            .refreshable { await library.refreshFully() }
             .onAppear { scroll(proxy, to: model.focus, in: list, animated: false) }
             .onChange(of: model.focus) { scroll(proxy, to: $0, in: list, animated: true) }
         }
@@ -281,6 +293,7 @@ struct ConsoleBrowserView: View {
                 .padding(.top, DS.Spacing.xs - 2)
                 .padding(.bottom, DS.Spacing.xxl * 2)
             }
+            .refreshable { await library.refreshFully() }
             .onAppear {
                 model.gridColumns = columns
                 scroll(proxy, to: model.focus, in: list, animated: false)
@@ -334,9 +347,9 @@ private struct EntryMenu: View {
                         Label("Convertir en \(format.label) (remplace l'original)", systemImage: "arrow.triangle.2.circlepath")
                     }
                 }
-            } else {
-                Button(role: .destructive) { library.delete(game) } label: { Label("Supprimer", systemImage: "trash") }
             }
+            Divider()
+            Button(role: .destructive) { model.pendingDeletion = game } label: { Label("Supprimer", systemImage: "trash") }
         }
     }
 }

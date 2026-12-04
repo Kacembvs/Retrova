@@ -40,6 +40,8 @@ final class GameLibrary: ObservableObject {
     @Published private(set) var isScanning = false
     private var scanRunning = false
     private var scanPending = false
+    /// Une relecture complète a été demandée (faite à la prochaine analyse)
+    private var fullScanPending = false
     private var scanCompletions: [() -> Void] = []
 
     /// Publie une nouvelle liste de jeux (seul point d'écriture de `games`)
@@ -133,12 +135,16 @@ final class GameLibrary: ObservableObject {
 
     /// Relit les sources en arrière-plan. Les dossiers inchangés depuis la dernière fois ne sont pas
     /// relus (une simple date à vérifier) : après la première analyse, c'est quasi instantané.
-    func refresh(then completion: (() -> Void)? = nil) {
+    /// `full` : relecture complète de tous les dossiers (bouton « Actualiser », geste tirer pour actualiser).
+    func refresh(full: Bool = false, then completion: (() -> Void)? = nil) {
         hasBIOS = Storage.hasBIOS
         ps1BIOS = Storage.ps1BIOSFiles
         biosRevision += 1
         if let completion { scanCompletions.append(completion) }
+        if full { fullScanPending = true }
         if scanRunning { scanPending = true; return }
+        let full = fullScanPending
+        fullScanPending = false
         scanRunning = true
         isScanning = true
         let sources = self.sources
@@ -151,7 +157,7 @@ final class GameLibrary: ObservableObject {
                     if showPartial { self.publish(partial) }
                 }
             }
-            let list = LibraryIndexer.scanAll(sources: sources, hidden: hidden, report: report)
+            let list = LibraryIndexer.scanAll(sources: sources, hidden: hidden, full: full, report: report)
             if let data = try? JSONEncoder().encode(list) { try? data.write(to: Self.indexURL, options: .atomic) }
             await MainActor.run {
                 self.publish(list)
@@ -171,6 +177,13 @@ final class GameLibrary: ObservableObject {
     }
 
     // MARK: Sources liées (sans copie)
+
+    /// Actualiser en attendant la fin (geste « tirer pour actualiser »)
+    func refreshFully() async {
+        await withCheckedContinuation { continuation in
+            refresh(full: true) { continuation.resume() }
+        }
+    }
 
     /// Lie une collection complète (console = nil) ou un dossier / un jeu pour une console précise
     func link(_ url: URL, console requested: Console? = nil, quiet: Bool = false) {

@@ -28,8 +28,11 @@ enum LibraryIndexer {
     private static let keys: [URLResourceKey] = [.isDirectoryKey, .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey,
                                                   .fileSizeKey]
 
-    static func scanAll(sources: [LinkedSource], hidden: Set<String>, report: @escaping ([Game]) -> Void) -> [Game] {
-        let old = loadCache()
+    /// `full` : relit tous les dossiers, même ceux dont la date n'a pas changé (iCloud ne met pas toujours
+    /// à jour la date d'un dossier quand un fichier y est supprimé depuis un autre appareil)
+    static func scanAll(sources: [LinkedSource], hidden: Set<String>, full: Bool = false,
+                        report: @escaping ([Game]) -> Void) -> [Game] {
+        let old = full ? [:] : loadCache()
         var fresh: [String: FolderSnapshot] = [:]
         var all: [Game] = []
         var seen = Set<String>()

@@ -51,6 +51,14 @@ final class ConsoleBrowserViewModel: ObservableObject {
     @Published private(set) var selection: Set<String> = []
     /// Jeux en attente de confirmation avant conversion (remplacement des originaux)
     @Published var pendingConversion: [Game]?
+    /// Jeu à supprimer, en attente de confirmation
+    @Published var pendingDeletion: Game?
+
+    func confirmDeletion() {
+        guard let game = pendingDeletion else { return }
+        pendingDeletion = nil
+        library.delete(game)
+    }
 
     init(console: Console, library: GameLibrary) {
         self.console = console
