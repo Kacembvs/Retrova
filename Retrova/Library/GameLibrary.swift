@@ -275,7 +275,7 @@ final class GameLibrary: ObservableObject {
     func games(for console: Console) -> [Game] { gamesByConsole[console] ?? [] }
 
     /// Bibliothèque mémorisée : affichée tout de suite au lancement, puis mise à jour en arrière-plan
-    private static var indexURL: URL {
+    nonisolated private static var indexURL: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("bibliotheque.json")
     }
 
