@@ -24,13 +24,22 @@ struct StateSlotsView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(Array(Self.slots.enumerated()), id: \.element) { index, slot in
-                        slotCard(slot, focused: index == focus)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(Array(Self.slots.enumerated()), id: \.element) { index, slot in
+                            slotCard(slot, focused: index == focus).id(slot)
+                        }
+                    }
+                    .padding()
+                }
+                // Manette : l'emplacement choisi reste toujours visible (téléphone couché notamment)
+                .onChange(of: focus) { index in
+                    guard Self.slots.indices.contains(index) else { return }
+                    withAnimation(DS.Motion.resolve(DS.Motion.focus, reduceMotion: reduceMotion)) {
+                        proxy.scrollTo(Self.slots[index], anchor: .center)
                     }
                 }
-                .padding()
             }
             .navigationTitle(mode == .save ? "Sauvegarder l'état" : "Charger un état")
             .navigationBarTitleDisplayMode(.inline)

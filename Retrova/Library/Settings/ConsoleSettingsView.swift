@@ -78,7 +78,7 @@ struct ConsoleSettingsPage: View {
         if console.core == .armsx2 {
             if let host = armsx2HostSection { list.append(host) }
             if console.core?.isExternal == true { return list + [armsx2Section] }
-            return list + [armsx2GraphicsSection, armsx2SpeedSection, armsx2IntegratedSection]
+            return list + [armsx2GraphicsSection, armsx2SpeedSection, armsx2MessagesSection, armsx2IntegratedSection]
         }
         list.append(SettingSection(id: "image", title: "Image",
                                    footer: "CRT : lignes de balayage, masque de phosphores et légère courbure, comme sur une télé d'époque. Définition d'origine de la \(console.name) : \(nativeText).",
@@ -179,7 +179,7 @@ struct ConsoleSettingsPage: View {
     /// Image d'ARMSX2 intégré : valeurs d'origine d'ARMSX2 tant que le joueur n'y touche pas
     private var armsx2GraphicsSection: SettingSection {
         SettingSection(id: "armsx2Graphics", title: "Image",
-                       footer: "Valeurs d'origine d'ARMSX2 tant que tu n'y touches pas. Appliquées tout de suite, même en jeu. Une définition élevée est plus belle mais plus lourde : ×2 convient à la plupart des jeux sur un iPhone récent. Correctifs écran large : vrai 16:9 pour les jeux qui en ont un (à combiner avec le format 16:9).",
+                       footer: "Valeurs d'origine d'ARMSX2 tant que tu n'y touches pas. Appliquées tout de suite, même en jeu. Une définition élevée est plus belle mais plus lourde : ×2 convient à la plupart des jeux sur un iPhone récent. Correctifs écran large : vrai 16:9 pour les jeux qui en ont un (à combiner avec le format 16:9). Précision des effets : plus haute, les effets (ombres, transparences) sont plus justes mais plus lourds ; ARMSX2 indique au lancement celle qu'il conseille pour le jeu. Filtrage : « Comme la PS2 » est le plus fidèle.",
                        items: armsx2Items(.image))
     }
 
@@ -187,6 +187,12 @@ struct ConsoleSettingsPage: View {
         SettingSection(id: "armsx2Speed", title: "Vitesse",
                        footer: "Vraie vitesse : 50 images/s pour un jeu PAL (européen), 60 pour un jeu NTSC, comme sur la console. « Caler sur l'écran » accélère les jeux PAL d'environ 20 % pour suivre l'écran : laisse-le désactivé pour la vitesse d'origine. Pour vérifier : Réglages › Affichage en jeu › Afficher les statistiques, puis regarde « vitesse … % » en jeu (100 % = vitesse réelle).",
                        items: armsx2Items(.speed))
+    }
+
+    private var armsx2MessagesSection: SettingSection {
+        SettingSection(id: "armsx2Messages", title: "Démarrage et messages",
+                       footer: "Intro de la PS2 : le logo et les tours de la console au lancement (réglage d'origine : affichée). Messages d'ARMSX2 : courtes infos en anglais en haut à gauche (correctifs actifs, état sauvegardé…). Conseils sur les réglages : ARMSX2 prévient quand un réglage diffère de ce qu'il recommande pour le jeu (filtrage des textures, précision des effets).",
+                       items: armsx2Items(.messages))
     }
 
     private func armsx2Items(_ group: PS2Setting.Group) -> [SettingItem] {

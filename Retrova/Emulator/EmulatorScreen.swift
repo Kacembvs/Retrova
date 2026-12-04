@@ -72,18 +72,19 @@ struct EmulatorScreen: View {
             }
 
             if showFPS && !stats.isEmpty {
+                // En haut à droite : le coin gauche est celui des messages des moteurs (ARMSX2)
                 VStack {
                     HStack {
+                        Spacer()
                         Text(stats)
                             .font(.system(size: 11, weight: .semibold, design: .monospaced))
                             .foregroundStyle(.green)
                             .padding(.horizontal, 8).padding(.vertical, 4)
                             .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
-                        Spacer()
                     }
                     Spacer()
                 }
-                .padding(.leading, 8)
+                .padding(.trailing, 8)
                 .padding(.top, 4)
                 .allowsHitTesting(false)
             }

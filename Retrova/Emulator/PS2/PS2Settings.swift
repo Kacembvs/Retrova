@@ -8,7 +8,7 @@ struct PS2Setting: Identifiable {
     /// Type de la valeur dans PCSX2-iOS.ini (même ordre que `retrova_ps2_set_setting`)
     enum Kind: Int32 { case int = 0, bool = 1, float = 2, string = 3 }
     /// Section de Réglages › PlayStation 2
-    enum Group { case image, speed }
+    enum Group { case image, speed, messages }
 
     let id: String
     var group: Group = .image
@@ -63,12 +63,31 @@ enum PS2Settings {
                    ], defaultValue: "Auto 4:3/3:2"),
         PS2Setting(id: "widescreen", title: "Correctifs écran large", icon: "rectangle.expand.vertical", section: "EmuCore",
                    key: "EnableWideScreenPatches", kind: .bool, options: [], defaultValue: falseValue),
+        PS2Setting(id: "blending", title: "Précision des effets", icon: "wand.and.stars", section: "EmuCore/GS",
+                   key: "accurate_blending_unit", kind: .int, options: [
+                    SettingOption(value: "0", label: "Minimale"),
+                    SettingOption(value: "1", label: "Basique"),
+                    SettingOption(value: "2", label: "Moyenne"),
+                    SettingOption(value: "3", label: "Haute"),
+                    SettingOption(value: "4", label: "Complète"),
+                    SettingOption(value: "5", label: "Maximale")
+                   ], defaultValue: "1"),
         PS2Setting(id: "filter", title: "Filtrage des textures", icon: "camera.filters", section: "EmuCore/GS", key: "filter",
                    kind: .int, options: [
                     SettingOption(value: "0", label: "Aucun (pixels nets)"),
                     SettingOption(value: "2", label: "Comme la PS2"),
                     SettingOption(value: "1", label: "Lissé partout")
-                   ], defaultValue: "2")
+                   ], defaultValue: "2"),
+        // Démarrage et messages d'ARMSX2 (en anglais, affichés par le moteur en haut à gauche)
+        PS2Setting(id: "fastBoot", group: .messages, title: "Passer l'intro de la PS2", icon: "forward.end", section: "EmuCore",
+                   key: "EnableFastBoot", kind: .bool, options: [], defaultValue: falseValue),
+        PS2Setting(id: "osdMessages", group: .messages, title: "Messages d'ARMSX2 en jeu", icon: "text.bubble", section: "EmuCore/GS",
+                   key: "OsdMessagesPos", kind: .int, options: [
+                    SettingOption(value: "1", label: "Affichés"),
+                    SettingOption(value: "0", label: "Masqués")
+                   ], defaultValue: "1"),
+        PS2Setting(id: "warnings", group: .messages, title: "Conseils sur les réglages", icon: "exclamationmark.bubble", section: "EmuCore",
+                   key: "WarnAboutUnsafeSettings", kind: .bool, options: [], defaultValue: trueValue)
     ]
 
     /// Envoie tous les réglages au moteur puis les applique (au jeu en cours s'il y en a un)
