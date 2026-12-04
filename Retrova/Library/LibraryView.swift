@@ -2,10 +2,17 @@ import SwiftUI
 import MachO
 import UniformTypeIdentifiers
 
+/// Affichage des jeux : grandes jaquettes, ou liste de titres avec la jaquette du jeu choisi à côté
+enum LibraryLayout: String { case grid, list }
+/// Parcours : par dossiers (ton rangement) ou tous les jeux d'un coup
+enum LibraryScope: String { case folders, all }
+
 struct LibraryView: View {
     @EnvironmentObject private var library: GameLibrary
     @EnvironmentObject private var gamepads: GamepadManager
-    @State private var selectedConsole: Console = .dreamcast
+    @AppStorage("retrova.selectedConsole") private var selectedRaw = Console.dreamcast.rawValue
+    @AppStorage("retrova.layout") private var layoutRaw = LibraryLayout.grid.rawValue
+    @AppStorage("retrova.scope") private var scopeRaw = LibraryScope.folders.rawValue
     @State private var showImporter = false
     @State private var importFolder = false
     @State private var showLinker = false
@@ -15,27 +22,34 @@ struct LibraryView: View {
     @State private var jitEnabled = RetrovaIsJITEnabled()
     @State private var search = ""
     @State private var showSettings = false
+    @State private var showSources = false
+    /// Dossier ouvert pour chaque console (chemin complet), nil = racine
+    @State private var openFolder: [Console: String] = [:]
+    @State private var selectedGame: Game?
     @ObservedObject private var stats = GameStatsStore.shared
+
+    private var selectedConsole: Console {
+        get { Console(rawValue: selectedRaw) ?? .dreamcast }
+    }
+    private var layout: LibraryLayout { LibraryLayout(rawValue: layoutRaw) ?? .grid }
+    private var scope: LibraryScope { LibraryScope(rawValue: scopeRaw) ?? .folders }
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 14)]
 
     var body: some View {
         NavigationStack {
-            ZStack {
-                Theme.background.ignoresSafeArea()
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 22) {
-                        header
-                        consolePicker
-                        if selectedConsole.available {
-                            statusRow
-                            gamesSection
-                        } else {
-                            comingSoon
+            GeometryReader { geo in
+                let landscape = geo.size.width > geo.size.height
+                ZStack {
+                    Theme.background.ignoresSafeArea()
+                    HStack(spacing: 0) {
+                        mainScroll(landscape: landscape)
+                        if layout == .list && landscape && selectedConsole.available {
+                            CoverPanel(game: selectedGame ?? visibleGames.first, compact: false) { launch($0) }
+                                .frame(width: geo.size.width * 0.4)
+                                .padding(.trailing, 12)
                         }
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.bottom, 40)
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -46,7 +60,7 @@ struct LibraryView: View {
             if case .success(let urls) = result { library.importFiles(urls, console: selectedConsole) }
         }
         .background {
-            // Second sélecteur : lier un dossier de ROMs (les jeux restent où ils sont)
+            // Lier une collection complète (les jeux restent où ils sont)
             Color.clear.fileImporter(isPresented: $showLinker, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
                 if case .success(let urls) = result, let url = urls.first { library.link(url) }
             }
@@ -62,6 +76,7 @@ struct LibraryView: View {
         }
         .sheet(isPresented: $showJITHelp) { JITHelpView() }
         .sheet(isPresented: $showSettings) { SettingsView().environmentObject(library) }
+        .sheet(isPresented: $showSources) { NavigationStack { SourcesView() }.environmentObject(library) }
         .fullScreenCover(item: $playing) { game in
             EmulatorScreen(game: game)
                 .environmentObject(gamepads)
@@ -74,6 +89,32 @@ struct LibraryView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             jitEnabled = RetrovaIsJITEnabled()
+        }
+    }
+
+    private func mainScroll(landscape: Bool) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 18, pinnedViews: [.sectionHeaders]) {
+                header
+                consolePicker
+                if selectedConsole.available {
+                    ConsoleHero(console: selectedConsole, count: consoleGames.count)
+                    statusRow
+                    Section {
+                        gamesSection
+                    } header: {
+                        if layout == .list && !landscape, let game = selectedGame ?? visibleGames.first {
+                            CoverPanel(game: game, compact: true) { launch($0) }
+                                .padding(.vertical, 6)
+                                .background(Color(red: 0.04, green: 0.04, blue: 0.07).opacity(0.96))
+                        }
+                    }
+                } else {
+                    comingSoon
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.bottom, 40)
         }
     }
 
@@ -98,17 +139,22 @@ struct LibraryView: View {
             }
             .accessibilityLabel("Réglages")
             Menu {
-                Button { showLinker = true } label: {
-                    Label("Lier mon dossier de ROMs (iCloud…)", systemImage: "link.badge.plus")
+                Section("Sans copie : les jeux restent où ils sont") {
+                    Button { importFolder = true; showImporter = true } label: {
+                        Label("Ajouter un dossier de jeux \(selectedConsole.name)", systemImage: "folder.badge.plus")
+                    }
+                    Button { importFolder = false; showImporter = true } label: {
+                        Label("Ajouter des jeux \(selectedConsole.name)", systemImage: "doc.badge.plus")
+                    }
+                    Button { showLinker = true } label: {
+                        Label("Lier toute ma collection (toutes consoles)", systemImage: "link.badge.plus")
+                    }
                 }
                 Button { showBIOSPicker = true } label: {
                     Label("Ajouter mon dossier BIOS (tri automatique)", systemImage: "cpu")
                 }
-                Button { importFolder = false; showImporter = true } label: {
-                    Label("Importer des fichiers (zip, 7z, chd…)", systemImage: "doc.badge.plus")
-                }
-                Button { importFolder = true; showImporter = true } label: {
-                    Label("Importer un dossier (.cue + .bin, .gdi…)", systemImage: "folder.badge.plus")
+                Button { showSources = true } label: {
+                    Label("Mes sources de jeux", systemImage: "externaldrive.connected.to.line.below")
                 }
             } label: {
                 Image(systemName: "plus")
@@ -116,7 +162,7 @@ struct LibraryView: View {
                     .frame(width: 44, height: 44)
                     .background(.ultraThinMaterial, in: Circle())
             }
-            .accessibilityLabel("Importer des jeux")
+            .accessibilityLabel("Ajouter des jeux")
         }
         .padding(.top, 12)
     }
@@ -125,22 +171,15 @@ struct LibraryView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 ForEach(Console.allCases) { console in
-                    Button { withAnimation(.spring(response: 0.3)) { selectedConsole = console } } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: console.symbol)
-                            Text(console.name)
+                    Button {
+                        withAnimation(.spring(response: 0.3)) {
+                            selectedRaw = console.rawValue
+                            selectedGame = nil
+                            search = ""
                         }
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .background {
-                            if selectedConsole == console {
-                                Capsule().fill(LinearGradient(colors: console.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-                            } else {
-                                Capsule().fill(Theme.card)
-                            }
-                        }
-                        .foregroundStyle(console.available || selectedConsole == console ? .white : .secondary)
+                    } label: {
+                        ConsoleChip(console: console, selected: selectedConsole == console,
+                                    count: library.games(for: console).count)
                     }
                 }
             }
@@ -164,11 +203,11 @@ struct LibraryView: View {
                 let found = Storage.biosFiles(for: selectedConsole)
                 if Storage.needsNoBIOS(selectedConsole) {
                     StatusPill(icon: "checkmark.seal.fill", title: "Aucun BIOS requis",
-                               detail: "Importe directement tes jeux", color: .green)
+                               detail: "Ajoute directement tes jeux", color: .green)
                 } else {
                     Button { showBIOSPicker = true } label: {
                         StatusPill(icon: found.isEmpty ? "plus.circle.fill" : "checkmark.seal.fill",
-                                   title: found.isEmpty ? "Ajouter le BIOS" : "BIOS \(selectedConsole.name) trouvé",
+                                   title: found.isEmpty ? "Ajouter le BIOS" : "BIOS trouvé",
                                    detail: found.isEmpty ? selectedConsole.biosHint : found.joined(separator: ", "),
                                    color: found.isEmpty ? (selectedConsole == .neogeo ? .red : .orange) : .green)
                     }
@@ -183,19 +222,54 @@ struct LibraryView: View {
 
     // MARK: - Jeux
 
-    private var filteredGames: [Game] {
-        let trimmed = search.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return consoleGames }
-        return consoleGames.filter { $0.title.localizedCaseInsensitiveContains(trimmed) }
+    private var consoleGames: [Game] { library.games(for: selectedConsole) }
+
+    /// Tous les jeux, un même jeu rangé dans plusieurs dossiers n'apparaissant qu'une fois
+    private var uniqueGames: [Game] {
+        var seen = Set<String>()
+        return consoleGames.filter { seen.insert("\($0.title.lowercased())|\($0.size)").inserted }
+    }
+
+    private var searching: Bool { !search.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    private var currentFolder: String? {
+        guard scope == .folders, !searching, let path = openFolder[selectedConsole] else { return nil }
+        return path
+    }
+
+    /// Contenu du dossier ouvert : sous-dossiers et jeux qui y sont directement
+    private var folderContents: (folders: [FolderNode], games: [Game]) {
+        FolderNode.contents(of: currentFolder, games: consoleGames, internalName: "Dans Rétrova")
+    }
+
+    private var visibleGames: [Game] {
+        if searching {
+            let trimmed = search.trimmingCharacters(in: .whitespaces)
+            return uniqueGames.filter { $0.title.localizedCaseInsensitiveContains(trimmed) }
+        }
+        return scope == .all ? uniqueGames : folderContents.games
     }
 
     @ViewBuilder
     private var gamesSection: some View {
-        HStack {
-            Text("Jeux \(selectedConsole.name)").font(.title2.weight(.bold))
-            Text("\(consoleGames.count)").font(.subheadline).foregroundStyle(.secondary)
+        HStack(spacing: 10) {
+            Picker("", selection: $scopeRaw) {
+                Text("Dossiers").tag(LibraryScope.folders.rawValue)
+                Text("Tous").tag(LibraryScope.all.rawValue)
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 200)
             Spacer()
             if library.isImporting || library.isScanning { ProgressView().tint(Theme.accent) }
+            Button {
+                withAnimation { layoutRaw = layout == .grid ? LibraryLayout.list.rawValue : LibraryLayout.grid.rawValue }
+            } label: {
+                Image(systemName: layout == .grid ? "list.bullet.rectangle" : "square.grid.2x2")
+                    .font(.headline)
+                    .frame(width: 40, height: 36)
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: 10))
+            }
+            .accessibilityLabel(layout == .grid ? "Afficher en liste" : "Afficher en grille")
         }
         if let text = library.progressText {
             Label(text, systemImage: "arrow.triangle.2.circlepath")
@@ -206,30 +280,84 @@ struct LibraryView: View {
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
         }
         if consoleGames.isEmpty {
-            EmptyLibraryCard(console: selectedConsole) { importFolder = false; showImporter = true }
+            EmptyLibraryCard(console: selectedConsole,
+                             onAddFolder: { importFolder = true; showImporter = true },
+                             onLinkCollection: { showLinker = true })
         } else {
-            if consoleGames.count > 6 {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Rechercher un jeu", text: $search)
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Rechercher parmi \(uniqueGames.count) jeux", text: $search)
+                if searching {
+                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                 }
-                .padding(12)
-                .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
             }
-            if search.isEmpty {
+            .padding(12)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 12))
+
+            if !searching && (scope == .all || currentFolder == nil) {
                 shelf("Continuer", games: recentGames)
                 shelf("Favoris", games: favoriteGames)
             }
-            Text(search.isEmpty ? "Tous les jeux" : "Résultats").font(.headline).foregroundStyle(.secondary)
-            LazyVGrid(columns: columns, spacing: 14) {
-                ForEach(filteredGames) { game in
-                    gameCell(game)
+            if scope == .folders && !searching {
+                breadcrumb
+                let folders = folderContents.folders
+                if !folders.isEmpty { folderList(folders) }
+            }
+            let list = visibleGames
+            if !list.isEmpty {
+                Text(searching ? "Résultats · \(list.count)" : (scope == .all ? "Tous les jeux · \(list.count)" : "Jeux · \(list.count)"))
+                    .font(.headline).foregroundStyle(.secondary)
+            }
+            if layout == .grid {
+                LazyVGrid(columns: columns, spacing: 14) {
+                    ForEach(list) { game in gameCell(game) }
+                }
+            } else {
+                LazyVStack(spacing: 2) {
+                    ForEach(list) { game in gameRow(game) }
                 }
             }
         }
     }
 
-    private var consoleGames: [Game] { library.games(for: selectedConsole) }
+    // Fil d'Ariane du dossier ouvert
+    @ViewBuilder
+    private var breadcrumb: some View {
+        if let path = currentFolder {
+            let trail = FolderNode.trail(to: path, games: consoleGames, internalName: "Dans Rétrova")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    Button { openFolder[selectedConsole] = nil } label: {
+                        Label(selectedConsole.name, systemImage: "house.fill").font(.subheadline.weight(.semibold))
+                    }
+                    ForEach(trail) { node in
+                        Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
+                        Button { openFolder[selectedConsole] = node.path } label: {
+                            Text(node.displayName).font(.subheadline.weight(node.path == path ? .bold : .regular))
+                        }
+                        .foregroundStyle(node.path == path ? .white : Theme.accent)
+                    }
+                }
+            }
+        }
+    }
+
+    private func folderList(_ folders: [FolderNode]) -> some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: layout == .grid ? 150 : 280), spacing: 10)], spacing: 10) {
+            ForEach(folders) { node in
+                Button { withAnimation(.easeOut(duration: 0.2)) { openFolder[selectedConsole] = node.path; selectedGame = nil } } label: {
+                    FolderCard(node: node, console: selectedConsole)
+                }
+                .contextMenu {
+                    if node.isFolderOnDisk {
+                        Button { library.setHidden(true, folder: URL(fileURLWithPath: node.path)) } label: {
+                            Label("Masquer ce dossier", systemImage: "eye.slash")
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     private var recentGames: [Game] {
         consoleGames
@@ -259,36 +387,48 @@ struct LibraryView: View {
     private func gameCell(_ game: Game) -> some View {
         GameCard(game: game, stat: stats.stat(game))
             .onTapGesture { launch(game) }
-            .contextMenu {
-                Button { launch(game) } label: { Label("Jouer", systemImage: "play.fill") }
-                Button { stats.toggleFavorite(game) } label: {
-                    Label(stats.stat(game).favorite ? "Retirer des favoris" : "Ajouter aux favoris",
-                          systemImage: stats.stat(game).favorite ? "star.slash" : "star")
+            .contextMenu { gameMenu(game) }
+    }
+
+    private func gameRow(_ game: Game) -> some View {
+        let selected = (selectedGame ?? visibleGames.first)?.id == game.id
+        return GameRow(game: game, stat: stats.stat(game), selected: selected)
+            .onTapGesture {
+                if selected { launch(game) } else { withAnimation(.easeOut(duration: 0.15)) { selectedGame = game } }
+            }
+            .contextMenu { gameMenu(game) }
+    }
+
+    @ViewBuilder
+    private func gameMenu(_ game: Game) -> some View {
+        Button { launch(game) } label: { Label("Jouer", systemImage: "play.fill") }
+        Button { stats.toggleFavorite(game) } label: {
+            Label(stats.stat(game).favorite ? "Retirer des favoris" : "Ajouter aux favoris",
+                  systemImage: stats.stat(game).favorite ? "star.slash" : "star")
+        }
+        if game.isLinked {
+            if game.inCloud {
+                Button { Task { _ = await library.prepareForLaunch(game) } } label: {
+                    Label("Télécharger sur l'iPhone", systemImage: "icloud.and.arrow.down")
                 }
-                if game.isLinked {
-                    if game.inCloud {
-                        Button { Task { _ = await library.prepareForLaunch(game) } } label: {
-                            Label("Télécharger sur l'iPhone", systemImage: "icloud.and.arrow.down")
-                        }
-                    } else if library.canFreeSpace(game) {
-                        Button { library.freeSpace(game) } label: {
-                            Label("Libérer l'espace (garder dans iCloud)", systemImage: "icloud.and.arrow.up")
-                        }
-                    }
-                    if game.console.chdConvertible.contains(game.url.pathExtension.lowercased()) {
-                        Button { library.convertLinkedToCHD([game]) } label: {
-                            Label("Convertir en CHD (remplace l'original)", systemImage: "arrow.triangle.2.circlepath")
-                        }
-                    }
-                } else {
-                    Button(role: .destructive) { library.delete(game) } label: { Label("Supprimer", systemImage: "trash") }
+            } else if library.canFreeSpace(game) {
+                Button { library.freeSpace(game) } label: {
+                    Label("Libérer l'espace (garder dans iCloud)", systemImage: "icloud.and.arrow.up")
                 }
             }
+            if game.console.chdConvertible.contains(game.url.pathExtension.lowercased()) {
+                Button { library.convertLinkedToCHD([game]) } label: {
+                    Label("Convertir en CHD (remplace l'original)", systemImage: "arrow.triangle.2.circlepath")
+                }
+            }
+        } else {
+            Button(role: .destructive) { library.delete(game) } label: { Label("Supprimer", systemImage: "trash") }
+        }
     }
 
     private func launch(_ game: Game) {
         if !game.missingTracks.isEmpty {
-            library.lastImportMessage = "Il manque des pistes pour \(game.title) : \(game.missingTracks.joined(separator: ", ")).\n\nLe plus simple : + › « Importer un dossier » et choisis le dossier qui contient le .cue et ses .bin. Ou importe le .zip / .7z complet."
+            library.lastImportMessage = "Il manque des pistes pour \(game.title) : \(game.missingTracks.joined(separator: ", ")).\n\nAjoute plutôt le dossier qui contient le .cue et ses .bin (+ › Ajouter un dossier de jeux)."
             return
         }
         jitEnabled = RetrovaIsJITEnabled()
@@ -319,12 +459,10 @@ struct LibraryView: View {
 
     private var comingSoon: some View {
         VStack(spacing: 14) {
-            Image(systemName: selectedConsole.symbol)
-                .font(.system(size: 54))
-                .foregroundStyle(LinearGradient(colors: selectedConsole.colors, startPoint: .top, endPoint: .bottom))
+            ConsoleEmblem(console: selectedConsole, height: 54)
             Text("\(selectedConsole.name) arrive bientôt")
                 .font(.title3.weight(.bold))
-            Text("On commence par la Dreamcast. Les autres consoles suivront, une par une, quand elles tourneront parfaitement.")
+            Text("Cette console sera ajoutée quand elle tournera parfaitement sur iPhone.")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
         }
@@ -428,12 +566,14 @@ struct GameCard: View {
 
 struct EmptyLibraryCard: View {
     var console: Console = .dreamcast
-    let onImport: () -> Void
+    let onAddFolder: () -> Void
+    let onLinkCollection: () -> Void
 
     private var formats: String {
         switch console {
         case .dreamcast: return "CHD (recommandé), CDI, GDI (avec ses pistes), CUE, M3U, zip, 7z"
         case .ps1: return "CHD (recommandé), CUE + BIN, PBP, ISO, M3U, zip, 7z"
+        case .ps2: return "ISO, CHD, CSO"
         case .snes: return "SFC, SMC, zip, 7z"
         case .megadrive: return "MD, GEN, SMD, BIN, et Master System / Game Gear (SMS, GG), zip, 7z"
         case .gba: return "GBA, et Game Boy / Game Boy Color (GB, GBC), zip, 7z"
@@ -444,22 +584,24 @@ struct EmptyLibraryCard: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: "square.and.arrow.down.on.square")
-                .font(.system(size: 44))
-                .foregroundStyle(Theme.accent)
+            ConsoleEmblem(console: console, height: 40)
             Text("Ajoute tes jeux \(console.name)")
                 .font(.headline)
-            Text("Formats : \(formats).\nTu peux aussi les déposer dans Fichiers › Sur mon iPhone › Rétrova › ROMs › \(console.folderName), ou lier ton dossier de ROMs (+ › Lier mon dossier) : les jeux restent où ils sont, sans copie.")
+            Text("Rétrova lit tes jeux là où ils sont (iCloud Drive, Sur mon iPhone, clé USB…) : rien n'est copié.\nFormats : \(formats).")
                 .font(.footnote)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
-            Button(action: onImport) {
-                Label("Importer", systemImage: "plus")
+            Button(action: onAddFolder) {
+                Label("Choisir mon dossier \(console.name)", systemImage: "folder.badge.plus")
                     .font(.headline)
                     .padding(.horizontal, 22)
                     .padding(.vertical, 11)
                     .background(Theme.accent, in: Capsule())
                     .foregroundStyle(.white)
+            }
+            Button(action: onLinkCollection) {
+                Label("Ou lier toute ma collection (toutes consoles)", systemImage: "link")
+                    .font(.subheadline.weight(.semibold))
             }
         }
         .frame(maxWidth: .infinity)

@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// Dossiers de Rétrova, visibles dans l'app Fichiers (Sur mon iPhone › Rétrova).
 enum Storage {
@@ -15,6 +16,20 @@ enum Storage {
     static var saves: URL { documents.appendingPathComponent("Sauvegardes", isDirectory: true) }
     static var states: URL { documents.appendingPathComponent("Etats", isDirectory: true) }
     static var logs: URL { documents.appendingPathComponent("Journaux", isDirectory: true) }
+    /// Tes logos de consoles : Thèmes/logos/psx.png, snes.png… (remplacent les emblèmes de Rétrova)
+    static var logos: URL { documents.appendingPathComponent("Thèmes/logos", isDirectory: true) }
+
+    private static var logoCache: [Console: UIImage?] = [:]
+    static func customLogo(for console: Console) -> UIImage? {
+        if let cached = logoCache[console] { return cached }
+        var image: UIImage?
+        for ext in ["png", "jpg", "jpeg", "webp"] {
+            let url = logos.appendingPathComponent("\(console.folderName).\(ext)")
+            if let data = try? Data(contentsOf: url), let loaded = UIImage(data: data) { image = loaded; break }
+        }
+        logoCache[console] = image
+        return image
+    }
 
     /// Dossier « système » donné au cœur. Flycast y cherche « dc/dc_boot.bin » :
     /// « dc » est un lien vers Documents/BIOS.
@@ -25,7 +40,7 @@ enum Storage {
 
     static func prepare() {
         migrateLegacyFolders()
-        for dir in Console.allCases.filter(\.available).map(\.gamesDir) + [bios, saves, states, logs, system] {
+        for dir in Console.allCases.filter(\.available).map(\.gamesDir) + [bios, saves, states, logs, system, logos] {
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }
         // Lien RELATIF : le chemin absolu du conteneur change à chaque mise à jour de l'app,

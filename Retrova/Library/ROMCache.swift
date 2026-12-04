@@ -1,8 +1,8 @@
 import Foundation
 import CryptoKit
 
-/// Cartouches zippées d'un dossier lié : la ROM est extraite dans le cache de l'app au lancement
-/// (quelques Mo), le zip d'origine reste intact. On garde les 15 dernières.
+/// Jeux zippés d'un dossier lié : le jeu est extrait dans le cache de l'app au lancement,
+/// le zip d'origine reste intact. On garde les derniers (15 jeux, 4 Go au plus).
 enum ROMCache {
     static let limit = 15
 
@@ -65,7 +65,12 @@ enum ROMCache {
                 let b = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
                 return a > b
             }
-        for old in folders.dropFirst(limit) { try? fm.removeItem(at: old) }
+        // Au plus 15 jeux et 4 Go (un jeu sur CD extrait d'un zip pèse vite 700 Mo)
+        var total: Int64 = 0
+        for (index, folder) in folders.enumerated() {
+            total += CHDConverter.folderSize(folder)
+            if index >= limit || (index > 0 && total > 4_000_000_000) { try? fm.removeItem(at: folder) }
+        }
     }
 }
 

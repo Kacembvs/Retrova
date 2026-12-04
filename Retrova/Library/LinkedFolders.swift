@@ -1,69 +1,131 @@
 import Foundation
 
-// MARK: - Dossiers de ROMs liés
+// MARK: - Sources de jeux liées (jamais copiées)
 
-/// Dossiers de ROMs choisis une fois dans Fichiers (iCloud Drive, Sur mon iPhone, disque externe…).
-/// Les jeux restent où ils sont : rien n'est copié dans Rétrova. On garde un signet (« bookmark »)
-/// qui redonne l'accès au dossier à chaque lancement.
+/// Une source de jeux choisie dans Fichiers : toute une collection (consoles reconnues par le nom
+/// des dossiers), le dossier d'une console précise, ou un fichier de jeu. Rien n'est copié :
+/// on garde un signet (« bookmark ») qui redonne l'accès à chaque lancement.
+struct LinkedSource: Identifiable, Hashable {
+    let url: URL
+    /// nil = collection complète (dossiers psx, snes… reconnus) ; sinon tous les jeux vont à cette console
+    var console: Console?
+    var isFile: Bool
+    var id: String { url.standardizedFileURL.path }
+    var name: String { url.lastPathComponent }
+
+    var kindLabel: String {
+        if isFile { return "Jeu \(console?.name ?? "")" }
+        if let console { return "Dossier \(console.name)" }
+        return "Collection (consoles reconnues automatiquement)"
+    }
+}
+
 enum LinkedFolders {
-    private static let defaultsKey = "retrova.linkedFolders"
-    private static var accessing: [URL] = []
+    private static let defaultsKey = "retrova.sources"
+    private static let legacyKey = "retrova.linkedFolders"
+    private static var accessing: [LinkedSource] = []
 
-    /// Dossiers liés, accès ouvert (appelé au lancement de l'app)
-    static func restore() -> [URL] {
-        accessing.forEach { $0.stopAccessingSecurityScopedResource() }
+    private static func load() -> [[String: Any]] {
+        if let entries = UserDefaults.standard.array(forKey: defaultsKey) as? [[String: Any]] { return entries }
+        // Builds 34-39 : simple liste de signets de collections
+        let legacy = (UserDefaults.standard.array(forKey: legacyKey) as? [Data] ?? []).map { ["bookmark": $0] as [String: Any] }
+        if !legacy.isEmpty { UserDefaults.standard.set(legacy, forKey: defaultsKey) }
+        return legacy
+    }
+
+    private static func save(_ entries: [[String: Any]]) {
+        UserDefaults.standard.set(entries, forKey: defaultsKey)
+    }
+
+    private static func resolve(_ data: Data) -> (URL, Bool)? {
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }
+        return (url, stale)
+    }
+
+    /// Sources liées, accès ouvert (appelé au lancement de l'app)
+    @discardableResult
+    static func restore() -> [LinkedSource] {
+        accessing.forEach { $0.url.stopAccessingSecurityScopedResource() }
         accessing = []
-        var bookmarks = UserDefaults.standard.array(forKey: defaultsKey) as? [Data] ?? []
+        var entries = load()
         var changed = false
-        for (index, data) in bookmarks.enumerated() {
-            var stale = false
-            guard let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) else { continue }
-            if url.startAccessingSecurityScopedResource() { accessing.append(url) }
+        for (index, entry) in entries.enumerated() {
+            guard let data = entry["bookmark"] as? Data, let (url, stale) = resolve(data) else { continue }
+            _ = url.startAccessingSecurityScopedResource()
+            var isDir: ObjCBool = true
+            let exists = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
+            let console = (entry["console"] as? String).flatMap(Console.init(rawValue:))
+            accessing.append(LinkedSource(url: url, console: console, isFile: exists ? !isDir.boolValue : (entry["file"] as? Bool ?? false)))
             if stale, let fresh = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) {
-                bookmarks[index] = fresh
+                entries[index]["bookmark"] = fresh
                 changed = true
             }
         }
-        if changed { UserDefaults.standard.set(bookmarks, forKey: defaultsKey) }
+        if changed { save(entries) }
         return accessing
     }
 
-    static var folders: [URL] { accessing }
+    static var sources: [LinkedSource] { accessing }
+    /// Compatibilité : URL des sources
+    static var folders: [URL] { accessing.map(\.url) }
 
-    /// Lie un dossier choisi dans le sélecteur de fichiers
+    /// Ajoute une source (dossier ou fichier) ; console = nil pour une collection complète
     @discardableResult
-    static func add(_ url: URL) -> Bool {
+    static func add(_ url: URL, console: Console? = nil) -> Bool {
         let started = url.startAccessingSecurityScopedResource()
         defer { if started { url.stopAccessingSecurityScopedResource() } }
         guard let data = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) else { return false }
-        var bookmarks = UserDefaults.standard.array(forKey: defaultsKey) as? [Data] ?? []
-        // Pas de doublon : on remplace un signet qui pointe déjà vers ce dossier
+        var isDir: ObjCBool = false
+        FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir)
+        var entries = load()
         let path = url.standardizedFileURL.path
-        bookmarks.removeAll { old in
-            var stale = false
-            let resolved = try? URL(resolvingBookmarkData: old, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
-            return resolved?.standardizedFileURL.path == path
-        }
-        bookmarks.append(data)
-        UserDefaults.standard.set(bookmarks, forKey: defaultsKey)
-        _ = restore()
+        entries.removeAll { ($0["bookmark"] as? Data).flatMap(resolve)?.0.standardizedFileURL.path == path }
+        var entry: [String: Any] = ["bookmark": data, "file": !isDir.boolValue]
+        if let console { entry["console"] = console.rawValue }
+        entries.append(entry)
+        save(entries)
+        restore()
         return true
     }
 
     static func remove(_ url: URL) {
         let path = url.standardizedFileURL.path
-        var bookmarks = UserDefaults.standard.array(forKey: defaultsKey) as? [Data] ?? []
-        bookmarks.removeAll { old in
-            var stale = false
-            let resolved = try? URL(resolvingBookmarkData: old, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
-            return resolved?.standardizedFileURL.path == path
-        }
-        UserDefaults.standard.set(bookmarks, forKey: defaultsKey)
-        _ = restore()
+        var entries = load()
+        entries.removeAll { ($0["bookmark"] as? Data).flatMap(resolve)?.0.standardizedFileURL.path == path }
+        save(entries)
+        restore()
     }
 
-    /// Dossiers de consoles reconnus dans un dossier lié : le dossier lui-même (« psx »),
-    /// ses sous-dossiers (« ROMs/psx », « ROMs/snes »…) ou un niveau plus bas (« ROMs/Sony/psx »).
+    /// Change la console d'une source (nil = reconnaissance automatique des dossiers)
+    static func setConsole(_ console: Console?, for url: URL) {
+        let path = url.standardizedFileURL.path
+        var entries = load()
+        for index in entries.indices where (entries[index]["bookmark"] as? Data).flatMap(resolve)?.0.standardizedFileURL.path == path {
+            if let console { entries[index]["console"] = console.rawValue } else { entries[index].removeValue(forKey: "console") }
+        }
+        save(entries)
+        restore()
+    }
+
+    /// Dossiers techniques jamais parcourus (images, vidéos, manuels des lanceurs…)
+    static let ignoredFolderNames: Set<String> = [
+        "downloadedimages", "downloadedvideos", "downloadedmedia", "media", "images", "videos", "manuals",
+        "snap", "snaps", "boxart", "boxarts", "covers", "screenshots", "titles", "wheel", "wheels", "marquees",
+        "thumbnails", "fanart", "bios", "saves", "states", "screenshot", "mixart", "logos"
+    ]
+
+    static func isIgnoredFolder(_ name: String) -> Bool {
+        ignoredFolderNames.contains(name.lowercased().filter { $0.isLetter || $0.isNumber })
+    }
+
+    /// Dossiers de consoles d'une source : la source elle-même si elle est attribuée à une console,
+    /// sinon le dossier lui-même (« psx »), ses sous-dossiers (« ROMs/psx ») ou un niveau plus bas.
+    static func consoleFolders(in source: LinkedSource) -> [(console: Console, url: URL)] {
+        if let console = source.console { return [(console, source.isFile ? source.url.deletingLastPathComponent() : source.url)] }
+        return consoleFolders(in: source.url)
+    }
+
     static func consoleFolders(in root: URL) -> [(console: Console, url: URL)] {
         if let console = Console.forFolder(named: root.lastPathComponent) { return [(console, root)] }
         var found: [(Console, URL)] = []

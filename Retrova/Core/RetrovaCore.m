@@ -630,6 +630,7 @@ static void audioSample(int16_t left, int16_t right)
 static struct retro_hw_render_callback gHW;
 static BOOL gHWRequested;
 static GLuint gFBO, gColorTex, gDepthRB;
+static unsigned gFBOW, gFBOH;
 static unsigned gFrameW, gFrameH;
 static float gAspect = 4.f / 3.f;
 static NSString *gSystemDir, *gSaveDir;
@@ -694,6 +695,137 @@ static void videoRefresh(const void *data, unsigned width, unsigned height, size
     // data == NULL : image dupliquée, on garde la précédente.
 }
 
+// ---------------------------------------------------------------------------
+#pragma mark - Rendu final : lissé, net (pixels francs) ou CRT (écran cathodique)
+
+typedef NS_ENUM(int, RetrovaFilter) { RetrovaFilterSmooth = 0, RetrovaFilterSharp = 1, RetrovaFilterCRT = 2 };
+static RetrovaFilter gFilter = RetrovaFilterSmooth;
+static GLuint gCRTProgram;
+static GLint gCRTTex, gCRTScale, gCRTSrcSize, gCRTFlip, gCRTOutSize;
+
+static const char *kCRTVertex =
+    "#version 300 es\n"
+    "in vec2 aPos;\n"
+    "out vec2 vUV;\n"
+    "void main() { vUV = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }\n";
+
+// Écran cathodique : légère courbure, lignes de balayage selon la vraie hauteur de l'image,
+// masque de phosphores RGB, halo lumineux et coins assombris.
+static const char *kCRTFragment =
+    "#version 300 es\n"
+    "precision highp float;\n"
+    "in vec2 vUV;\n"
+    "out vec4 oColor;\n"
+    "uniform sampler2D uTex;\n"
+    "uniform vec2 uScale;\n"      // partie utile de la texture
+    "uniform vec2 uSrcSize;\n"    // taille de l'image du jeu (pixels)
+    "uniform vec2 uOutSize;\n"    // taille à l'écran (pixels)
+    "uniform float uFlip;\n"
+    "vec2 curve(vec2 uv) {\n"
+    "  uv = uv * 2.0 - 1.0;\n"
+    "  vec2 offset = abs(uv.yx) / vec2(7.0, 5.5);\n"
+    "  uv = uv + uv * offset * offset;\n"
+    "  return uv * 0.5 + 0.5;\n"
+    "}\n"
+    "vec3 fetch(vec2 uv) {\n"
+    "  vec2 t = vec2(uv.x, uFlip > 0.5 ? 1.0 - uv.y : uv.y) * uScale;\n"
+    "  return texture(uTex, t).rgb;\n"
+    "}\n"
+    "void main() {\n"
+    "  vec2 uv = curve(vUV);\n"
+    "  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { oColor = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"
+    "  vec3 col = fetch(uv);\n"
+    "  vec2 px = vec2(1.0) / uSrcSize;\n"
+    "  vec3 glow = (fetch(uv + vec2(px.x, 0.0)) + fetch(uv - vec2(px.x, 0.0)) + fetch(uv + vec2(0.0, px.y)) + fetch(uv - vec2(0.0, px.y))) * 0.25;\n"
+    "  col = mix(col, max(col, glow), 0.35);\n"
+    "  float srcLines = uSrcSize.y > 400.0 ? uSrcSize.y * 0.5 : uSrcSize.y;\n"
+    "  float line = fract(uv.y * srcLines);\n"
+    "  float lum = dot(col, vec3(0.299, 0.587, 0.114));\n"
+    "  float beam = mix(0.42, 0.75, lum);\n"
+    "  float scan = exp(-pow((line - 0.5) / beam, 2.0) * 2.2);\n"
+    "  col *= mix(0.45, 1.12, scan);\n"
+    "  float m = mod(gl_FragCoord.x, 3.0);\n"
+    "  vec3 mask = m < 1.0 ? vec3(1.08, 0.86, 0.86) : (m < 2.0 ? vec3(0.86, 1.08, 0.86) : vec3(0.86, 0.86, 1.08));\n"
+    "  col *= mix(vec3(1.0), mask, uOutSize.x > 900.0 ? 1.0 : 0.5);\n"
+    "  vec2 v = uv * (1.0 - uv.yx);\n"
+    "  col *= pow(v.x * v.y * 18.0, 0.18);\n"
+    "  col = pow(col, vec3(0.92)) * 1.08;\n"
+    "  oColor = vec4(col, 1.0);\n"
+    "}\n";
+
+static GLuint compileShader(GLenum type, const char *src)
+{
+    GLuint shader = glCreateShader(type);
+    glShaderSource(shader, 1, &src, NULL);
+    glCompileShader(shader);
+    GLint ok = 0;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        char log[1024];
+        glGetShaderInfoLog(shader, sizeof(log), NULL, log);
+        retrovaLog("Shader CRT : erreur de compilation : %s", log);
+        glDeleteShader(shader);
+        return 0;
+    }
+    return shader;
+}
+
+static BOOL ensureCRTProgram(void)
+{
+    if (gCRTProgram) return YES;
+    GLuint vs = compileShader(GL_VERTEX_SHADER, kCRTVertex);
+    GLuint fs = compileShader(GL_FRAGMENT_SHADER, kCRTFragment);
+    if (!vs || !fs) return NO;
+    GLuint program = glCreateProgram();
+    glAttachShader(program, vs);
+    glAttachShader(program, fs);
+    glBindAttribLocation(program, 0, "aPos");
+    glLinkProgram(program);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    GLint ok = 0;
+    glGetProgramiv(program, GL_LINK_STATUS, &ok);
+    if (!ok) { glDeleteProgram(program); retrovaLog("Shader CRT : édition de liens impossible"); return NO; }
+    gCRTProgram = program;
+    gCRTTex = glGetUniformLocation(program, "uTex");
+    gCRTScale = glGetUniformLocation(program, "uScale");
+    gCRTSrcSize = glGetUniformLocation(program, "uSrcSize");
+    gCRTOutSize = glGetUniformLocation(program, "uOutSize");
+    gCRTFlip = glGetUniformLocation(program, "uFlip");
+    retrovaLog("Shader CRT prêt");
+    return YES;
+}
+
+/// Dessine l'image du jeu avec le shader CRT ; NO si impossible (on retombe sur la copie simple)
+static BOOL drawCRT(GLuint drawFBO, GLint x0, GLint y0, GLint w, GLint h, BOOL flip)
+{
+    GLuint tex = gReadFBO == gFBO ? gColorTex : gSWTex;
+    unsigned texW = gReadFBO == gFBO ? gFBOW : gSWTexW, texH = gReadFBO == gFBO ? gFBOH : gSWTexH;
+    if (!tex || !texW || !texH || !ensureCRTProgram()) return NO;
+    glBindFramebuffer(GL_FRAMEBUFFER, drawFBO);
+    glViewport(x0, y0, w, h);
+    glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_STENCIL_TEST);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glUseProgram(gCRTProgram);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glBindSampler(0, 0);
+    glUniform1i(gCRTTex, 0);
+    glUniform2f(gCRTScale, (float)gFrameW / texW, (float)gFrameH / texH);
+    glUniform2f(gCRTSrcSize, (float)gFrameW, (float)gFrameH);
+    glUniform2f(gCRTOutSize, (float)w, (float)h);
+    glUniform1f(gCRTFlip, flip ? 1.0f : 0.0f);
+    static const GLfloat quad[] = { -1, -1, 1, -1, -1, 1, 1, 1 };
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, quad);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    glDisableVertexAttribArray(0);
+    glUseProgram(0);
+    return YES;
+}
+
 static void createFramebuffer(unsigned width, unsigned height)
 {
     if (gFBO) {
@@ -707,6 +839,7 @@ static void createFramebuffer(unsigned width, unsigned height)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, (GLsizei)width, (GLsizei)height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    gFBOW = width; gFBOH = height;
 
     glGenFramebuffers(1, &gFBO);
     glBindFramebuffer(GL_FRAMEBUFFER, gFBO);
@@ -840,6 +973,19 @@ static void registerVariables(const struct retro_variable *vars)
 static void applyRetrovaOverrides(void)
 {
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
+    // Rendu à l'écran choisi pour cette console (Réglages › console › Image)
+    NSString *filter = [d stringForKey:[NSString stringWithFormat:@"retrova.filter.%s", gCoreName]];
+    BOOL is3D = coreIs("Flycast") || coreIs("Play") || coreIs("PCSXReARMed");
+    if (!filter) filter = is3D ? @"smooth" : @"sharp";
+    gFilter = [filter isEqualToString:@"crt"] ? RetrovaFilterCRT : ([filter isEqualToString:@"sharp"] ? RetrovaFilterSharp : RetrovaFilterSmooth);
+    retrovaLog("Image : %s", filter.UTF8String);
+    if (coreIs("Play")) {
+        // PS2 : définition du rendu (×1 conseillé sur iPhone, ×2 pour les plus puissants)
+        NSString *mult = [d stringForKey:@"retrova.ps2.resolution"] ?: @"1x";
+        setOption("play_res_multi", mult.UTF8String);
+        retrovaLog("Réglages PS2 : définition %s", mult.UTF8String);
+        return;
+    }
     if (coreIs("PCSXReARMed")) {
         // PS1 : BIOS réel choisi explicitement (le mode « auto » retombait sur le BIOS HLE),
         // logo PlayStation au démarrage si demandé
@@ -1083,6 +1229,7 @@ static bool environment(unsigned cmd, void *data)
     gReadFBO = 0;
     gPixelFormat = RETRO_PIXEL_FORMAT_RGB565;
     gSWTex = gSWFBO = 0; gSWTexW = gSWTexH = 0;
+    gCRTProgram = 0;
     RetrovaResetInput();
     ringReset();
 
@@ -1256,12 +1403,18 @@ static bool environment(unsigned cmd, void *data)
     GLint x0 = (GLint)((dw - w) / 2), y0 = (GLint)((dh - h) / 2);
     GLint x1 = x0 + (GLint)w, y1 = y0 + (GLint)h;
 
+    // CRT : passe de shader ; sinon copie directe, lissée ou aux pixels francs
+    if (gFilter == RetrovaFilterCRT && drawCRT((GLuint)drawFBO, x0, y0, x1 - x0, y1 - y0, gReadFBO != gFBO || !gHW.bottom_left_origin)) {
+        glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)drawFBO);
+        return;
+    }
+    GLenum filter = gFilter == RetrovaFilterSharp ? GL_NEAREST : GL_LINEAR;
     glBindFramebuffer(GL_READ_FRAMEBUFFER, gReadFBO);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, (GLuint)drawFBO);
-    if (gHW.bottom_left_origin)
-        glBlitFramebuffer(0, 0, gFrameW, gFrameH, x0, y0, x1, y1, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    if (gHW.bottom_left_origin && gReadFBO == gFBO)
+        glBlitFramebuffer(0, 0, gFrameW, gFrameH, x0, y0, x1, y1, GL_COLOR_BUFFER_BIT, filter);
     else
-        glBlitFramebuffer(0, 0, gFrameW, gFrameH, x0, y1, x1, y0, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        glBlitFramebuffer(0, 0, gFrameW, gFrameH, x0, y1, x1, y0, GL_COLOR_BUFFER_BIT, filter);
     glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)drawFBO);
 }
 

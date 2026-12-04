@@ -10,107 +10,79 @@ enum SettingKey {
     static let controlsOpacity = "retrova.controls.opacity"
     static let controlsScale = "retrova.controls.scale"
     static let haptics = "retrova.controls.haptics"
+    static let ps1BootLogo = "retrova.ps1.bootLogo"
+    static let ps1HD = "retrova.ps1.hd"
+    static let ps2Resolution = "retrova.ps2.resolution"
+    static let showFPS = "retrova.showFPS"
+
+    /// Rendu à l'écran d'une console : « smooth » (lissé), « sharp » (pixels nets) ou « crt »
+    static func filter(_ console: Console) -> String { "retrova.filter.\(console.coreName)" }
 }
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var library: GameLibrary
 
-    @AppStorage(SettingKey.resolution) private var resolution = "1280x960"
-    @AppStorage(SettingKey.widescreen) private var widescreen = false
-    @AppStorage(SettingKey.language) private var language = "French"
-    @AppStorage(SettingKey.useBIOS) private var useBIOS = true
-    @AppStorage(SettingKey.textureFiltering) private var textureFiltering = "0"
     @AppStorage(SettingKey.controlsOpacity) private var opacity = 0.85
     @AppStorage(SettingKey.controlsScale) private var scale = 1.0
     @AppStorage(SettingKey.haptics) private var haptics = true
-    @State private var showBIOSImporter = false
-    @State private var showLinker = false
     @AppStorage(CHDConverter.autoConvertKey) private var autoCHD = true
-    @AppStorage("retrova.ps1.bootLogo") private var ps1BootLogo = true
-    @AppStorage("retrova.ps1.hd") private var ps1HD = true
-    @AppStorage("retrova.showFPS") private var showFPS = false
-
-    private let resolutions: [(String, String)] = [
-        ("640x480", "Native (640×480)"),
-        ("1280x960", "×2 (1280×960) — recommandé"),
-        ("1920x1440", "×3 (1920×1440)"),
-        ("2560x1920", "×4 (2560×1920)")
-    ]
-    private let languages: [(String, String)] = [
-        ("French", "Français"), ("English", "Anglais"), ("Spanish", "Espagnol"),
-        ("German", "Allemand"), ("Italian", "Italien"), ("Japanese", "Japonais")
-    ]
+    @AppStorage(SettingKey.showFPS) private var showFPS = false
+    @AppStorage(GameLibrary.copyImportsKey) private var copyImports = false
+    @State private var showBIOSImporter = false
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    HStack {
-                        Image(systemName: library.hasBIOS ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(library.hasBIOS ? .green : .orange)
-                        VStack(alignment: .leading) {
-                            Text(library.hasBIOS ? "BIOS Dreamcast installé" : "Aucun BIOS installé")
-                            Text(library.hasBIOS ? "dc_boot.bin" : "Le BIOS de remplacement intégré est utilisé")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
+                    NavigationLink {
+                        SourcesView()
+                    } label: {
+                        Label {
+                            VStack(alignment: .leading) {
+                                Text("Mes sources de jeux")
+                                Text(library.sources.isEmpty ? "Aucune pour l'instant" : "\(library.sources.count) source\(library.sources.count > 1 ? "s" : "") liée\(library.sources.count > 1 ? "s" : "")")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        } icon: { Image(systemName: "externaldrive.connected.to.line.below") }
                     }
                     Button { showBIOSImporter = true } label: {
-                        Label(library.hasBIOS ? "Remplacer le BIOS" : "Ajouter mon BIOS (dc_boot.bin, dc_flash.bin)", systemImage: "cpu")
+                        Label("Ajouter mon dossier BIOS (tri automatique)", systemImage: "cpu")
                     }
-                    Toggle(isOn: $useBIOS) {
+                    Toggle(isOn: $copyImports) {
                         VStack(alignment: .leading) {
-                            Text("Démarrer avec mon BIOS")
-                            Text("Affiche l'animation et le logo Dreamcast au lancement")
+                            Text("Copier les jeux dans Rétrova")
+                            Text("Désactivé (conseillé) : Rétrova lit tes jeux là où ils sont, sans les dupliquer")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    .disabled(!library.hasBIOS)
                 } header: {
-                    Text("BIOS Dreamcast")
-                } footer: {
-                    Text("Uniquement le BIOS de ta propre console. Sans BIOS, les jeux démarrent directement, sans animation.")
+                    Text("Bibliothèque")
                 }
 
                 Section {
-                    HStack {
-                        Image(systemName: library.ps1BIOS.isEmpty ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
-                            .foregroundStyle(library.ps1BIOS.isEmpty ? .orange : .green)
-                        VStack(alignment: .leading) {
-                            Text(library.ps1BIOS.isEmpty ? "Aucun BIOS PlayStation" : "BIOS PlayStation installé")
-                            Text(library.ps1BIOS.isEmpty ? "Le BIOS de remplacement intégré est utilisé" : library.ps1BIOS.joined(separator: ", "))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    Button { showBIOSImporter = true } label: {
-                        Label("Ajouter un BIOS PlayStation (scph5501.bin…)", systemImage: "cpu")
-                    }
-                    Toggle(isOn: $ps1BootLogo) {
-                        VStack(alignment: .leading) {
-                            Text("Logo PlayStation au démarrage")
-                            Text("Avec un vrai BIOS : écran Sony + logo PlayStation, comme sur la console")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .disabled(library.ps1BIOS.isEmpty)
-                    Toggle(isOn: $ps1HD) {
-                        VStack(alignment: .leading) {
-                            Text("Haute résolution (×2)")
-                            Text("Rend la 3D deux fois plus fine. Les décors 2D et les vidéos restent en résolution d'origine.")
-                                .font(.caption).foregroundStyle(.secondary)
+                    ForEach(Console.allCases.filter(\.available)) { console in
+                        NavigationLink {
+                            ConsoleSettingsView(console: console)
+                        } label: {
+                            HStack {
+                                ConsoleEmblem(console: console, height: 20)
+                                Spacer()
+                                Text(ConsoleSettingsView.summary(console)).font(.caption).foregroundStyle(.secondary)
+                            }
                         }
                     }
                 } header: {
-                    Text("PlayStation")
+                    Text("Consoles")
                 } footer: {
-                    Text("La PlayStation n'a pas besoin du JIT : pas besoin de StikDebug pour y jouer.")
+                    Text("Image (lissée, nette ou CRT), définition, BIOS… propres à chaque console.")
                 }
 
                 Section {
                     Toggle(isOn: $autoCHD) {
                         VStack(alignment: .leading) {
-                            Text("Convertir en CHD à l'import")
-                            Text("Zip, 7z, .cue + .bin, .gdi, .iso → un seul fichier .chd bien plus léger")
+                            Text("Convertir en CHD (jeux copiés)")
+                            Text("Seulement si « Copier les jeux » est activé : zip, 7z, .cue + .bin, .gdi, .iso → un seul .chd")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -118,68 +90,22 @@ struct SettingsView: View {
                         library.convertExistingToCHD()
                         dismiss()
                     } label: {
-                        Label("Convertir mes jeux existants en CHD", systemImage: "arrow.down.right.and.arrow.up.left")
+                        Label("Convertir les jeux copiés dans Rétrova", systemImage: "arrow.down.right.and.arrow.up.left")
                     }
                     .disabled(library.isImporting)
-                    if !library.linkedFolders.isEmpty {
+                    if !library.sources.isEmpty {
                         Button {
                             library.convertLinkedToCHD()
                             dismiss()
                         } label: {
-                            Label("Convertir les jeux de mes dossiers liés", systemImage: "icloud.and.arrow.up")
+                            Label("Convertir les jeux de mes sources", systemImage: "icloud.and.arrow.up")
                         }
                         .disabled(library.isImporting)
                     }
                 } header: {
                     Text("Format CHD")
                 } footer: {
-                    Text("Les .cdi ne peuvent pas être convertis. Compte environ une minute par jeu. Dossiers liés : chaque jeu est téléchargé, converti, vérifié, puis le .chd remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Lance-le en Wi-Fi.")
-                }
-
-                Section {
-                    ForEach(library.linkedFolders, id: \.self) { folder in
-                        HStack {
-                            Image(systemName: "folder.fill").foregroundStyle(Theme.accent)
-                            VStack(alignment: .leading) {
-                                Text(folder.lastPathComponent)
-                                Text(LinkedFolders.consoleFolders(in: folder).map(\.url.lastPathComponent).joined(separator: ", "))
-                                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                            }
-                            Spacer()
-                            Button(role: .destructive) { library.unlink(folder) } label: {
-                                Image(systemName: "link.badge.minus")
-                            }
-                            .buttonStyle(.borderless)
-                        }
-                    }
-                    Button { showLinker = true } label: {
-                        Label("Lier un dossier de ROMs", systemImage: "link.badge.plus")
-                    }
-                } header: {
-                    Text("Dossiers de ROMs liés")
-                } footer: {
-                    Text("Les jeux restent où ils sont (iCloud Drive, Sur mon iPhone…), rien n'est copié. Rétrova reconnaît les dossiers aux noms standard : dreamcast, psx, ps2, snes, megadrive, gba, gb, gbc, neogeo, fbneo… Un jeu dans le nuage se télécharge quand tu le lances.")
-                }
-
-                Section("Image Dreamcast") {
-                    Picker("Résolution interne", selection: $resolution) {
-                        ForEach(resolutions, id: \.0) { Text($0.1).tag($0.0) }
-                    }
-                    Toggle(isOn: $widescreen) {
-                        VStack(alignment: .leading) {
-                            Text("Écran large 16:9")
-                            Text("Élargit le champ de vision (peut créer des défauts sur certains jeux)")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    Picker("Filtrage des textures", selection: $textureFiltering) {
-                        Text("Par défaut").tag("0")
-                        Text("Pixels nets").tag("1")
-                        Text("Lissé").tag("2")
-                    }
-                    Picker("Langue de la console", selection: $language) {
-                        ForEach(languages, id: \.0) { Text($0.1).tag($0.0) }
-                    }
+                    Text("Les .cdi ne peuvent pas être convertis. Compte environ une minute par jeu. Sources liées : chaque jeu est téléchargé, converti, vérifié, puis le .chd remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Lance-le en Wi-Fi.")
                 }
 
                 Section {
@@ -207,12 +133,11 @@ struct SettingsView: View {
                 } header: {
                     Text("Contrôles tactiles")
                 } footer: {
-                    Text("Les réglages d'image s'appliquent au prochain lancement d'un jeu.")
+                    Text("Tes propres logos de consoles : dépose psx.png, snes.png… dans Fichiers › Rétrova › Thèmes › logos.")
                 }
 
                 Section("À propos") {
                     LabeledContent("Version", value: "build \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?")")
-                    LabeledContent("Moteur Dreamcast", value: "Flycast (libretro)")
                 }
             }
             .navigationTitle("Réglages")
@@ -223,11 +148,290 @@ struct SettingsView: View {
             .fileImporter(isPresented: $showBIOSImporter, allowedContentTypes: [.folder, .item], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { library.importBIOS(urls) }
             }
-            .background {
-                Color.clear.fileImporter(isPresented: $showLinker, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
-                    if case .success(let urls) = result, let url = urls.first { library.link(url) }
+        }
+    }
+}
+
+// MARK: - Réglages d'une console
+
+struct ConsoleSettingsView: View {
+    let console: Console
+    @EnvironmentObject private var library: GameLibrary
+    @AppStorage private var filter: String
+    @AppStorage(SettingKey.resolution) private var dcResolution = "1280x960"
+    @AppStorage(SettingKey.widescreen) private var widescreen = false
+    @AppStorage(SettingKey.language) private var language = "French"
+    @AppStorage(SettingKey.useBIOS) private var useBIOS = true
+    @AppStorage(SettingKey.textureFiltering) private var textureFiltering = "0"
+    @AppStorage(SettingKey.ps1BootLogo) private var ps1BootLogo = true
+    @AppStorage(SettingKey.ps1HD) private var ps1HD = true
+    @AppStorage(SettingKey.ps2Resolution) private var ps2Resolution = "1x"
+    @State private var showBIOSImporter = false
+
+    init(console: Console) {
+        self.console = console
+        _filter = AppStorage(wrappedValue: Self.defaultFilter(console), SettingKey.filter(console))
+    }
+
+    static func defaultFilter(_ console: Console) -> String {
+        [.dreamcast, .ps1, .ps2].contains(console) ? "smooth" : "sharp"
+    }
+
+    static func summary(_ console: Console) -> String {
+        let value = UserDefaults.standard.string(forKey: SettingKey.filter(console)) ?? defaultFilter(console)
+        return ["smooth": "Lissé", "sharp": "Net", "crt": "CRT"][value] ?? ""
+    }
+
+    /// Définition d'origine de chaque console (ce que « native » veut dire pour elle)
+    private var nativeText: String {
+        switch console {
+        case .dreamcast: return "640 × 480"
+        case .ps1: return "320 × 240 (jusqu'à 640 × 480)"
+        case .ps2: return "640 × 448"
+        case .snes: return "256 × 224"
+        case .megadrive: return "320 × 224"
+        case .gba: return "240 × 160"
+        case .neogeo: return "320 × 224"
+        case .n64: return "320 × 240"
+        }
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Rendu", selection: $filter) {
+                    Text("Lissé").tag("smooth")
+                    Text("Net (pixels francs)").tag("sharp")
+                    Text("CRT (télé cathodique)").tag("crt")
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } header: {
+                Text("Image")
+            } footer: {
+                Text("CRT : lignes de balayage, masque de phosphores et légère courbure, comme sur une télé d'époque. Idéal pour les consoles 2D. Définition d'origine de la \(console.name) : \(nativeText).")
+            }
+
+            switch console {
+            case .dreamcast: dreamcastSections
+            case .ps1: ps1Sections
+            case .ps2: ps2Sections
+            default: EmptyView()
+            }
+        }
+        .navigationTitle(console.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .fileImporter(isPresented: $showBIOSImporter, allowedContentTypes: [.folder, .item], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { library.importBIOS(urls) }
+        }
+    }
+
+    @ViewBuilder
+    private var dreamcastSections: some View {
+        Section {
+            Picker("Définition", selection: $dcResolution) {
+                Text("Native (640 × 480)").tag("640x480")
+                Text("×2 (1280 × 960) — conseillé").tag("1280x960")
+                Text("×3 (1920 × 1440)").tag("1920x1440")
+                Text("×4 (2560 × 1920)").tag("2560x1920")
+            }
+            Toggle("Écran large 16:9", isOn: $widescreen)
+            Picker("Filtrage des textures", selection: $textureFiltering) {
+                Text("Par défaut").tag("0")
+                Text("Pixels nets").tag("1")
+                Text("Lissé").tag("2")
+            }
+            Picker("Langue de la console", selection: $language) {
+                Text("Français").tag("French")
+                Text("Anglais").tag("English")
+                Text("Espagnol").tag("Spanish")
+                Text("Allemand").tag("German")
+                Text("Italien").tag("Italian")
+                Text("Japonais").tag("Japanese")
+            }
+        } header: {
+            Text("Rendu 3D")
+        }
+        Section {
+            biosStatus(found: library.hasBIOS ? ["dc_boot.bin"] : [])
+            Toggle(isOn: $useBIOS) {
+                VStack(alignment: .leading) {
+                    Text("Démarrer avec mon BIOS")
+                    Text("Animation et logo Dreamcast au lancement").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .disabled(!library.hasBIOS)
+        } header: {
+            Text("BIOS")
+        }
+    }
+
+    @ViewBuilder
+    private var ps1Sections: some View {
+        Section {
+            Toggle(isOn: $ps1HD) {
+                VStack(alignment: .leading) {
+                    Text("Haute définition (×2)")
+                    Text("La 3D passe en 640 × 480 et plus ; les décors 2D et les vidéos restent d'origine.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        } header: {
+            Text("Rendu 3D")
+        }
+        Section {
+            biosStatus(found: library.ps1BIOS)
+            Toggle(isOn: $ps1BootLogo) {
+                VStack(alignment: .leading) {
+                    Text("Logo PlayStation au démarrage")
+                    Text("Écran Sony puis logo PlayStation, comme sur la console").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .disabled(library.ps1BIOS.isEmpty)
+        } header: {
+            Text("BIOS")
+        }
+    }
+
+    @ViewBuilder
+    private var ps2Sections: some View {
+        Section {
+            Picker("Définition", selection: $ps2Resolution) {
+                Text("Native (640 × 448) — conseillé").tag("1x")
+                Text("×2 (1280 × 896)").tag("2x")
+                Text("×4 (2560 × 1792)").tag("4x")
+            }
+        } header: {
+            Text("Rendu 3D")
+        } footer: {
+            Text("La PS2 est très exigeante : garde la définition native tant que les jeux ne tournent pas à pleine vitesse. Aucun BIOS n'est nécessaire.")
+        }
+    }
+
+    private func biosStatus(found: [String]) -> some View {
+        Button { showBIOSImporter = true } label: {
+            HStack {
+                Image(systemName: found.isEmpty ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
+                    .foregroundStyle(found.isEmpty ? .orange : .green)
+                VStack(alignment: .leading) {
+                    Text(found.isEmpty ? "Aucun BIOS : BIOS de remplacement intégré" : "BIOS installé")
+                        .foregroundStyle(.primary)
+                    Text(found.isEmpty ? "Touche pour choisir ton dossier BIOS (tri automatique)" : found.joined(separator: ", "))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
+    }
+}
+
+// MARK: - Sources de jeux
+
+struct SourcesView: View {
+    @EnvironmentObject private var library: GameLibrary
+    @Environment(\.dismiss) private var dismiss
+    @State private var showPicker = false
+    @State private var pickerConsole: Console?
+
+    var body: some View {
+        List {
+            if library.sources.isEmpty {
+                Section {
+                    Text("Aucune source pour l'instant. Ajoute ton dossier de ROMs : Rétrova lira les jeux là où ils sont, sans copie.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Section {
+                ForEach(library.sources) { source in
+                    SourceRow(source: source)
+                }
+                .onDelete { offsets in
+                    offsets.map { library.sources[$0] }.forEach { library.unlink($0.url) }
+                }
+            } header: {
+                Text("Sources liées")
+            } footer: {
+                Text("Glisse vers la gauche pour retirer une source : tes fichiers ne sont pas touchés, ils disparaissent seulement de Rétrova.")
+            }
+
+            Section {
+                Button { pickerConsole = nil; showPicker = true } label: {
+                    Label("Lier toute ma collection (consoles reconnues)", systemImage: "link.badge.plus")
+                }
+                Menu {
+                    ForEach(Console.allCases.filter(\.available)) { console in
+                        Button(console.name) { pickerConsole = console; showPicker = true }
+                    }
+                } label: {
+                    Label("Ajouter un dossier pour une console…", systemImage: "folder.badge.plus")
+                }
+            }
+
+            let hidden = Array(library.hiddenFolders).sorted()
+            if !hidden.isEmpty {
+                Section {
+                    ForEach(hidden, id: \.self) { path in
+                        HStack {
+                            Image(systemName: "eye.slash").foregroundStyle(.secondary)
+                            Text(FolderName.display(URL(fileURLWithPath: path).lastPathComponent))
+                            Spacer()
+                            Button("Afficher") { library.setHidden(false, folder: URL(fileURLWithPath: path)) }
+                                .buttonStyle(.borderless)
+                        }
+                    }
+                } header: {
+                    Text("Dossiers masqués")
+                }
+            }
+        }
+        .navigationTitle("Mes sources de jeux")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { EditButton() }
+        }
+        .fileImporter(isPresented: $showPicker, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
+            if case .success(let urls) = result, let url = urls.first { library.link(url, console: pickerConsole) }
+        }
+    }
+}
+
+struct SourceRow: View {
+    let source: LinkedSource
+    @EnvironmentObject private var library: GameLibrary
+
+    private var gameCount: Int {
+        let path = source.url.standardizedFileURL.path
+        return library.games.filter { $0.isLinked && ($0.url.standardizedFileURL.path == path || $0.url.standardizedFileURL.path.hasPrefix(path + "/")) }.count
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                Image(systemName: source.isFile ? "doc.fill" : (source.console == nil ? "rectangle.stack.fill" : "folder.fill"))
+                    .font(.title3)
+                    .foregroundStyle(Theme.accent)
+                    .frame(width: 32)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(source.name).font(.headline)
+                    Text("\(source.kindLabel) · \(gameCount) jeu\(gameCount > 1 ? "x" : "")")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if !source.isFile {
+                Menu {
+                    Button("Reconnaissance automatique des consoles") { library.setConsole(nil, for: source) }
+                    ForEach(Console.allCases.filter(\.available)) { console in
+                        Button("Tout pour \(console.name)") { library.setConsole(console, for: source) }
+                    }
+                } label: {
+                    Label(source.console.map { "Console : \($0.name)" } ?? "Console : automatique", systemImage: "slider.horizontal.3")
+                        .font(.subheadline)
+                }
+            }
+            Button(role: .destructive) { library.unlink(source.url) } label: {
+                Label("Retirer cette source", systemImage: "link.badge.minus").font(.subheadline)
+            }
+            .buttonStyle(.borderless)
+        }
+        .padding(.vertical, 4)
     }
 }

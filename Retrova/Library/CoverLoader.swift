@@ -1,12 +1,21 @@
 import UIKit
 import CryptoKit
 
-/// Jaquettes automatiques depuis la base libre « libretro-thumbnails » (noms No-Intro / Redump).
-/// Mise en cache dans Library/Caches/Jaquettes ; les échecs sont mémorisés pour ne pas réessayer sans cesse.
+/// Jaquettes, de la plus proche à la plus lointaine :
+/// 1. tes propres images, rangées à côté des jeux (downloaded_images, media, images, boxart…) ;
+/// 2. la base libre « libretro-thumbnails », avec une recherche approchante du titre
+///    (« 0001 Sonic kid 3 » → « Sonic Kid 3 », « Final Fantasy 5 » → « Final Fantasy V (Japan) ») ;
+/// 3. les noms tels quels, en dernier recours.
+/// Tout est mis en cache (Library/Caches/Jaquettes) ; les échecs sont mémorisés quelques jours.
 actor CoverLoader {
     static let shared = CoverLoader()
     private var memory: [String: UIImage] = [:]
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
+    /// Images locales par dossier de médias : nom normalisé → fichier
+    private var localIndex: [String: [String: URL]] = [:]
+    /// Noms des jaquettes libretro par système : nom normalisé → noms exacts
+    private var remoteIndex: [String: [String: [String]]] = [:]
+    private var remoteIndexFailed: Set<String> = []
 
     private let cacheDir: URL = {
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -23,7 +32,10 @@ actor CoverLoader {
         inFlight[key] = task
         let image = await task.value
         inFlight[key] = nil
-        if let image { memory[key] = image }
+        if let image {
+            if memory.count > 600 { memory.removeAll(keepingCapacity: true) }
+            memory[key] = image
+        }
         return image
     }
 
@@ -33,58 +45,221 @@ actor CoverLoader {
     }
 
     private func load(_ game: Game) async -> UIImage? {
-        // Arcade : nouvelle clé de cache (les anciens échecs, avec les noms courts, sont ignorés)
-        let cacheKey = game.arcadeName != nil ? "fbneo:" + game.key : game.key
+        let cacheKey = "v3:" + game.key
         let hit = cacheFile(cacheKey, miss: false)
         if let data = try? Data(contentsOf: hit), let image = UIImage(data: data) { return image }
+
+        // 1. Images rangées à côté des jeux
+        if let local = localImage(for: game), let image = Self.thumbnail(local) {
+            if let png = image.pngData() { try? png.write(to: hit) }
+            return image
+        }
+
         let miss = cacheFile(cacheKey, miss: true)
         if let attrs = try? FileManager.default.attributesOfItem(atPath: miss.path),
            let date = attrs[.modificationDate] as? Date, Date().timeIntervalSince(date) < 3 * 24 * 3600 {
             return nil // échec récent : on réessaiera dans quelques jours
         }
-        // Arcade : la base FBNeo est la plus complète, celle de la Neo Geo en secours
+
+        // 2. Base libretro : nom retrouvé dans l'index (recherche approchante), puis noms tels quels
         let systems = game.console == .neogeo ? ["FBNeo_-_Arcade_Games", "SNK_-_Neo_Geo"] : [game.console.thumbnailSystem]
         for system in systems {
-        for name in candidates(for: game) {
-            guard let url = URL(string: "https://raw.githubusercontent.com/libretro-thumbnails/\(system)/master/Named_Boxarts/\(name).png") else { continue }
-            var request = URLRequest(url: url)
-            request.timeoutInterval = 12
-            if let (data, response) = try? await URLSession.shared.data(for: request),
-               (response as? HTTPURLResponse)?.statusCode == 200,
-               let image = UIImage(data: data) {
-                try? data.write(to: hit)
-                return image
+            var names: [String] = []
+            if let matched = await bestRemoteName(for: game, system: system) { names.append(matched) }
+            names += candidates(for: game)
+            var tried = Set<String>()
+            for name in names where tried.insert(name).inserted {
+                guard let encoded = Self.thumbnailName(name).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "?#"))),
+                      let url = URL(string: "https://raw.githubusercontent.com/libretro-thumbnails/\(system)/master/Named_Boxarts/\(encoded).png") else { continue }
+                var request = URLRequest(url: url)
+                request.timeoutInterval = 12
+                if let (data, response) = try? await URLSession.shared.data(for: request),
+                   (response as? HTTPURLResponse)?.statusCode == 200,
+                   let image = UIImage(data: data) {
+                    try? data.write(to: hit)
+                    return image
+                }
             }
-        }
         }
         try? Data().write(to: miss)
         return nil
     }
 
-    /// Noms à essayer : nom du fichier tel quel, puis le titre avec les régions courantes.
+    // MARK: Images locales
+
+    private static let mediaFolders: Set<String> = ["downloadedimages", "media", "images", "boxart", "boxarts", "covers",
+                                                    "box2dfront", "boxfront", "thumbnails", "namedboxarts", "mixart"]
+
+    private func localImage(for game: Game) -> URL? {
+        let root = game.consoleRoot.standardizedFileURL.path
+        var dir = game.url.deletingLastPathComponent().standardizedFileURL
+        let keys = [Self.normalizeLocal(game.url.deletingPathExtension().lastPathComponent), Self.normalize(game.title)]
+        // Du dossier du jeu jusqu'à la racine de la console
+        for _ in 0..<6 {
+            for media in mediaDirs(in: dir) {
+                let index = localIndex(for: media)
+                for key in keys { if let url = index[key] { return url } }
+            }
+            if dir.path == root || dir.path.count <= root.count { break }
+            dir = dir.deletingLastPathComponent()
+        }
+        return nil
+    }
+
+    private var mediaDirCache: [String: [URL]] = [:]
+    private func mediaDirs(in dir: URL) -> [URL] {
+        if let cached = mediaDirCache[dir.path] { return cached }
+        let found = ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? [])
+            .filter { Self.mediaFolders.contains($0.lastPathComponent.lowercased().filter { $0.isLetter || $0.isNumber }) }
+        mediaDirCache[dir.path] = found
+        return found
+    }
+
+    private func localIndex(for media: URL) -> [String: URL] {
+        if let cached = localIndex[media.path] { return cached }
+        var index: [String: URL] = [:]
+        if let e = FileManager.default.enumerator(at: media, includingPropertiesForKeys: nil, options: []) {
+            for case let raw as URL in e {
+                if e.level > 3 { e.skipDescendants(); continue }
+                let url = CloudFile.realURL(raw)
+                guard ["png", "jpg", "jpeg", "webp"].contains(url.pathExtension.lowercased()) else { continue }
+                let key = Self.normalizeLocal(url.deletingPathExtension().lastPathComponent)
+                if index[key] == nil { index[key] = url }
+            }
+        }
+        localIndex[media.path] = index
+        return index
+    }
+
+    /// Réduit l'image (une jaquette n'a pas besoin de 2000 pixels) ; télécharge depuis iCloud si besoin
+    private static func thumbnail(_ url: URL) -> UIImage? {
+        if CloudFile.isInCloud(url) { try? CloudFile.download(url, cancellation: CloudFile.Cancellation()) }
+        guard let data = try? Data(contentsOf: url), let image = UIImage(data: data) else { return nil }
+        let maxSide: CGFloat = 600
+        let scale = min(1, maxSide / max(image.size.width, image.size.height))
+        guard scale < 1 else { return image }
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        return UIGraphicsImageRenderer(size: size).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+    }
+
+    // MARK: Index des jaquettes libretro (recherche approchante)
+
+    private var indexDir: URL { cacheDir.appendingPathComponent("Index", isDirectory: true) }
+
+    private func loadRemoteIndex(_ system: String) async -> [String: [String]]? {
+        if let index = remoteIndex[system] { return index }
+        if remoteIndexFailed.contains(system) { return nil }
+        try? FileManager.default.createDirectory(at: indexDir, withIntermediateDirectories: true)
+        let file = indexDir.appendingPathComponent(system + ".txt")
+        var names: [String] = []
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: file.path),
+           let date = attrs[.modificationDate] as? Date, Date().timeIntervalSince(date) < 14 * 24 * 3600,
+           let text = try? String(contentsOf: file, encoding: .utf8) {
+            names = text.split(separator: "\n").map(String.init)
+        } else if let fetched = await fetchRemoteNames(system) {
+            names = fetched
+            try? names.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
+        } else {
+            remoteIndexFailed.insert(system)
+            return nil
+        }
+        var index: [String: [String]] = [:]
+        var byFirst: [String: [String: [String]]] = [:]
+        for name in names {
+            let key = Self.normalize(name)
+            index[key, default: []].append(name)
+            if let first = key.split(separator: " ").first { byFirst[String(first), default: [:]][key, default: []].append(name) }
+        }
+        remoteIndex[system] = index
+        firstWordIndex[system] = byFirst
+        return index
+    }
+    private var firstWordIndex: [String: [String: [String: [String]]]] = [:]
+
+    /// Liste des jaquettes du dépôt (2 requêtes à l'API GitHub, puis cache de 14 jours)
+    private func fetchRemoteNames(_ system: String) async -> [String]? {
+        struct Tree: Decodable { struct Entry: Decodable { let path: String; let type: String; let sha: String }; let tree: [Entry] }
+        func get(_ url: String) async -> Tree? {
+            guard let url = URL(string: url) else { return nil }
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 20
+            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            guard let (data, response) = try? await URLSession.shared.data(for: request),
+                  (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return try? JSONDecoder().decode(Tree.self, from: data)
+        }
+        guard let top = await get("https://api.github.com/repos/libretro-thumbnails/\(system)/git/trees/master"),
+              let boxarts = top.tree.first(where: { $0.path == "Named_Boxarts" }),
+              let list = await get("https://api.github.com/repos/libretro-thumbnails/\(system)/git/trees/\(boxarts.sha)") else { return nil }
+        return list.tree.filter { $0.type == "blob" && $0.path.hasSuffix(".png") }.map { String($0.path.dropLast(4)) }
+    }
+
+    private func bestRemoteName(for game: Game, system: String) async -> String? {
+        guard let index = await loadRemoteIndex(system) else { return nil }
+        var queries = [Self.normalize(game.title)]
+        if let arcade = game.arcadeName, let full = ArcadeTitles.shared.title(for: arcade) { queries.insert(Self.normalize(full), at: 0) }
+        for query in queries where !query.isEmpty {
+            if let names = index[query] { return Self.preferred(names) }
+        }
+        // Approchant : mêmes mots (ordre libre), mêmes numéros
+        guard let query = queries.last, let first = query.split(separator: " ").first,
+              let candidates = firstWordIndex[system]?[String(first)] else { return nil }
+        let words = Set(query.split(separator: " ").map(String.init))
+        let digits = words.filter { $0.allSatisfy(\.isNumber) }
+        var best: (score: Double, names: [String])?
+        for (key, names) in candidates {
+            let other = Set(key.split(separator: " ").map(String.init))
+            guard other.filter({ $0.allSatisfy(\.isNumber) }) == digits else { continue }
+            let score = Double(words.intersection(other).count) / Double(words.union(other).count)
+            if score > (best?.score ?? 0) { best = (score, names) }
+        }
+        if let best, best.score >= 0.6 { return Self.preferred(best.names) }
+        return nil
+    }
+
+    /// Parmi les variantes d'un jeu, on préfère l'Europe / la France, puis les USA, puis le Japon
+    private static func preferred(_ names: [String]) -> String? {
+        for region in ["(France)", "(Europe)", "(USA, Europe)", "(USA)", "(World)", "(Japan)"] {
+            if let name = names.first(where: { $0.contains(region) }) { return name }
+        }
+        return names.min { $0.count < $1.count }
+    }
+
+    // MARK: Noms
+
+    /// Titre comparable : minuscules, sans régions ni parenthèses, chiffres romains → arabes, « The » ignoré
+    static func normalize(_ raw: String) -> String {
+        var name = raw.lowercased()
+        name = name.replacingOccurrences(of: "\\([^)]*\\)|\\[[^\\]]*\\]", with: " ", options: .regularExpression)
+        name = name.replacingOccurrences(of: "&", with: " and ")
+        name = name.replacingOccurrences(of: ", the", with: " ")
+        name = name.map { $0.isLetter || $0.isNumber ? $0 : " " }.reduce(into: "") { $0.append($1) }
+        let roman = ["ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "vii": "7", "viii": "8", "ix": "9", "x": "10"]
+        let words = name.split(separator: " ").map { roman[String($0)] ?? String($0) }.filter { $0 != "the" }
+        return words.joined(separator: " ")
+    }
+
+    /// Nom d'une image locale : sans les suffixes des lanceurs (« -image », « -thumb »…)
+    static func normalizeLocal(_ raw: String) -> String {
+        var name = raw
+        for suffix in ["-image", "-thumb", "-boxart", "-box", "-cover", "-marquee", "-screenshot", "-snap", "-mix", "-fanart"] {
+            if name.lowercased().hasSuffix(suffix) { name = String(name.dropLast(suffix.count)) }
+        }
+        return normalize(Game.stripNumbering(name))
+    }
+
+    /// Noms à essayer en dernier recours : nom du fichier tel quel, puis le titre avec les régions courantes
     private func candidates(for game: Game) -> [String] {
         if let arcade = game.arcadeName {
-            // « mslug » → titre complet du DAT FBNeo, puis celui du jeu parent pour une variante
             var names: [String] = []
             if let full = ArcadeTitles.shared.title(for: arcade) { names.append(full) }
             if let parent = ArcadeTitles.shared.parent(of: arcade), let full = ArcadeTitles.shared.title(for: parent) { names.append(full) }
-            var seen = Set<String>()
-            return names.map(Self.thumbnailName)
-                .filter { !$0.isEmpty && seen.insert($0).inserted }
-                .compactMap { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "?#"))) }
+            return names
         }
-        let fileBase = game.url.deletingPathExtension().lastPathComponent
-        let folderBase = game.url.deletingLastPathComponent().lastPathComponent
-        var names = [fileBase, folderBase]
-        for region in ["USA", "Europe", "Japan", "France", "USA, Europe"] {
-            names.append("\(game.title) (\(region))")
-        }
+        var names = [game.url.deletingPathExtension().lastPathComponent]
+        for region in ["USA", "Europe", "Japan"] { names.append("\(game.title) (\(region))") }
         names.append(game.title)
-        var seen = Set<String>()
         return names
-            .map(Self.thumbnailName)
-            .filter { !$0.isEmpty && seen.insert($0).inserted }
-            .compactMap { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "?#"))) }
     }
 
     /// libretro-thumbnails remplace ces caractères par « _ »
