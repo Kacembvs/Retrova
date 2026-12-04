@@ -6,6 +6,8 @@ final class EmulatorSession: ObservableObject {
     @Published var error: String?
     @Published var started = false
     @Published var toast: String?
+    /// État à recharger juste après un redémarrage (« Relancer en gardant ma partie »)
+    var pendingState: String?
 }
 
 struct EmulatorScreen: View {
@@ -22,6 +24,10 @@ struct EmulatorScreen: View {
     @State private var hideTask: DispatchWorkItem?
     @State private var showSettings = false
     @State private var stats = ""
+    /// Change à chaque relance : SwiftUI recrée alors l'émulateur avec les réglages du moment
+    @State private var runID = 0
+    @State private var settingsSnapshot: [String: String] = [:]
+    @State private var askRelaunch = false
     @AppStorage("retrova.showFPS") private var showFPS = false
     @EnvironmentObject private var library: GameLibrary
     private let statsTimer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
@@ -30,6 +36,7 @@ struct EmulatorScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
             EmulatorContainer(game: game, session: session)
+                .id(runID)
                 .ignoresSafeArea()
 
             if !session.started && session.error == nil {
@@ -89,10 +96,7 @@ struct EmulatorScreen: View {
                         .padding(.horizontal, speed > 1 ? 6 : 0)
                         .background(.ultraThinMaterial, in: Capsule())
                     }
-                    Button {
-                        session.controller?.pauseEmulation()
-                        showSettings = true
-                    } label: {
+                    Button { openSettings() } label: {
                         Image(systemName: "gearshape.fill")
                             .font(.subheadline.weight(.bold))
                             .frame(width: 54, height: 30)
@@ -121,6 +125,9 @@ struct EmulatorScreen: View {
             Button("Reprendre", role: .cancel) { session.controller?.resumeEmulation(); revealHUD() }
             Button("Sauvegarder l'état…") { slotsMode = .save }
             Button("Charger un état…") { slotsMode = .load }
+            Button("Réglages de la \(game.console.name)…") { openSettings() }
+            Button("Relancer (en gardant ma partie)") { relaunch(keepProgress: true) }
+            Button("Relancer depuis le début") { relaunch(keepProgress: false) }
             Button(showControls ? "Masquer les contrôles tactiles" : "Afficher les contrôles tactiles") {
                 showControls.toggle()
                 session.controller?.resumeEmulation()
@@ -147,16 +154,72 @@ struct EmulatorScreen: View {
             if showFPS { stats = session.controller?.statsText ?? "" }
         }
         .sheet(isPresented: $showSettings, onDismiss: {
-            session.controller?.resumeEmulation()
-            revealHUD()
+            // Un réglage a changé : on propose de relancer pour l'appliquer tout de suite
+            if Self.settingsValues() != settingsSnapshot {
+                askRelaunch = true
+            } else {
+                session.controller?.resumeEmulation()
+                revealHUD()
+            }
         }) {
-            SettingsView().environmentObject(library)
+            NavigationStack {
+                ConsoleSettingsView(console: game.console)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("OK") { showSettings = false }
+                        }
+                    }
+            }
+            .environmentObject(library)
+        }
+        .alert("Appliquer les nouveaux réglages ?", isPresented: $askRelaunch) {
+            Button("Relancer en gardant ma partie") { relaunch(keepProgress: true) }
+            Button("Relancer depuis le début") { relaunch(keepProgress: false) }
+            Button("Plus tard", role: .cancel) { session.controller?.resumeEmulation(); revealHUD() }
+        } message: {
+            Text("Le jeu redémarre quelques secondes avec les réglages choisis. « En gardant ma partie » te remet exactement où tu en étais.")
         }
         .alert("Oups", isPresented: Binding(get: { session.error != nil }, set: { if !$0 { session.error = nil } })) {
             Button("Retour") { quit() }
         } message: {
             Text(session.error ?? "")
         }
+    }
+
+    private func openSettings() {
+        session.controller?.pauseEmulation()
+        settingsSnapshot = Self.settingsValues()
+        showSettings = true
+    }
+
+    /// Réglages de Rétrova (hors statistiques) : sert à voir si quelque chose a changé
+    private static func settingsValues() -> [String: String] {
+        var values: [String: String] = [:]
+        for (key, value) in UserDefaults.standard.dictionaryRepresentation()
+        where key.hasPrefix("retrova.") && key != "retrova.gameStats" && !(value is Data) {
+            values[key] = "\(value)"
+        }
+        return values
+    }
+
+    /// Redémarre le jeu sans revenir à la bibliothèque (nouveaux réglages appliqués)
+    private func relaunch(keepProgress: Bool) {
+        let resume = Storage.states.appendingPathComponent("\(game.fileName).relance.state")
+        try? FileManager.default.removeItem(at: resume)
+        if keepProgress, session.started, session.controller?.saveState(toPath: resume.path) == true {
+            session.pendingState = resume.path
+        } else {
+            session.pendingState = nil
+        }
+        if session.started {
+            GameStatsStore.shared.recordSession(game, seconds: Date().timeIntervalSince(sessionStart))
+        }
+        session.controller?.stopEmulation()
+        session.started = false
+        session.controller = nil
+        sessionStart = Date()
+        runID += 1
+        revealHUD()
     }
 
     private func saveState(_ slot: Int) {
@@ -223,8 +286,21 @@ struct EmulatorContainer: UIViewControllerRepresentable {
         vc.onError = { message in
             DispatchQueue.main.async { session.error = message }
         }
-        vc.onStarted = {
-            DispatchQueue.main.async { session.started = true }
+        vc.onStarted = { [weak vc] in
+            DispatchQueue.main.async {
+                session.started = true
+                // Relance « en gardant ma partie » : on recharge l'état mis de côté
+                if let path = session.pendingState {
+                    session.pendingState = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                        if vc?.loadState(fromPath: path) == true {
+                            withAnimation { session.toast = "Partie reprise avec les nouveaux réglages" }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { withAnimation { session.toast = nil } }
+                        }
+                        try? FileManager.default.removeItem(atPath: path)
+                    }
+                }
+            }
         }
         session.controller = vc
         return vc

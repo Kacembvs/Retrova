@@ -83,7 +83,12 @@ final class ArcadeTitles {
     private var systems: [String: Console] = [:]
 
     private init() {
-        guard let url = Bundle.main.url(forResource: "fbneo_titles", withExtension: "tsv"),
+        // FBNeo (Neo Geo, CPS, arcade) puis Naomi / Naomi 2 / Atomiswave (noms MAME, lus par Flycast)
+        for resource in ["fbneo_titles", "naomi_titles"] { load(resource) }
+    }
+
+    private func load(_ resource: String) {
+        guard let url = Bundle.main.url(forResource: resource, withExtension: "tsv"),
               let text = try? String(contentsOf: url, encoding: .utf8) else { return }
         for line in text.split(separator: "\n") {
             let parts = line.split(separator: "\t", omittingEmptySubsequences: false)

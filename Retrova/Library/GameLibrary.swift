@@ -4,7 +4,7 @@ import SwiftUI
 enum Console: String, CaseIterable, Identifiable, Codable {
     // Ordre d'affichage dans le sélecteur
     case dreamcast, ps1, ps2, snes, megadrive, mastersystem, gamegear, gba, gbc, gb
-    case neogeo, cps1, cps2, cps3, arcade, n64
+    case neogeo, cps1, cps2, cps3, naomi, arcade, n64
 
     var id: String { rawValue }
 
@@ -24,6 +24,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .cps1: return "CPS-1"
         case .cps2: return "CPS-2"
         case .cps3: return "CPS-3"
+        case .naomi: return "Naomi / Atomiswave"
         case .arcade: return "Arcade"
         case .n64: return "Nintendo 64"
         }
@@ -33,12 +34,12 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     var available: Bool { !installedCores.isEmpty }
 
     /// Consoles qui ont besoin du JIT (StikDebug) sur iOS
-    var needsJIT: Bool { self == .dreamcast || self == .ps2 }
+    var needsJIT: Bool { self == .dreamcast || self == .naomi || self == .ps2 }
 
     /// Moteurs capables de faire tourner la console, le conseillé en premier
     var cores: [EmulatorCore] {
         switch self {
-        case .dreamcast: return [.flycast]
+        case .dreamcast, .naomi: return [.flycast]
         case .ps1: return [.beetlePSX, .pcsxRearmed]
         case .ps2: return [.play]
         case .snes: return [.snes9x]
@@ -90,7 +91,8 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     /// Noms de dossiers reconnus dans une source liée (minuscules, sans espaces ni tirets)
     var folderAliases: Set<String> {
         switch self {
-        case .dreamcast: return ["dreamcast", "dc", "segadreamcast", "naomi"]
+        case .dreamcast: return ["dreamcast", "dc", "segadreamcast"]
+        case .naomi: return ["naomi", "naomi2", "naomigd", "seganaomi", "atomiswave", "awave", "sammyatomiswave"]
         case .ps1: return ["psx", "ps1", "playstation", "playstation1", "sonyplaystation"]
         case .ps2: return ["ps2", "playstation2", "sonyplaystation2"]
         case .snes: return ["snes", "sfc", "supernintendo", "superfamicom", "snesna", "superfami"]
@@ -131,6 +133,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .gbc: return ["gbc"]
         case .gb: return ["gb", "sgb"]
         case .neogeo, .cps1, .cps2, .cps3, .arcade: return ["zip", "7z"]
+        case .naomi: return ["zip", "7z", "lst"]
         case .n64: return ["n64", "z64", "v64"]
         }
     }
@@ -140,7 +143,8 @@ enum Console: String, CaseIterable, Identifiable, Codable {
 
     /// Jeux d'arcade (FBNeo) : l'archive EST le jeu, on la garde telle quelle
     var isArcade: Bool { [.neogeo, .cps1, .cps2, .cps3, .arcade].contains(self) }
-    var keepsArchives: Bool { isArcade }
+    /// Archive = jeu (romset) : FBNeo et Naomi/Atomiswave (Flycast) la lisent telle quelle
+    var keepsArchives: Bool { isArcade || self == .naomi }
 
     /// Images de disque convertibles en .chd par le moteur de MAME
     var chdConvertible: Set<String> {
@@ -152,7 +156,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     }
 
     /// Dossier « système » passé au cœur (BIOS)
-    var systemDir: URL { self == .dreamcast ? Storage.system : Storage.bios }
+    var systemDir: URL { self == .dreamcast || self == .naomi ? Storage.system : Storage.bios }
 
     /// Dossier de la base libretro-thumbnails
     var thumbnailSystem: String {
@@ -168,6 +172,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .gbc: return "Nintendo_-_Game_Boy_Color"
         case .gb: return "Nintendo_-_Game_Boy"
         case .neogeo, .cps1, .cps2, .cps3, .arcade: return "FBNeo_-_Arcade_Games"
+        case .naomi: return "Sega_-_Naomi"
         case .n64: return "Nintendo_-_Nintendo_64"
         }
     }
@@ -179,6 +184,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .ps1: return core == .beetlePSX ? "scph5501.bin… (obligatoire avec Beetle)" : "scph5501.bin… (facultatif)"
         case .gba: return "gba_bios.bin (facultatif)"
         case .neogeo: return "neogeo.zip (obligatoire)"
+        case .naomi: return "naomi.zip, awbios.zip (obligatoires)"
         case .ps2: return "aucun (BIOS intégré de Play!)"
         default: return "aucun"
         }
@@ -200,6 +206,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .cps1: return [Color(red: 0.20, green: 0.45, blue: 0.90), Color(red: 0.08, green: 0.12, blue: 0.35)]
         case .cps2: return [Color(red: 0.10, green: 0.65, blue: 0.55), Color(red: 0.05, green: 0.20, blue: 0.25)]
         case .cps3: return [Color(red: 0.90, green: 0.35, blue: 0.15), Color(red: 0.30, green: 0.08, blue: 0.08)]
+        case .naomi: return [Color(red: 0.15, green: 0.55, blue: 0.95), Color(red: 0.85, green: 0.45, blue: 0.10)]
         case .arcade: return [Color(red: 0.60, green: 0.20, blue: 0.80), Color(red: 0.10, green: 0.05, blue: 0.25)]
         case .n64: return [Color(red: 0.15, green: 0.55, blue: 0.25), Color(red: 0.70, green: 0.15, blue: 0.15)]
         }
@@ -211,7 +218,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .ps1, .ps2: return "opticaldisc.fill"
         case .snes, .megadrive, .mastersystem, .n64: return "gamecontroller.fill"
         case .gba, .gbc, .gb, .gamegear: return "rectangle.portrait.fill"
-        case .neogeo, .cps1, .cps2, .cps3, .arcade: return "arcade.stick"
+        case .neogeo, .cps1, .cps2, .cps3, .naomi, .arcade: return "arcade.stick"
         }
     }
 
@@ -567,6 +574,12 @@ final class GameLibrary: ObservableObject {
         try onFile(url)
         let ext = url.pathExtension.lowercased()
         let dir = url.deletingLastPathComponent()
+        // Romset d'arcade « clone » : le jeu parent (même dossier) est lu aussi
+        if ["zip", "7z"].contains(ext),
+           let parent = ArcadeTitles.shared.parent(of: url.deletingPathExtension().lastPathComponent.lowercased()) {
+            let parentURL = dir.appendingPathComponent(parent + "." + ext)
+            if CloudFile.exists(parentURL) { try onFile(parentURL) }
+        }
         if DiscSheet.sheetExtensions.contains(ext) {
             for name in DiscSheet.referencedFiles(in: url) { try onFile(dir.appendingPathComponent(name)) }
         } else if ext == "m3u", let text = try? String(contentsOf: url, encoding: .utf8) {

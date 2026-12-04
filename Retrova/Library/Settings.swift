@@ -189,7 +189,7 @@ struct ConsoleSettingsView: View {
     /// Définition d'origine de chaque console (ce que « native » veut dire pour elle)
     private var nativeText: String {
         switch console {
-        case .dreamcast: return "640 × 480"
+        case .dreamcast, .naomi: return "640 × 480"
         case .ps1: return "320 × 240 (jusqu'à 640 × 480)"
         case .ps2: return "640 × 448"
         case .snes: return "256 × 224"
@@ -238,7 +238,7 @@ struct ConsoleSettingsView: View {
             }
 
             switch console {
-            case .dreamcast: dreamcastSections
+            case .dreamcast, .naomi: dreamcastSections
             case .ps1: ps1Sections
             case .ps2: ps2Sections
             default: EmptyView()

@@ -12,7 +12,7 @@ enum LibraryIndexer {
     }
 
     private static var cacheURL: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("dossiers-v2.json")
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("dossiers-v3.json")
     }
 
     private static func loadCache() -> [String: FolderSnapshot] {
@@ -107,7 +107,7 @@ enum LibraryIndexer {
             let ext = url.pathExtension.lowercased()
             guard extensions.contains(ext) else { continue }
             let lower = url.lastPathComponent.lowercased()
-            if console.isArcade && lower == "neogeo.zip" { continue } // BIOS
+            if lower == "neogeo.zip" || Storage.naomiBIOSNames.contains(lower) { continue } // BIOS
             if Storage.isBIOSFile(url, console: nil) && ext != "zip" { continue }
             // Arcade : chaque jeu rejoint sa carte (Neo Geo, CPS-1/2/3, autres), même si tout est mélangé
             var gameConsole = console
@@ -115,7 +115,15 @@ enum LibraryIndexer {
                system.available {
                 gameConsole = system
             }
-            var game = Game(url: url, console: gameConsole, consoleRoot: root)
+            var gameRoot = root
+            // Naomi / Atomiswave rangés avec la Dreamcast (dossier « Naomi » dans « dc »…) : ce sont des
+            // bornes d'arcade, elles rejoignent leur propre système, sans mélange
+            if console == .dreamcast, ["zip", "7z"].contains(ext),
+               ArcadeTitles.shared.system(for: url.deletingPathExtension().lastPathComponent.lowercased()) == .naomi {
+                gameConsole = .naomi
+                gameRoot = dir
+            }
+            var game = Game(url: url, console: gameConsole, consoleRoot: gameRoot)
             game.isLinked = linked
             game.inCloud = placeholder
                 || (values?.isUbiquitousItem == true && values?.ubiquitousItemDownloadingStatus == .notDownloaded)

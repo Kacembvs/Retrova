@@ -87,6 +87,10 @@ enum Storage {
     }
 
     /// BIOS PS1 connus (noms habituels)
+    /// BIOS des bornes Sega lues par Flycast (rangés dans BIOS, vus par Flycast dans system/dc)
+    static let naomiBIOSNames: Set<String> = ["naomi.zip", "naomi2.zip", "naomigd.zip", "awbios.zip", "hod2bios.zip",
+                                              "f355bios.zip", "f355dlx.zip", "airlbios.zip"]
+
     static let ps1BIOSNames: Set<String> = ["scph5500.bin", "scph5501.bin", "scph5502.bin", "scph1001.bin",
                                             "scph7001.bin", "scph7502.bin", "scph101.bin", "psxonpsp660.bin", "scph1000.bin", "scph7003.bin"]
 
@@ -102,9 +106,11 @@ enum Storage {
         if lower == "dc_boot.bin" || lower == "dc_flash.bin" { return true }
         // Game Boy (Advance) pour mGBA, Neo Geo pour FBNeo
         if ["gba_bios.bin", "gb_bios.bin", "gbc_bios.bin", "sgb_bios.bin", "neogeo.zip"].contains(lower) { return true }
+        if naomiBIOSNames.contains(lower) { return true }
         if ps1BIOSNames.contains(lower) { return true }
         let ext = url.pathExtension.lowercased()
-        let looksLikePS1BIOS = lower.contains("scph") || lower.contains("bios") || lower.contains("psx") || console == .ps1
+        // « bios.bin », « saturn_bios.bin », « uni-bioscd.rom » font aussi 512 Ko : seul un nom PlayStation compte
+        let looksLikePS1BIOS = lower.contains("scph") || lower.contains("psx") || lower.contains("ps1") || console == .ps1
         if looksLikePS1BIOS && (ext == "bin" || ext == "rom" || ext == "bios") {
             return fileSize(url) == 524_288
         }
@@ -115,7 +121,8 @@ enum Storage {
         ((try? fm.contentsOfDirectory(atPath: bios.path)) ?? [])
             .filter { name in
                 let lower = name.lowercased()
-                return !lower.hasPrefix("dc_") && fileSize(bios.appendingPathComponent(name)) == 524_288
+                let playstation = ps1BIOSNames.contains(lower) || lower.contains("scph") || lower.contains("psx") || lower.contains("ps1")
+                return playstation && fileSize(bios.appendingPathComponent(name)) == 524_288
             }
             .sorted()
     }
@@ -128,6 +135,7 @@ enum Storage {
         case .ps1: return ps1BIOSFiles
         case .gba: return ["gba_bios.bin", "gb_bios.bin", "gbc_bios.bin"].filter(has)
         case .neogeo: return has("neogeo.zip") ? ["neogeo.zip"] : []
+        case .naomi: return ["naomi.zip", "naomi2.zip", "awbios.zip", "naomigd.zip"].filter(has)
         default: return []
         }
     }

@@ -12,7 +12,7 @@ struct TouchControlsView: View {
     /// Boutons de tranche simples (L/R) plutôt que des gâchettes analogiques
     private var hasShoulders: Bool { console == .snes || console == .gba }
     private var hasSelect: Bool { ![.dreamcast, .megadrive, .mastersystem, .gamegear].contains(console) }
-    private var selectLabel: String { console.isArcade ? "COIN" : "SELECT" }
+    private var selectLabel: String { console.keepsArchives ? "COIN" : "SELECT" }
 
     var body: some View {
         GeometryReader { geo in

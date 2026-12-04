@@ -127,7 +127,7 @@ struct GameRow: View {
 extension Console {
     var maker: String {
         switch self {
-        case .dreamcast, .megadrive, .mastersystem, .gamegear: return "Sega"
+        case .dreamcast, .naomi, .megadrive, .mastersystem, .gamegear: return "Sega"
         case .ps1, .ps2: return "Sony"
         case .snes, .gba, .gbc, .gb, .n64: return "Nintendo"
         case .neogeo: return "SNK"
@@ -153,6 +153,7 @@ extension Console {
         case .cps1: return "1988"
         case .cps2: return "1993"
         case .cps3: return "1996"
+        case .naomi: return "1998"
         case .arcade: return "FinalBurn Neo"
         }
     }
@@ -175,6 +176,7 @@ extension Console {
         case .cps1: return "CPS-1"
         case .cps2: return "CPS-2"
         case .cps3: return "CPS-3"
+        case .naomi: return "Naomi"
         case .arcade: return "Arcade"
         }
     }

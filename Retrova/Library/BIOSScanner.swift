@@ -32,7 +32,18 @@ enum BIOSScanner {
         "dbfce9db9deaa2567f6a84fde55f9680": Known(console: .gba, name: "gbc_bios.bin"),
     ]
 
-    /// Parcourt les fichiers / dossiers choisis et range les BIOS trouvés ; renvoie le compte rendu
+    /// BIOS reconnus à leur nom exact (archives d'arcade, fichiers aux noms standard)
+    static func byName(_ lower: String) -> Known? {
+        if lower == "neogeo.zip" { return Known(console: .neogeo, name: lower) }
+        if Storage.naomiBIOSNames.contains(lower) { return Known(console: .naomi, name: lower) }
+        if lower == "dc_boot.bin" || lower == "dc_flash.bin" { return Known(console: .dreamcast, name: lower) }
+        if ["gba_bios.bin", "gb_bios.bin", "gbc_bios.bin", "sgb_bios.bin"].contains(lower) { return Known(console: .gba, name: lower) }
+        if Storage.ps1BIOSNames.contains(lower) { return Known(console: .ps1, name: lower) }
+        return nil
+    }
+
+    /// Parcourt les fichiers / dossiers choisis et range les BIOS trouvés ; renvoie le compte rendu.
+    /// Une grosse archive « tous les BIOS » (zip / 7z) est ouverte et fouillée elle aussi.
     static func run(_ selection: [URL], progress: @escaping (String) -> Void) -> String {
         let fm = FileManager.default
         var accessed: [URL] = []
@@ -40,64 +51,99 @@ enum BIOSScanner {
         defer { accessed.forEach { $0.stopAccessingSecurityScopedResource() } }
         try? fm.createDirectory(at: Storage.bios, withIntermediateDirectories: true)
 
-        var files: [URL] = []
-        for url in selection {
-            var isDir: ObjCBool = false
-            if fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue,
-               let e = fm.enumerator(at: url, includingPropertiesForKeys: [.isDirectoryKey], options: []) {
-                for case let raw as URL in e {
-                    if raw.lastPathComponent.hasPrefix(".") && !CloudFile.isPlaceholder(raw) { continue }
-                    if (try? raw.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { continue }
-                    files.append(CloudFile.realURL(raw))
+        var found: [Console: Set<String>] = [:]
+        var ignored = 0
+        let cancellation = CloudFile.Cancellation()
+        let work = fm.temporaryDirectory.appendingPathComponent("BIOS-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: work) }
+
+        func list(_ urls: [URL]) -> [URL] {
+            var files: [URL] = []
+            for url in urls {
+                var isDir: ObjCBool = false
+                if fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue,
+                   let e = fm.enumerator(at: url, includingPropertiesForKeys: [.isDirectoryKey], options: []) {
+                    for case let raw as URL in e {
+                        if raw.lastPathComponent.hasPrefix(".") && !CloudFile.isPlaceholder(raw) { continue }
+                        if (try? raw.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { continue }
+                        files.append(CloudFile.realURL(raw))
+                    }
+                } else {
+                    files.append(CloudFile.realURL(url))
                 }
-            } else {
-                files.append(url)
             }
+            return files
         }
 
-        var found: [Console: Set<String>] = [:]
-        let cancellation = CloudFile.Cancellation()
-        for (index, file) in files.enumerated() {
-            let lower = file.lastPathComponent.lowercased()
-            let ext = file.pathExtension.lowercased()
-            guard ["bin", "rom", "bios", "zip", "img", "gb", "gba", "gbc"].contains(ext) || lower.contains("bios") else { continue }
-            let size = CloudFile.size(file)
-            guard size > 0, size <= 4_000_000 else { continue } // un BIOS fait au plus quelques Mo
-            progress("Recherche des BIOS… \(index + 1)/\(files.count)")
-            if CloudFile.isInCloud(file) { try? CloudFile.download(file, cancellation: cancellation) }
-
-            var target: Known?
-            if lower == "neogeo.zip" {
-                target = Known(console: .neogeo, name: "neogeo.zip")
-            } else if let data = try? Data(contentsOf: file) {
-                let md5 = Insecure.MD5.hash(data: data).map { String(format: "%02x", $0) }.joined()
-                target = byMD5[md5]
-            }
-            // Pas reconnu par empreinte : on se fie au nom habituel (dump différent mais valide)
-            if target == nil, Storage.isBIOSFile(file) {
-                let console: Console = lower.hasPrefix("dc_") ? .dreamcast
-                    : (lower.hasPrefix("gb") || lower.hasPrefix("sgb")) ? .gba : .ps1
-                target = Known(console: console, name: lower)
-            }
-            guard let target else { continue }
+        func store(_ file: URL, as target: Known) {
             let destination = Storage.bios.appendingPathComponent(target.name)
             try? fm.removeItem(at: destination)
             if (try? fm.copyItem(at: file, to: destination)) != nil {
                 found[target.console, default: []].insert(target.name)
             }
         }
+
+        func scan(_ files: [URL], depth: Int) {
+            for (index, file) in files.enumerated() {
+                let lower = file.lastPathComponent.lowercased()
+                let ext = file.pathExtension.lowercased()
+                guard ["bin", "rom", "bios", "zip", "7z", "img", "gb", "gba", "gbc"].contains(ext) || lower.contains("bios") else { continue }
+                let size = CloudFile.size(file)
+                guard size > 0 else { continue }
+                progress("Recherche des BIOS… \(index + 1)/\(files.count)")
+
+                // 1. Nom exact (naomi.zip, awbios.zip, neogeo.zip, dc_boot.bin, scph5501.bin…)
+                if let target = byName(lower), size <= 64_000_000 {
+                    if CloudFile.isInCloud(file) { try? CloudFile.download(file, cancellation: cancellation) }
+                    store(file, as: target)
+                    continue
+                }
+                // 2. Grosse archive (pack de BIOS) : on l'ouvre et on fouille dedans
+                if ["zip", "7z"].contains(ext), size > 4_000_000, depth == 0 {
+                    progress("Ouverture de \(file.lastPathComponent)…")
+                    if CloudFile.isInCloud(file) { try? CloudFile.download(file, cancellation: cancellation) }
+                    let folder = work.appendingPathComponent("\(index)", isDirectory: true)
+                    try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+                    let ok: Bool
+                    if ext == "zip" {
+                        ok = RetrovaUnzip(file.path, folder.path, nil) >= 0
+                    } else {
+                        var buffer = [CChar](repeating: 0, count: 256)
+                        ok = Retrova7zExtract(file.path, folder.path, &buffer, buffer.count) >= 0
+                    }
+                    if ok { scan(list([folder]), depth: depth + 1) }
+                    try? fm.removeItem(at: folder)
+                    continue
+                }
+                // 3. Empreinte MD5 (BIOS renommé)
+                guard size <= 4_000_000 else { continue }
+                if CloudFile.isInCloud(file) { try? CloudFile.download(file, cancellation: cancellation) }
+                if let data = try? Data(contentsOf: file) {
+                    let md5 = Insecure.MD5.hash(data: data).map { String(format: "%02x", $0) }.joined()
+                    if let target = byMD5[md5] { store(file, as: target); continue }
+                }
+                // 4. Nom PlayStation reconnaissable (dump différent mais valide)
+                if Storage.isBIOSFile(file), !lower.hasPrefix("dc_") {
+                    store(file, as: Known(console: .ps1, name: lower))
+                    continue
+                }
+                if lower.contains("bios") { ignored += 1 }
+            }
+        }
+
+        scan(list(selection), depth: 0)
         progress("")
 
         guard !found.isEmpty else {
-            return "Aucun BIOS reconnu dans ta sélection.\n\nRecherchés : dc_boot.bin / dc_flash.bin (Dreamcast), scph5500/5501/5502… (PlayStation), gba_bios.bin (GBA), neogeo.zip (Neo Geo)."
+            return "Aucun BIOS reconnu dans ta sélection.\n\nRecherchés : dc_boot.bin / dc_flash.bin (Dreamcast), naomi.zip / awbios.zip (Naomi, Atomiswave), scph5500/5501/5502… (PlayStation), gba_bios.bin (GBA), neogeo.zip (Neo Geo)."
         }
         var lines = Console.allCases.compactMap { console -> String? in
             guard let names = found[console] else { return nil }
             return "✓ \(console.name) : \(names.sorted().joined(separator: ", "))"
         }
-        let missing = [Console.dreamcast, .ps1, .gba, .neogeo].filter { found[$0] == nil && Storage.biosFiles(for: $0).isEmpty }
+        let missing = [Console.dreamcast, .naomi, .ps1, .gba, .neogeo].filter { found[$0] == nil && Storage.biosFiles(for: $0).isEmpty }
         if !missing.isEmpty { lines.append("\nToujours sans BIOS : " + missing.map(\.name).joined(separator: ", ")) }
-        lines.append("\nPS2, Super Nintendo et Mega Drive n'en ont pas besoin.")
+        if ignored > 0 { lines.append("\n\(ignored) autre(s) BIOS ignoré(s) : consoles pas encore prises en charge (Saturn, Neo Geo CD…).") }
         return "BIOS rangés automatiquement :\n\n" + lines.joined(separator: "\n")
     }
 }
