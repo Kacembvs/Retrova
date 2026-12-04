@@ -90,12 +90,30 @@ enum PS2Settings {
                    key: "WarnAboutUnsafeSettings", kind: .bool, options: [], defaultValue: trueValue)
     ]
 
+    /// Rendu choisi pour la PS2 (même réglage « Rendu » que les autres consoles : lissé, net ou CRT),
+    /// traduit en réglages d'ARMSX2 : filtre d'affichage TV (TVShader) et lissage final (linear_present_mode)
+    static let crtShader = "5"        // PresentShader::LOTTES_FILTER : télé cathodique (masque, balayage, courbure)
+    static let noShader = "0"
+    static let smoothPresent = "1"    // GSPostBilinearMode::BilinearSmooth
+    static let sharpPresent = "0"     // GSPostBilinearMode::Off
+
+    static func renderValues(filter: String) -> [(section: String, key: String, kind: PS2Setting.Kind, value: String)] {
+        let shader = filter == "crt" ? crtShader : noShader
+        let present = filter == "sharp" ? sharpPresent : smoothPresent
+        return [("EmuCore/GS", "TVShader", .int, shader), ("EmuCore/GS", "linear_present_mode", .int, present)]
+    }
+
+    static var renderFilter: String {
+        UserDefaults.standard.string(forKey: SettingKey.filter(.ps2)) ?? ConsoleSettingsPage.defaultFilter(.ps2)
+    }
+
     /// Envoie tous les réglages au moteur puis les applique (au jeu en cours s'il y en a un)
     static func apply(_ api: PS2Kit.API) {
-        for setting in all {
-            setting.section.withCString { section in
-                setting.key.withCString { key in
-                    setting.value.withCString { value in api.setSetting(section, key, setting.kind.rawValue, value) }
+        let values = all.map { ($0.section, $0.key, $0.kind, $0.value) } + renderValues(filter: renderFilter)
+        for (section, key, kind, value) in values {
+            section.withCString { s in
+                key.withCString { k in
+                    value.withCString { v in api.setSetting(s, k, kind.rawValue, v) }
                 }
             }
         }

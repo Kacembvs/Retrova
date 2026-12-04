@@ -159,7 +159,7 @@ struct EmulatorScreen: View {
         .sheet(isPresented: $showSettings, onDismiss: {
             session.controller?.applyLiveSettings()
             // Un réglage a changé : on propose de relancer pour l'appliquer tout de suite
-            if Self.settingsValues() != settingsSnapshot {
+            if settingsValues() != settingsSnapshot {
                 // Réglages modifiés : même menu, pilotable à la manette, avec les choix de relance
                 menuMode = .applySettings
                 pauseFocus = 0
@@ -262,7 +262,7 @@ struct EmulatorScreen: View {
 
     private func openSettings() {
         session.controller?.pauseEmulation()
-        settingsSnapshot = Self.settingsValues()
+        settingsSnapshot = settingsValues()
         showSettings = true
     }
 
@@ -272,10 +272,12 @@ struct EmulatorScreen: View {
                                               "retrova.homeConsole", "retrova.layout", "retrova.scope", PS2Settings.prefix]
 
     /// Réglages de Rétrova (hors statistiques) : sert à voir si quelque chose a changé
-    private static func settingsValues() -> [String: String] {
+    private func settingsValues() -> [String: String] {
+        // ARMSX2 intégré applique aussi le rendu (lissé / net / CRT) en direct
+        let live = Self.liveSettingPrefixes + (game.console.core?.runsInPS2Kit == true ? [SettingKey.filter(.ps2)] : [])
         var values: [String: String] = [:]
         for (key, value) in UserDefaults.standard.dictionaryRepresentation()
-        where key.hasPrefix("retrova.") && !liveSettingPrefixes.contains(where: key.hasPrefix) && !(value is Data) {
+        where key.hasPrefix("retrova.") && !live.contains(where: key.hasPrefix) && !(value is Data) {
             values[key] = "\(value)"
         }
         return values
