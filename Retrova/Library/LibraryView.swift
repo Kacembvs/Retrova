@@ -9,6 +9,7 @@ struct LibraryView: View {
     @State private var showImporter = false
     @State private var importFolder = false
     @State private var showLinker = false
+    @State private var showBIOSPicker = false
     @State private var showJITHelp = false
     @State private var playing: Game?
     @State private var jitEnabled = RetrovaIsJITEnabled()
@@ -48,6 +49,12 @@ struct LibraryView: View {
             // Second sélecteur : lier un dossier de ROMs (les jeux restent où ils sont)
             Color.clear.fileImporter(isPresented: $showLinker, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
                 if case .success(let urls) = result, let url = urls.first { library.link(url) }
+            }
+        }
+        .background {
+            // BIOS : un dossier entier (ou des fichiers), chaque BIOS est reconnu et rangé tout seul
+            Color.clear.fileImporter(isPresented: $showBIOSPicker, allowedContentTypes: [.folder, .item], allowsMultipleSelection: true) { result in
+                if case .success(let urls) = result { library.importBIOS(urls) }
             }
         }
         .overlay {
@@ -93,6 +100,9 @@ struct LibraryView: View {
             Menu {
                 Button { showLinker = true } label: {
                     Label("Lier mon dossier de ROMs (iCloud…)", systemImage: "link.badge.plus")
+                }
+                Button { showBIOSPicker = true } label: {
+                    Label("Ajouter mon dossier BIOS (tri automatique)", systemImage: "cpu")
                 }
                 Button { importFolder = false; showImporter = true } label: {
                     Label("Importer des fichiers (zip, 7z, chd…)", systemImage: "doc.badge.plus")
@@ -156,7 +166,7 @@ struct LibraryView: View {
                     StatusPill(icon: "checkmark.seal.fill", title: "Aucun BIOS requis",
                                detail: "Importe directement tes jeux", color: .green)
                 } else {
-                    Button { importFolder = false; showImporter = true } label: {
+                    Button { showBIOSPicker = true } label: {
                         StatusPill(icon: found.isEmpty ? "plus.circle.fill" : "checkmark.seal.fill",
                                    title: found.isEmpty ? "Ajouter le BIOS" : "BIOS \(selectedConsole.name) trouvé",
                                    detail: found.isEmpty ? selectedConsole.biosHint : found.joined(separator: ", "),

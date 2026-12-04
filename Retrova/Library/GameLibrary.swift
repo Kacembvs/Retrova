@@ -537,6 +537,21 @@ final class GameLibrary: ObservableObject {
         }
     }
 
+    /// Dossier (ou fichiers) de BIOS : chaque BIOS est reconnu et rangé pour sa console
+    func importBIOS(_ urls: [URL]) {
+        isImporting = true
+        Task.detached(priority: .userInitiated) {
+            let message = BIOSScanner.run(urls) { text in
+                Task { @MainActor in self.progressText = text.isEmpty ? nil : text }
+            }
+            await MainActor.run {
+                self.isImporting = false
+                self.lastImportMessage = message
+                self.refresh()
+            }
+        }
+    }
+
     func importFiles(_ urls: [URL], console: Console = .dreamcast) {
         isImporting = true
         Task.detached(priority: .userInitiated) {
