@@ -33,15 +33,20 @@ actor CoverLoader {
     }
 
     private func load(_ game: Game) async -> UIImage? {
-        let hit = cacheFile(game.key, miss: false)
+        // Arcade : nouvelle clé de cache (les anciens échecs, avec les noms courts, sont ignorés)
+        let cacheKey = game.arcadeName != nil ? "fbneo:" + game.key : game.key
+        let hit = cacheFile(cacheKey, miss: false)
         if let data = try? Data(contentsOf: hit), let image = UIImage(data: data) { return image }
-        let miss = cacheFile(game.key, miss: true)
+        let miss = cacheFile(cacheKey, miss: true)
         if let attrs = try? FileManager.default.attributesOfItem(atPath: miss.path),
            let date = attrs[.modificationDate] as? Date, Date().timeIntervalSince(date) < 3 * 24 * 3600 {
             return nil // échec récent : on réessaiera dans quelques jours
         }
+        // Arcade : la base FBNeo est la plus complète, celle de la Neo Geo en secours
+        let systems = game.console == .neogeo ? ["FBNeo_-_Arcade_Games", "SNK_-_Neo_Geo"] : [game.console.thumbnailSystem]
+        for system in systems {
         for name in candidates(for: game) {
-            guard let url = URL(string: "https://raw.githubusercontent.com/libretro-thumbnails/\(game.console.thumbnailSystem)/master/Named_Boxarts/\(name).png") else { continue }
+            guard let url = URL(string: "https://raw.githubusercontent.com/libretro-thumbnails/\(system)/master/Named_Boxarts/\(name).png") else { continue }
             var request = URLRequest(url: url)
             request.timeoutInterval = 12
             if let (data, response) = try? await URLSession.shared.data(for: request),
@@ -51,12 +56,23 @@ actor CoverLoader {
                 return image
             }
         }
+        }
         try? Data().write(to: miss)
         return nil
     }
 
     /// Noms à essayer : nom du fichier tel quel, puis le titre avec les régions courantes.
     private func candidates(for game: Game) -> [String] {
+        if let arcade = game.arcadeName {
+            // « mslug » → titre complet du DAT FBNeo, puis celui du jeu parent pour une variante
+            var names: [String] = []
+            if let full = ArcadeTitles.shared.title(for: arcade) { names.append(full) }
+            if let parent = ArcadeTitles.shared.parent(of: arcade), let full = ArcadeTitles.shared.title(for: parent) { names.append(full) }
+            var seen = Set<String>()
+            return names.map(Self.thumbnailName)
+                .filter { !$0.isEmpty && seen.insert($0).inserted }
+                .compactMap { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "?#"))) }
+        }
         let fileBase = game.url.deletingPathExtension().lastPathComponent
         let folderBase = game.url.deletingLastPathComponent().lastPathComponent
         var names = [fileBase, folderBase]

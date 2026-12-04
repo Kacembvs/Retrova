@@ -8,11 +8,14 @@
 #include "ioprocs.h"
 #include "osdcore.h"
 #include "osdfile.h"
+#include "hashing.h"
 
 #include <chrono>
 #include <cstring>
 #include <memory>
 #include <string>
+#include <vector>
+#include <algorithm>
 
 namespace {
 
@@ -160,5 +163,38 @@ extern "C" int retrova_chd_create_cd(const char *input, const char *output,
 	}
 	chd->close();
 	if (progress) progress(context, 1.0, ratio);
+	return 0;
+}
+
+// Relit tout le .chd (chaque bloc est décompressé et son CRC contrôlé) et compare l'empreinte SHA-1
+// des données à celle calculée pendant la conversion : le fichier est intact et complet.
+extern "C" int retrova_chd_verify(const char *path, retrova_chd_progress progress, void *context,
+                                  char *err, size_t errlen)
+{
+	chd_file chd;
+	std::error_condition e = chd.open(path);
+	if (e) { set_error(err, errlen, "Ouverture du .chd impossible : " + e.message()); return -1; }
+	const uint32_t hunkbytes = chd.hunk_bytes();
+	const uint32_t hunks = chd.hunk_count();
+	uint64_t remaining = chd.logical_bytes();
+	std::vector<uint8_t> buffer(hunkbytes);
+	util::sha1_creator sha;
+	auto lastReport = std::chrono::steady_clock::now();
+	for (uint32_t h = 0; h < hunks && remaining > 0; h++)
+	{
+		e = chd.read_hunk(h, buffer.data());
+		if (e) { set_error(err, errlen, "Bloc " + std::to_string(h) + " illisible : " + e.message()); return -1; }
+		uint32_t len = uint32_t(std::min<uint64_t>(hunkbytes, remaining));
+		sha.append(buffer.data(), len);
+		remaining -= len;
+		auto now = std::chrono::steady_clock::now();
+		if (progress && now - lastReport >= std::chrono::milliseconds(150))
+		{
+			lastReport = now;
+			if (!progress(context, double(h) / double(hunks), 0)) { set_error(err, errlen, "Vérification annulée."); return -2; }
+		}
+	}
+	if (sha.finish() != chd.raw_sha1()) { set_error(err, errlen, "Empreinte SHA-1 différente : le .chd est abîmé."); return -1; }
+	if (progress) progress(context, 1.0, 0);
 	return 0;
 }

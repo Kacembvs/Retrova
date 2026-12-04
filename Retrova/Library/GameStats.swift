@@ -38,6 +38,14 @@ final class GameStatsStore: ObservableObject {
         save()
     }
 
+    /// Le jeu a changé de fichier (conversion en .chd) : il garde son temps de jeu et son favori
+    func rename(from oldKey: String, to newKey: String) {
+        guard let s = stats[oldKey], stats[newKey] == nil else { return }
+        stats[newKey] = s
+        stats[oldKey] = nil
+        save()
+    }
+
     private func save() {
         if let data = try? JSONEncoder().encode(stats) {
             UserDefaults.standard.set(data, forKey: key)

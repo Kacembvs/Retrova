@@ -207,7 +207,7 @@ struct EmulatorContainer: UIViewControllerRepresentable {
     let session: EmulatorSession
 
     func makeUIViewController(context: Context) -> RetrovaEmulatorViewController {
-        let vc = RetrovaEmulatorViewController(gamePath: game.url.path,
+        let vc = RetrovaEmulatorViewController(gamePath: (game.launchURL ?? game.url).path,
                                                coreName: game.console.coreName,
                                                requiresJIT: game.console.needsJIT,
                                                systemDirectory: game.console.systemDir.path,

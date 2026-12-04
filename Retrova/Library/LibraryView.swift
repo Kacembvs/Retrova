@@ -8,6 +8,7 @@ struct LibraryView: View {
     @State private var selectedConsole: Console = .dreamcast
     @State private var showImporter = false
     @State private var importFolder = false
+    @State private var showLinker = false
     @State private var showJITHelp = false
     @State private var playing: Game?
     @State private var jitEnabled = RetrovaIsJITEnabled()
@@ -42,6 +43,15 @@ struct LibraryView: View {
                       allowedContentTypes: importFolder ? [.folder] : [.item],
                       allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { library.importFiles(urls, console: selectedConsole) }
+        }
+        .background {
+            // Second sélecteur : lier un dossier de ROMs (les jeux restent où ils sont)
+            Color.clear.fileImporter(isPresented: $showLinker, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
+                if case .success(let urls) = result, let url = urls.first { library.link(url) }
+            }
+        }
+        .overlay {
+            if let preparing = library.preparing { PreparingOverlay(state: preparing) { library.cancelPreparation() } }
         }
         .sheet(isPresented: $showJITHelp) { JITHelpView() }
         .sheet(isPresented: $showSettings) { SettingsView().environmentObject(library) }
@@ -81,6 +91,9 @@ struct LibraryView: View {
             }
             .accessibilityLabel("Réglages")
             Menu {
+                Button { showLinker = true } label: {
+                    Label("Lier mon dossier de ROMs (iCloud…)", systemImage: "link.badge.plus")
+                }
                 Button { importFolder = false; showImporter = true } label: {
                     Label("Importer des fichiers (zip, 7z, chd…)", systemImage: "doc.badge.plus")
                 }
@@ -242,7 +255,24 @@ struct LibraryView: View {
                     Label(stats.stat(game).favorite ? "Retirer des favoris" : "Ajouter aux favoris",
                           systemImage: stats.stat(game).favorite ? "star.slash" : "star")
                 }
-                Button(role: .destructive) { library.delete(game) } label: { Label("Supprimer", systemImage: "trash") }
+                if game.isLinked {
+                    if game.inCloud {
+                        Button { Task { _ = await library.prepareForLaunch(game) } } label: {
+                            Label("Télécharger sur l'iPhone", systemImage: "icloud.and.arrow.down")
+                        }
+                    } else if library.canFreeSpace(game) {
+                        Button { library.freeSpace(game) } label: {
+                            Label("Libérer l'espace (garder dans iCloud)", systemImage: "icloud.and.arrow.up")
+                        }
+                    }
+                    if game.console.chdConvertible.contains(game.url.pathExtension.lowercased()) {
+                        Button { library.convertLinkedToCHD([game]) } label: {
+                            Label("Convertir en CHD (remplace l'original)", systemImage: "arrow.triangle.2.circlepath")
+                        }
+                    }
+                } else {
+                    Button(role: .destructive) { library.delete(game) } label: { Label("Supprimer", systemImage: "trash") }
+                }
             }
     }
 
@@ -252,7 +282,12 @@ struct LibraryView: View {
             return
         }
         jitEnabled = RetrovaIsJITEnabled()
-        if !game.console.needsJIT || jitEnabled { playing = game } else { enableJIT() }
+        guard !game.console.needsJIT || jitEnabled else { enableJIT(); return }
+        guard library.preparing == nil else { return }
+        Task {
+            // Dossier lié : téléchargement iCloud et extraction éventuels avant de lancer
+            if let ready = await library.prepareForLaunch(game) { playing = ready }
+        }
     }
 
     /// Demande à StikDebug d'activer le JIT sur CETTE instance de Rétrova (pid), avec universal.js,
@@ -345,6 +380,13 @@ struct GameCard: View {
                         .padding(.horizontal, 7)
                         .padding(.vertical, 3)
                         .background(game.missingTracks.isEmpty ? Color.black.opacity(0.45) : Color.orange, in: Capsule())
+                    if game.inCloud {
+                        Image(systemName: "icloud")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.white)
+                            .padding(4)
+                            .background(Color.black.opacity(0.45), in: Circle())
+                    }
                     if stat.favorite {
                         Image(systemName: "star.fill")
                             .font(.caption2)
@@ -397,7 +439,7 @@ struct EmptyLibraryCard: View {
                 .foregroundStyle(Theme.accent)
             Text("Ajoute tes jeux \(console.name)")
                 .font(.headline)
-            Text("Formats : \(formats).\nTu peux aussi les déposer dans Fichiers › Sur mon iPhone › Rétrova › \(console.folderName).")
+            Text("Formats : \(formats).\nTu peux aussi les déposer dans Fichiers › Sur mon iPhone › Rétrova › ROMs › \(console.folderName), ou lier ton dossier de ROMs (+ › Lier mon dossier) : les jeux restent où ils sont, sans copie.")
                 .font(.footnote)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
@@ -432,5 +474,37 @@ enum HostApp {
 
     static var bundleIdentifier: String {
         executableBundle?.bundleIdentifier ?? Bundle.main.bundleIdentifier ?? "com.kacembvs.retrova"
+    }
+}
+
+/// Téléchargement iCloud / extraction en cours avant de lancer un jeu
+struct PreparingOverlay: View {
+    let state: GameLibrary.PreparingGame
+    let onCancel: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.55).ignoresSafeArea()
+            VStack(spacing: 16) {
+                Image(systemName: "icloud.and.arrow.down")
+                    .font(.system(size: 40))
+                    .foregroundStyle(Theme.accent)
+                Text(state.title).font(.headline).multilineTextAlignment(.center)
+                if let fraction = state.fraction {
+                    ProgressView(value: fraction).tint(Theme.accent)
+                } else {
+                    ProgressView().tint(Theme.accent)
+                }
+                Text(state.detail)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Button("Annuler", role: .cancel, action: onCancel)
+                    .font(.subheadline.weight(.semibold))
+            }
+            .padding(24)
+            .frame(maxWidth: 340)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22))
+        }
     }
 }

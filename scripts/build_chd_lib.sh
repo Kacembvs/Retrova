@@ -20,6 +20,11 @@ fi
 git -C "$SRC" fetch -q --depth 1 --filter=blob:none origin "$MAME_SHA"
 git -C "$SRC" checkout -q -f FETCH_HEAD
 
+# Correctif Rétrova : sur des données FLAC abîmées, le décodeur de MAME boucle sans fin
+# (fin de flux atteinte sans assez d'échantillons). On s'arrête dès que le flux est terminé ou en erreur.
+perl -0pi -e 's/if \(!FLAC__stream_decoder_process_single\(m_decoder\)\)/if (!FLAC__stream_decoder_process_single(m_decoder) || FLAC__stream_decoder_get_state(m_decoder) >= FLAC__STREAM_DECODER_END_OF_STREAM)/g' "$SRC/src/lib/util/flac.cpp"
+grep -q "FLAC__STREAM_DECODER_END_OF_STREAM" "$SRC/src/lib/util/flac.cpp"
+
 rm -rf "$OBJ"; mkdir -p "$OBJ" "$OUT"
 M="$SRC"
 COMMON="-O2 -fPIC -DNDEBUG $EXTRA"

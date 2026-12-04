@@ -25,6 +25,7 @@ struct SettingsView: View {
     @AppStorage(SettingKey.controlsScale) private var scale = 1.0
     @AppStorage(SettingKey.haptics) private var haptics = true
     @State private var showBIOSImporter = false
+    @State private var showLinker = false
     @AppStorage(CHDConverter.autoConvertKey) private var autoCHD = true
     @AppStorage("retrova.ps1.bootLogo") private var ps1BootLogo = true
     @AppStorage("retrova.ps1.hd") private var ps1HD = true
@@ -120,10 +121,44 @@ struct SettingsView: View {
                         Label("Convertir mes jeux existants en CHD", systemImage: "arrow.down.right.and.arrow.up.left")
                     }
                     .disabled(library.isImporting)
+                    if !library.linkedFolders.isEmpty {
+                        Button {
+                            library.convertLinkedToCHD()
+                            dismiss()
+                        } label: {
+                            Label("Convertir les jeux de mes dossiers liés", systemImage: "icloud.and.arrow.up")
+                        }
+                        .disabled(library.isImporting)
+                    }
                 } header: {
                     Text("Format CHD")
                 } footer: {
-                    Text("Les .cdi ne peuvent pas être convertis. La conversion prend de l'ordre d'une minute par jeu.")
+                    Text("Les .cdi ne peuvent pas être convertis. Compte environ une minute par jeu. Dossiers liés : chaque jeu est téléchargé, converti, vérifié, puis le .chd remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Lance-le en Wi-Fi.")
+                }
+
+                Section {
+                    ForEach(library.linkedFolders, id: \.self) { folder in
+                        HStack {
+                            Image(systemName: "folder.fill").foregroundStyle(Theme.accent)
+                            VStack(alignment: .leading) {
+                                Text(folder.lastPathComponent)
+                                Text(LinkedFolders.consoleFolders(in: folder).map(\.url.lastPathComponent).joined(separator: ", "))
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            }
+                            Spacer()
+                            Button(role: .destructive) { library.unlink(folder) } label: {
+                                Image(systemName: "link.badge.minus")
+                            }
+                            .buttonStyle(.borderless)
+                        }
+                    }
+                    Button { showLinker = true } label: {
+                        Label("Lier un dossier de ROMs", systemImage: "link.badge.plus")
+                    }
+                } header: {
+                    Text("Dossiers de ROMs liés")
+                } footer: {
+                    Text("Les jeux restent où ils sont (iCloud Drive, Sur mon iPhone…), rien n'est copié. Rétrova reconnaît les dossiers aux noms standard : dreamcast, psx, ps2, snes, megadrive, gba, gb, gbc, neogeo, fbneo… Un jeu dans le nuage se télécharge quand tu le lances.")
                 }
 
                 Section("Image Dreamcast") {
@@ -187,6 +222,11 @@ struct SettingsView: View {
             }
             .fileImporter(isPresented: $showBIOSImporter, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { library.importFiles(urls) }
+            }
+            .background {
+                Color.clear.fileImporter(isPresented: $showLinker, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
+                    if case .success(let urls) = result, let url = urls.first { library.link(url) }
+                }
             }
         }
     }

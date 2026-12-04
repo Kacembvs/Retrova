@@ -8,8 +8,8 @@ enum Storage {
         fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
     }
 
-    /// Jeux Dreamcast : .chd, .cdi, .gdi (+ pistes), .cue, .m3u
-    static var dreamcastGames: URL { documents.appendingPathComponent("Dreamcast", isDirectory: true) }
+    /// Jeux copiés dans l'app, un sous-dossier par console aux noms standard : ROMs/psx, ROMs/snes…
+    static var roms: URL { documents.appendingPathComponent("ROMs", isDirectory: true) }
     /// BIOS Dreamcast : dc_boot.bin et dc_flash.bin (facultatifs)
     static var bios: URL { documents.appendingPathComponent("BIOS", isDirectory: true) }
     static var saves: URL { documents.appendingPathComponent("Sauvegardes", isDirectory: true) }
@@ -24,7 +24,8 @@ enum Storage {
     }
 
     static func prepare() {
-        for dir in Console.allCases.filter(\.available).map(\.gamesDir) + [dreamcastGames, bios, saves, states, logs, system] {
+        migrateLegacyFolders()
+        for dir in Console.allCases.filter(\.available).map(\.gamesDir) + [bios, saves, states, logs, system] {
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }
         // Lien RELATIF : le chemin absolu du conteneur change à chaque mise à jour de l'app,
@@ -46,6 +47,27 @@ enum Storage {
             Sans BIOS, Rétrova utilise un BIOS de remplacement intégré (pas d'animation de démarrage).
             """
             try? text.write(to: readme, atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// Builds ≤ 31 : « Dreamcast », « PlayStation »… à la racine. On les déplace dans ROMs/<nom court>
+    /// (les jeux, leurs sauvegardes et leurs statistiques suivent : la clé d'un jeu est relative à son dossier).
+    private static func migrateLegacyFolders() {
+        try? fm.createDirectory(at: roms, withIntermediateDirectories: true)
+        for console in Console.allCases {
+            let old = documents.appendingPathComponent(console.legacyFolderName, isDirectory: true)
+            guard fm.fileExists(atPath: old.path) else { continue }
+            let new = console.gamesDir
+            if !fm.fileExists(atPath: new.path) {
+                try? fm.moveItem(at: old, to: new)
+                continue
+            }
+            // Les deux existent : on fusionne le contenu
+            for item in (try? fm.contentsOfDirectory(at: old, includingPropertiesForKeys: nil)) ?? [] {
+                let target = new.appendingPathComponent(item.lastPathComponent)
+                if !fm.fileExists(atPath: target.path) { try? fm.moveItem(at: item, to: target) }
+            }
+            if ((try? fm.contentsOfDirectory(atPath: old.path)) ?? []).isEmpty { try? fm.removeItem(at: old) }
         }
     }
 
@@ -100,6 +122,14 @@ enum Storage {
 
     static var hasBIOS: Bool {
         fm.fileExists(atPath: bios.appendingPathComponent("dc_boot.bin").path)
+    }
+
+    /// Le jeu a changé de nom de fichier (conversion .chd) : ses états de sauvegarde le suivent
+    static func renameStates(from oldName: String, to newName: String) {
+        for item in (try? fm.contentsOfDirectory(atPath: states.path)) ?? [] where item.hasPrefix(oldName + ".slot") {
+            let target = newName + item.dropFirst(oldName.count)
+            try? fm.moveItem(at: states.appendingPathComponent(item), to: states.appendingPathComponent(String(target)))
+        }
     }
 
     static func stateURL(for game: Game, slot: Int) -> URL {
