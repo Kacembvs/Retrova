@@ -14,8 +14,20 @@ final class PS2EmulatorViewController: UIViewController, EmulationController {
 
     private let gamePath: String
     private var booted = false
-    private var firstFrameSeen = false
-    /// Vérifie l'état réel du moteur (première image, statistiques) : pas de délai deviné
+
+    /// Étapes du lancement, suivies sur l'état réel du moteur (pas de délai deviné)
+    private enum Phase {
+        /// Le jeu précédent s'arrête encore (relance, jeu suivant) : on attend la fin de l'arrêt
+        case waitingForIdle(since: Date)
+        /// Démarrage demandé, la machine virtuelle se prépare
+        case booting
+        /// La machine tourne : on attend une image de plus que `baseline`
+        case running(baseline: UInt64)
+        case playing
+    }
+    private var phase: Phase = .booting
+    /// Au-delà, l'ancien jeu ne s'est pas arrêté : on le dit au lieu de rester sur un écran noir
+    private static let stopTimeout: TimeInterval = 15
     private var monitor: CADisplayLink?
     private var lastStats = Date.distantPast
     private static let statsInterval: TimeInterval = 1
@@ -66,8 +78,7 @@ final class PS2EmulatorViewController: UIViewController, EmulationController {
             view.addSubview(gameView)
         }
         PS2Kit.connectInput(true)
-        gamePath.withCString { api.boot($0) }
-        onStarted?()
+        phase = .waitingForIdle(since: Date())
         let link = CADisplayLink(target: self, selector: #selector(tick))
         link.add(to: .main, forMode: .common)
         monitor = link
@@ -75,9 +86,27 @@ final class PS2EmulatorViewController: UIViewController, EmulationController {
 
     @objc private func tick() {
         guard let api = PS2Kit.api else { return }
-        if !firstFrameSeen, api.frameNumber() > 0 {
-            firstFrameSeen = true
-            onFirstFrame?()
+        switch phase {
+        case .waitingForIdle(let since):
+            if api.isIdle() {
+                gamePath.withCString { api.boot($0) }
+                phase = .booting
+            } else if Date().timeIntervalSince(since) > Self.stopTimeout {
+                phase = .playing
+                onError?("Le jeu précédent ne s'est pas arrêté. Quitte le jeu et relance-le.")
+            }
+        case .booting:
+            if api.isRunning() {
+                phase = .running(baseline: api.frameNumber())
+                onStarted?()
+            }
+        case .running(let baseline):
+            if api.frameNumber() > baseline {
+                phase = .playing
+                onFirstFrame?()
+            }
+        case .playing:
+            break
         }
         let now = Date()
         if now.timeIntervalSince(lastStats) >= Self.statsInterval {
@@ -103,7 +132,8 @@ final class PS2EmulatorViewController: UIViewController, EmulationController {
         api.stop()
         // La vue de jeu appartient au moteur et resservira au prochain lancement
         if let pointer = api.gameView() {
-            Unmanaged<UIView>.fromOpaque(pointer).takeUnretainedValue().removeFromSuperview()
+            let gameView = Unmanaged<UIView>.fromOpaque(pointer).takeUnretainedValue()
+            if gameView.superview === view { gameView.removeFromSuperview() }
         }
     }
 

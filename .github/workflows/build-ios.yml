@@ -4,12 +4,38 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Le moteur PS2 vient d'être reconstruit : l'IPA est publiée avec lui
+  workflow_run:
+    workflows: ["Build PS2 engine (ARMSX2 intégré)"]
+    types: [completed]
 
 permissions:
   contents: write
 
 jobs:
+  # Un envoi qui modifie le moteur PS2 n'attend pas sa reconstruction (~20 min) : on ne publie pas
+  # une IPA sans PS2, c'est la fin de « Build PS2 engine » qui relance ce workflow.
+  kit:
+    runs-on: macos-15-intel  # même système que le cache du moteur (clé de version identique)
+    outputs:
+      ready: ${{ steps.lookup.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: lookup
+        uses: actions/cache/restore@v4
+        with:
+          path: Vendor/ARMSX2iOS.framework
+          key: armsx2-kit-${{ hashFiles('scripts/build_armsx2_kit.sh', 'scripts/patch_armsx2_kit.py', 'ps2kit/**') }}
+          lookup-only: true
+      - if: steps.lookup.outputs.cache-hit != 'true' && github.event_name == 'push'
+        run: echo "::notice title=IPA différée::Moteur PS2 en reconstruction, l'IPA sera publiée à la fin de Build PS2 engine"
+
   build:
+    needs: kit
+    if: >-
+      (github.event_name == 'push' && needs.kit.outputs.ready == 'true') ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
     runs-on: macos-15-intel  # les Mac ARM de GitHub sont saturés en ce moment
     timeout-minutes: 150
     steps:

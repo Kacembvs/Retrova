@@ -38,6 +38,7 @@ enum PS2Kit {
         let capture: @convention(c) ((@convention(c) (UnsafeRawPointer?, UInt, UnsafeMutableRawPointer?) -> Void)?, UnsafeMutableRawPointer?) -> Void
         let setSetting: @convention(c) (UnsafePointer<CChar>, UnsafePointer<CChar>, Int32, UnsafePointer<CChar>) -> Void
         let applySettings: @convention(c) () -> Void
+        let isIdle: @convention(c) () -> Bool
     }
 
     /// Erreur de chargement, à montrer telle quelle au joueur
@@ -78,12 +79,13 @@ enum PS2Kit {
               let setSpeed = symbol("retrova_ps2_set_speed", (@convention(c) (Int32) -> Void).self),
               let capture = symbol("retrova_ps2_capture", (@convention(c) ((@convention(c) (UnsafeRawPointer?, UInt, UnsafeMutableRawPointer?) -> Void)?, UnsafeMutableRawPointer?) -> Void).self),
               let setSetting = symbol("retrova_ps2_set_setting", (@convention(c) (UnsafePointer<CChar>, UnsafePointer<CChar>, Int32, UnsafePointer<CChar>) -> Void).self),
-              let applySettings = symbol("retrova_ps2_apply_settings", (@convention(c) () -> Void).self)
+              let applySettings = symbol("retrova_ps2_apply_settings", (@convention(c) () -> Void).self),
+              let isIdle = symbol("retrova_ps2_is_idle", (@convention(c) () -> Bool).self)
         else { return nil }
         return API(prepare: prepare, gameView: gameView, useBIOS: useBIOS, biosDirectory: biosDirectory, boot: boot,
                    stop: stop, setPaused: setPaused, isRunning: isRunning, setButton: setButton, setStick: setStick,
                    saveState: saveState, loadState: loadState, frameNumber: frameNumber, fps: fps, speed: speed,
-                   setSpeed: setSpeed, capture: capture, setSetting: setSetting, applySettings: applySettings)
+                   setSpeed: setSpeed, capture: capture, setSetting: setSetting, applySettings: applySettings, isIdle: isIdle)
     }()
 
     /// Dossier des BIOS PS2 du moteur (Documents/PS2/bios), connu sans charger le framework

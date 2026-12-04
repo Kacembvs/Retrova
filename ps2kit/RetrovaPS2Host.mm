@@ -286,3 +286,7 @@ RETROVA_EXPORT void retrova_ps2_apply_settings(void)
     [ARMSX2Bridge flushINISettings];
     [ARMSX2Bridge applyGraphicsSettingsNow];
 }
+
+/// Vrai quand la machine virtuelle est entièrement arrêtée (ni en démarrage, ni en arrêt) :
+/// un nouveau jeu ne peut démarrer qu'à ce moment-là (relance, jeu suivant)
+RETROVA_EXPORT bool retrova_ps2_is_idle(void) { return VMManager::GetState() == VMState::Shutdown; }
