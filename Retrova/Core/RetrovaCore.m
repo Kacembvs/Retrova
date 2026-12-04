@@ -142,6 +142,22 @@ static void coreLog(enum retro_log_level level, const char *fmt, ...)
     vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
     static const char *prefixes[] = { "[debug] ", "[info] ", "[warn] ", "[error] " };
+    // Un message répété en boucle (« game crash @… » des milliers de fois) ne remplit plus le journal
+    static char last[512];
+    static unsigned repeats = 0;
+    if (strncmp(buf, last, sizeof(last) - 1) == 0) {
+        repeats++;
+        if (repeats == 20) logLine("[app] ", "(message répété, la suite est masquée)");
+        if (repeats >= 20) return;
+    } else {
+        if (repeats >= 20) {
+            char note[96];
+            snprintf(note, sizeof(note), "(message précédent répété %u fois)", repeats + 1);
+            logLine("[app] ", note);
+        }
+        repeats = 0;
+        snprintf(last, sizeof(last), "%s", buf);
+    }
     logLine(prefixes[level <= RETRO_LOG_ERROR ? level : RETRO_LOG_ERROR], buf);
 }
 
@@ -1101,16 +1117,6 @@ static bool environment(unsigned cmd, void *data)
     self.gameLoaded = YES;
     startRunWatchdog();
     [self loadSaveRAM];
-    // PS1 : sur iOS, le premier démarrage de PCSX ReARMed retombe en BIOS HLE
-    // (pas de logo) bien que le BIOS soit choisi. Une réinitialisation demandée au cœur
-    // recharge le BIOS (prepare_bios + SysReset) au premier retro_run : démarrage réel, avec logo.
-    if (coreIs("PCSXReARMed") && gCore.reset) {
-        const char *bios = getOption("pcsx_rearmed_bios");
-        if (bios && strcmp(bios, "HLE") != 0) {
-            gCore.reset();
-            retrovaLog("PS1 : redémarrage sur le BIOS réel demandé (%s)", bios);
-        }
-    }
     retrovaLog("Rendu : %s", gHWRequested ? "matériel (OpenGL ES)" : "logiciel (image transmise par le cœur)");
 
     struct retro_system_av_info av;

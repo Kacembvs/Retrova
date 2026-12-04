@@ -17,6 +17,14 @@ git -C "$WORK" fetch -q --depth 1 origin "$PCSX_SHA"
 git -C "$WORK" checkout -q -f FETCH_HEAD
 git -C "$WORK" submodule update --init --recursive --depth 1 || true
 
+# Correctif Rétrova : sur iOS, retro_miscellaneous.h inclut <sys/param.h> (MAXPATHLEN = 1024) dans
+# frontend/libretro.c seulement, alors que le reste du cœur prend MAXPATHLEN = 256 (include/config.h).
+# La structure Config n'avait donc pas la même forme des deux côtés : le BIOS choisi était écrit au
+# mauvais endroit et le cœur démarrait toujours en BIOS HLE (pas de logo PlayStation).
+git -C "$WORK" checkout -q -- include/config.h
+perl -0pi -e 's/#ifndef MAXPATHLEN/#include <sys\/param.h>\n#ifndef MAXPATHLEN/' "$WORK/include/config.h"
+grep -q "sys/param.h" "$WORK/include/config.h"
+
 echo "== Compilation PCSX ReARMed (ios-arm64, interpréteur)"
 make -C "$WORK" -f Makefile.libretro platform=ios-arm64 DYNAREC=0 IOSSDK="$(xcrun -sdk iphoneos --show-sdk-path)" -j"$(sysctl -n hw.ncpu 2>/dev/null || nproc)" 2>&1 | tail -n 40
 
