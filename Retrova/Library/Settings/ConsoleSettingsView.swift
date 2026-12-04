@@ -175,7 +175,7 @@ struct ConsoleSettingsPage: View {
     /// Image d'ARMSX2 intégré : valeurs d'origine d'ARMSX2 tant que le joueur n'y touche pas
     private var armsx2GraphicsSection: SettingSection {
         SettingSection(id: "armsx2Graphics", title: "Image",
-                       footer: "Rendu CRT : télé cathodique d'époque (masque de phosphores, lignes de balayage, légère courbure). "Valeurs d'origine d'ARMSX2 tant que tu n'y touches pas. Appliquées tout de suite, même en jeu. Une définition élevée est plus belle mais plus lourde : ×2 convient à la plupart des jeux sur un iPhone récent. Correctifs écran large : vrai 16:9 pour les jeux qui en ont un (à combiner avec le format 16:9). Précision des effets : plus haute, les effets (ombres, transparences) sont plus justes mais plus lourds ; ARMSX2 indique au lancement celle qu'il conseille pour le jeu. Filtrage : « Comme la PS2 » est le plus fidèle.",
+                       footer: "Rendu CRT : télé cathodique d'époque (masque de phosphores, lignes de balayage, légère courbure). Valeurs d'origine d'ARMSX2 tant que tu n'y touches pas. Appliquées tout de suite, même en jeu. Une définition élevée est plus belle mais plus lourde : ×2 convient à la plupart des jeux sur un iPhone récent. Correctifs écran large : vrai 16:9 pour les jeux qui en ont un (à combiner avec le format 16:9). Précision des effets : plus haute, les effets (ombres, transparences) sont plus justes mais plus lourds ; ARMSX2 indique au lancement celle qu'il conseille pour le jeu. Filtrage : « Comme la PS2 » est le plus fidèle.",
                        items: [renderItem] + armsx2Items(.image))
     }
 
