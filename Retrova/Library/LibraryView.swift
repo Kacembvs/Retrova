@@ -195,7 +195,7 @@ struct LibraryView: View {
             Text("Jeux \(selectedConsole.name)").font(.title2.weight(.bold))
             Text("\(consoleGames.count)").font(.subheadline).foregroundStyle(.secondary)
             Spacer()
-            if library.isImporting { ProgressView().tint(Theme.accent) }
+            if library.isImporting || library.isScanning { ProgressView().tint(Theme.accent) }
         }
         if let text = library.progressText {
             Label(text, systemImage: "arrow.triangle.2.circlepath")
@@ -229,7 +229,7 @@ struct LibraryView: View {
         }
     }
 
-    private var consoleGames: [Game] { library.games.filter { $0.console == selectedConsole } }
+    private var consoleGames: [Game] { library.games(for: selectedConsole) }
 
     private var recentGames: [Game] {
         consoleGames

@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
 
-enum Console: String, CaseIterable, Identifiable {
+enum Console: String, CaseIterable, Identifiable, Codable {
     // Ordre d'affichage dans le sélecteur
     case dreamcast, ps1, snes, megadrive, gba, neogeo, ps2, n64
 
@@ -179,7 +179,7 @@ enum Console: String, CaseIterable, Identifiable {
     }
 }
 
-struct Game: Identifiable, Hashable {
+struct Game: Identifiable, Hashable, Codable {
     let url: URL
     let console: Console
     /// Dossier de la console qui contient le jeu (ROMs/psx dans l'app, ou psx d'un dossier lié)
@@ -193,10 +193,14 @@ struct Game: Identifiable, Hashable {
     /// Fichier réellement lancé (ROM extraite d'un zip, par exemple) ; sinon `url`
     var launchURL: URL?
 
+    /// Titre lisible, calculé une seule fois (le tri de milliers de jeux le relit sans cesse)
+    let title: String
+
     init(url: URL, console: Console, consoleRoot: URL? = nil) {
         self.url = url
         self.console = console
         self.consoleRoot = consoleRoot ?? console.gamesDir
+        self.title = Self.makeTitle(url: url, console: console)
     }
 
     var id: String { url.path }
@@ -214,8 +218,8 @@ struct Game: Identifiable, Hashable {
     var arcadeName: String? { console.keepsArchives ? url.deletingPathExtension().lastPathComponent.lowercased() : nil }
 
     /// « Sonic Adventure (Europe) (En,Fr) [!].chd » → « Sonic Adventure » ; « mslug.zip » → « Metal Slug »
-    var title: String {
-        if let arcadeName, let full = ArcadeTitles.shared.title(for: arcadeName) {
+    private static func makeTitle(url: URL, console: Console) -> String {
+        if console.keepsArchives, let full = ArcadeTitles.shared.title(for: url.deletingPathExtension().lastPathComponent.lowercased()) {
             return Self.clean(full.components(separatedBy: " / ").first ?? full)
         }
         return Self.clean(url.deletingPathExtension().lastPathComponent)
@@ -254,52 +258,108 @@ final class GameLibrary: ObservableObject {
     init() {
         Storage.prepare()
         linkedFolders = LinkedFolders.restore()
+        loadIndex()
         refresh()
     }
 
-    func refresh() {
-        hasBIOS = Storage.hasBIOS
-        ps1BIOS = Storage.ps1BIOSFiles
-        var all: [Game] = []
-        var keys = Set<String>()
-        // Jeux de l'app d'abord, puis ceux des dossiers liés (un jeu présent des deux côtés n'apparaît qu'une fois)
-        for console in Console.allCases where console.available {
-            for game in scan(console.gamesDir, console: console, linked: false) where keys.insert(game.key).inserted {
-                all.append(game)
-            }
-        }
-        for root in linkedFolders {
-            for (console, dir) in LinkedFolders.consoleFolders(in: root) where console.available {
-                for game in scan(dir, console: console, linked: true) where keys.insert(game.key).inserted {
-                    all.append(game)
-                }
-            }
-        }
-        games = all.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+    /// Jeux par console (évite de refiltrer des milliers de jeux à chaque affichage)
+    @Published private(set) var gamesByConsole: [Console: [Game]] = [:]
+    @Published private(set) var isScanning = false
+    private var scanGeneration = 0
+
+    private func publish(_ list: [Game]) {
+        games = list
+        gamesByConsole = Dictionary(grouping: list, by: \.console)
     }
 
-    private func scan(_ dir: URL, console: Console, linked: Bool) -> [Game] {
-        // Fichiers cachés inclus : iCloud y range parfois les jeux pas encore téléchargés (« .X.chd.icloud »)
-        guard let enumerator = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: [.isDirectoryKey],
-                                                              options: []) else { return [] }
+    func games(for console: Console) -> [Game] { gamesByConsole[console] ?? [] }
+
+    /// Bibliothèque mémorisée : affichée tout de suite au lancement, puis mise à jour en arrière-plan
+    private static var indexURL: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("bibliotheque.json")
+    }
+
+    private func loadIndex() {
+        guard let data = try? Data(contentsOf: Self.indexURL),
+              let list = try? JSONDecoder().decode([Game].self, from: data) else { return }
+        publish(list)
+    }
+
+    /// Relit les dossiers en arrière-plan (des milliers de jeux sur iCloud : jamais sur le fil principal)
+    func refresh(then completion: (() -> Void)? = nil) {
+        hasBIOS = Storage.hasBIOS
+        ps1BIOS = Storage.ps1BIOSFiles
+        scanGeneration += 1
+        let generation = scanGeneration
+        let linked = linkedFolders
+        isScanning = true
+        Task.detached(priority: .utility) {
+            let report: @Sendable (Int) -> Void = { count in
+                Task { @MainActor in
+                    guard generation == self.scanGeneration else { return }
+                    self.progressText = "Analyse de tes dossiers… \(count) jeux trouvés"
+                }
+            }
+            let list = Self.scanAll(linked: linked, report: report)
+            if let data = try? JSONEncoder().encode(list) { try? data.write(to: Self.indexURL, options: .atomic) }
+            await MainActor.run {
+                guard generation == self.scanGeneration else { return }
+                self.publish(list)
+                self.isScanning = false
+                if self.progressText?.hasPrefix("Analyse") == true { self.progressText = nil }
+                completion?()
+            }
+        }
+    }
+
+    nonisolated static func scanAll(linked: [URL], report: @escaping (Int) -> Void) -> [Game] {
+        var all: [Game] = []
+        var keys = Set<String>()
+        var lastReport = Date()
+        func add(_ list: [Game]) {
+            for game in list where keys.insert(game.key).inserted { all.append(game) }
+            if Date().timeIntervalSince(lastReport) > 0.3 { lastReport = Date(); report(all.count) }
+        }
+        // Jeux de l'app d'abord, puis ceux des dossiers liés (un jeu présent des deux côtés n'apparaît qu'une fois)
+        for console in Console.allCases where console.available {
+            add(scan(console.gamesDir, console: console, linked: false))
+        }
+        for root in linked {
+            for (console, dir) in LinkedFolders.consoleFolders(in: root) where console.available {
+                add(scan(dir, console: console, linked: true))
+            }
+        }
+        return all.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+    }
+
+    nonisolated private static func scan(_ dir: URL, console: Console, linked: Bool) -> [Game] {
+        // Fichiers cachés inclus : iCloud y range parfois les jeux pas encore téléchargés (« .X.chd.icloud »).
+        // Les propriétés iCloud sont lues en même temps que la liste (pas un accès disque de plus par fichier).
+        let keys: [URLResourceKey] = [.isDirectoryKey, .isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]
+        guard let enumerator = FileManager.default.enumerator(at: dir, includingPropertiesForKeys: keys, options: []) else { return [] }
         var extensions = console.extensions
         // Dans un dossier lié, les cartouches zippées se lancent directement (extraites à la volée)
         if linked && console.isCartridge { extensions.formUnion(["zip", "7z"]) }
         var found: [Game] = []
         var referenced = Set<String>() // fichiers déjà listés dans un .m3u
         for case let raw as URL in enumerator {
+            let values = try? raw.resourceValues(forKeys: Set(keys))
             if raw.lastPathComponent.hasPrefix(".") && !CloudFile.isPlaceholder(raw) {
-                if (try? raw.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { enumerator.skipDescendants() }
+                if values?.isDirectory == true { enumerator.skipDescendants() }
                 continue
             }
+            if values?.isDirectory == true { continue }
             let url = CloudFile.realURL(raw)
             let ext = url.pathExtension.lowercased()
             guard extensions.contains(ext) else { continue }
             if console == .neogeo && url.lastPathComponent.lowercased() == "neogeo.zip" { continue } // BIOS
             var game = Game(url: url, console: console, consoleRoot: dir)
             game.isLinked = linked
-            game.inCloud = CloudFile.isPlaceholder(raw) || (linked && CloudFile.isInCloud(url))
-            if !game.inCloud { game.missingTracks = DiscSheet.missingFiles(for: url) }
+            game.inCloud = CloudFile.isPlaceholder(raw)
+                || (values?.isUbiquitousItem == true && values?.ubiquitousItemDownloadingStatus == .notDownloaded)
+            // Dossier lié : on ne lit pas le contenu des .cue (ça forcerait des téléchargements) ;
+            // les pistes sont contrôlées au lancement.
+            if !linked { game.missingTracks = DiscSheet.missingFiles(for: url) }
             found.append(game)
             if ext == "m3u", !game.inCloud, let text = try? String(contentsOf: url, encoding: .utf8) {
                 text.split(whereSeparator: \.isNewline).forEach {
@@ -319,21 +379,24 @@ final class GameLibrary: ObservableObject {
             return
         }
         linkedFolders = LinkedFolders.folders
-        refresh()
         guard let root = linkedFolders.first(where: { $0.standardizedFileURL.path == url.standardizedFileURL.path }) ?? linkedFolders.last else { return }
-        let mapping = LinkedFolders.consoleFolders(in: root)
-        var lines: [String] = []
-        for (console, dir) in mapping {
-            let count = games.filter { $0.isLinked && $0.console == console && $0.consoleRoot.standardizedFileURL.path == dir.standardizedFileURL.path }.count
-            let suffix = console.available ? "\(count) jeu\(count > 1 ? "x" : "")" : "console pas encore disponible"
-            lines.append("• \(dir.lastPathComponent) → \(console.name) : \(suffix)")
+        refresh { [weak self] in
+            guard let self else { return }
+            let mapping = LinkedFolders.consoleFolders(in: root)
+            var lines: [String] = []
+            for (console, dir) in mapping {
+                let path = dir.standardizedFileURL.path
+                let count = self.games(for: console).filter { $0.isLinked && $0.consoleRoot.standardizedFileURL.path == path }.count
+                let suffix = console.available ? "\(count) jeu\(count > 1 ? "x" : "")" : "console pas encore disponible"
+                lines.append("• \(dir.lastPathComponent) → \(console.name) : \(suffix)")
+            }
+            let unknown = LinkedFolders.unknownFolders(in: root)
+            var message = mapping.isEmpty
+                ? "Aucun dossier de console reconnu dans « \(root.lastPathComponent) ».\n\nNoms reconnus : dreamcast, psx, ps2, snes, megadrive, gba, gb, gbc, neogeo, fbneo, arcade…"
+                : "Dossier « \(root.lastPathComponent) » lié. Les jeux restent où ils sont, rien n'est copié.\n\n" + lines.joined(separator: "\n")
+            if !unknown.isEmpty { message += "\n\nIgnorés : " + unknown.joined(separator: ", ") }
+            self.lastImportMessage = message
         }
-        let unknown = LinkedFolders.unknownFolders(in: root)
-        var message = mapping.isEmpty
-            ? "Aucun dossier de console reconnu dans « \(root.lastPathComponent) ».\n\nNoms reconnus : dreamcast, psx, ps2, snes, megadrive, gba, gb, gbc, neogeo, fbneo, arcade…"
-            : "Dossier « \(root.lastPathComponent) » lié. Les jeux restent où ils sont, rien n'est copié.\n\n" + lines.joined(separator: "\n")
-        if !unknown.isEmpty { message += "\n\nIgnorés : " + unknown.joined(separator: ", ") }
-        lastImportMessage = message
     }
 
     func unlink(_ url: URL) {
@@ -394,6 +457,10 @@ final class GameLibrary: ObservableObject {
                     defer { watcher.cancel() }
                     try CloudFile.download(file, cancellation: cancellation)
                 }
+                let missing = DiscSheet.missingFiles(for: game.url)
+                if !missing.isEmpty {
+                    throw CHDConverter.InPlaceError.message("Il manque des pistes pour \(game.title) : \(missing.joined(separator: ", ")).")
+                }
                 var ready = game
                 if needsExtraction {
                     update("Extraction de la ROM…", nil)
@@ -418,10 +485,12 @@ final class GameLibrary: ObservableObject {
     func cancelPreparation() { preparingCancellation?.cancel() }
 
     /// Remet à jour l'icône « nuage » d'un jeu après téléchargement ou libération
-    private func refreshCloudState(of game: Game) {
+    private func refreshCloudState(of game: Game, forceCloud: Bool = false) {
         guard let index = games.firstIndex(where: { $0.id == game.id }) else { return }
-        games[index].inCloud = CloudFile.isInCloud(game.url)
-        if !games[index].inCloud { games[index].missingTracks = DiscSheet.missingFiles(for: game.url) }
+        var list = games
+        list[index].inCloud = forceCloud || CloudFile.isInCloud(game.url)
+        if !list[index].inCloud { list[index].missingTracks = DiscSheet.missingFiles(for: game.url) }
+        publish(list)
     }
 
     /// Renvoie le jeu (et ses pistes) dans le nuage : il reste dans la bibliothèque, la place est libérée
@@ -432,8 +501,7 @@ final class GameLibrary: ObservableObject {
             let size = CloudFile.size(file)
             if CloudFile.evict(file) { freed += size }
         }
-        refreshCloudState(of: game)
-        if let index = games.firstIndex(where: { $0.id == game.id }) { games[index].inCloud = true }
+        refreshCloudState(of: game, forceCloud: freed > 0)
         lastImportMessage = freed > 0
             ? "\(game.title) est retourné dans iCloud : \(ByteCountFormatter.string(fromByteCount: freed, countStyle: .file)) libérés. Il se retéléchargera au prochain lancement."
             : "Rien à libérer pour \(game.title) (le jeu n'est pas sur l'iPhone ou n'est pas dans iCloud)."
