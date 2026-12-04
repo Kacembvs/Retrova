@@ -70,6 +70,10 @@ struct ConsoleSettingsPage: View {
                             kind: .choice(cores.map { SettingOption(value: $0.rawValue, label: $0.displayName) }, $coreRaw))
             ]))
         }
+        // PS2 confiée à l'app ARMSX2 : ses réglages se font dans ARMSX2
+        if console.core?.isExternal == true {
+            return list + [armsx2Section]
+        }
         list.append(SettingSection(id: "image", title: "Image",
                                    footer: "CRT : lignes de balayage, masque de phosphores et légère courbure, comme sur une télé d'époque. Définition d'origine de la \(console.name) : \(nativeText).",
                                    items: [
@@ -151,6 +155,33 @@ struct ConsoleSettingsPage: View {
         default:
             return []
         }
+    }
+
+    /// PS2 dans l'app ARMSX2 : état, vérification des jeux visibles, marche à suivre
+    private var armsx2Section: SettingSection {
+        let known = ExternalEmulators.knownGames
+        let syncText: String
+        if let known, let date = ExternalEmulators.lastSync {
+            syncText = "\(GameAccessibility.count(known.count)) vus le \(date.formatted(date: .abbreviated, time: .shortened))"
+        } else {
+            syncText = "Jamais vérifié"
+        }
+        return SettingSection(id: "armsx2", title: "ARMSX2",
+                              footer: "Une fois pour toutes, dans l'app ARMSX2 : ajoute ton BIOS PS2, puis ton dossier de jeux PS2 (le même que dans Rétrova) dans les dossiers externes, et active le JIT avec StikDebug pour ARMSX2. Ensuite, « Jouer » dans Rétrova ouvre directement le jeu dans ARMSX2. Ses réglages (définition, etc.) se font dans ARMSX2.",
+                              items: [
+            SettingItem(id: "armsx2Status",
+                        title: ExternalEmulators.armsx2Installed ? "App ARMSX2 installée" : "App ARMSX2 introuvable",
+                        subtitle: ExternalEmulators.armsx2Installed ? nil : "Installe-la depuis armsx2.net (comme Rétrova)",
+                        icon: ExternalEmulators.armsx2Installed ? "checkmark.seal.fill" : "exclamationmark.triangle.fill",
+                        tint: ExternalEmulators.armsx2Installed ? DS.Palette.success : DS.Palette.warning,
+                        kind: .run { if !ExternalEmulators.armsx2Installed { UIApplication.shared.open(ExternalEmulators.armsx2Website) } }),
+            SettingItem(id: "armsx2Sync", title: "Vérifier les jeux visibles dans ARMSX2", subtitle: syncText,
+                        icon: "arrow.triangle.2.circlepath", enabled: ExternalEmulators.armsx2Installed,
+                        kind: .run {
+                            guard let url = ExternalEmulators.libraryRequestURL else { return }
+                            UIApplication.shared.open(url)
+                        })
+        ])
     }
 
     /// Rendu 3D de Flycast (Dreamcast, Naomi, Atomiswave)

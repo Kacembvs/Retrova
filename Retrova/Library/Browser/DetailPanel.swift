@@ -79,6 +79,8 @@ struct DetailPanel: View {
     }
 
     private func playButton(_ game: Game) -> some View {
-        PrimaryButton(title: game.inCloud ? "Télécharger et jouer" : "Jouer", icon: "play.fill") { onPlay(game) }
+        let external = game.console.core?.isExternal == true
+        let title = external ? "Jouer dans ARMSX2" : (game.inCloud ? "Télécharger et jouer" : "Jouer")
+        return PrimaryButton(title: title, icon: external ? "arrow.up.forward.app" : "play.fill") { onPlay(game) }
     }
 }

@@ -679,6 +679,19 @@
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>stikdebug</string>
+		<string>armsx2</string>
+	</array>
+	<!-- Retour d'ARMSX2 vers Rétrova (liste de ses jeux PS2) -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.kacembvs.retrova</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>retrova</string>
+			</array>
+		</dict>
 	</array>
 	<key>GCSupportsControllerUserInteraction</key>
 	<true/>

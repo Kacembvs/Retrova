@@ -87,6 +87,11 @@ final class AppRouter: ObservableObject {
     // MARK: Ouverture depuis l'app Fichiers
 
     func openExternal(_ url: URL) {
+        // Réponse d'ARMSX2 (liste des jeux qu'il voit)
+        if let count = ExternalEmulators.handleCallback(url) {
+            library.lastImportMessage = "ARMSX2 voit \(GameAccessibility.count(count)). Les jeux PS2 qu'il ne voit pas sont signalés avant le lancement."
+            return
+        }
         guard url.isFileURL else { return }
         // Une partie est en cours : on ne la coupe pas sans que le joueur l'ait quittée (sauvegardes)
         guard playing == nil else {
@@ -123,6 +128,7 @@ final class AppRouter: ObservableObject {
             library.lastImportMessage = "Il manque des pistes pour \(game.title) : \(game.missingTracks.joined(separator: ", ")).\n\nAjoute plutôt le dossier qui contient le .cue et ses .bin."
             return
         }
+        if game.console.core?.isExternal == true { launchInARMSX2(game); return }
         refreshJIT()
         guard !game.console.needsJIT || jitEnabled else { enableJIT(); return }
         guard library.preparing == nil else { return }
@@ -134,6 +140,28 @@ final class AppRouter: ObservableObject {
     }
 
     func refreshJIT() { jitEnabled = RetrovaIsJITEnabled() }
+
+    // MARK: PS2 dans ARMSX2
+
+    /// Le jeu est téléchargé d'iCloud si besoin, puis confié à l'app ARMSX2 par son lien officiel
+    private func launchInARMSX2(_ game: Game) {
+        ExternalEmulators.refreshAvailability()
+        guard ExternalEmulators.armsx2Installed else {
+            library.lastImportMessage = "L'app ARMSX2 n'est pas installée. Installe-la (armsx2.net), ajoute-y ton BIOS PS2 et ton dossier de jeux PS2, puis reviens. Sinon, choisis Play! dans Réglages › PlayStation 2."
+            return
+        }
+        if let known = ExternalEmulators.knownGames, !known.contains(game.fileName) {
+            library.lastImportMessage = "ARMSX2 ne voit pas « \(game.fileName) ». Dans ARMSX2, ajoute le dossier qui contient ce jeu (dossiers externes), puis vérifie à nouveau dans Réglages › PlayStation 2."
+            return
+        }
+        guard library.preparing == nil else { return }
+        FocusFeedback.shared.confirmed()
+        Task {
+            guard let ready = await library.prepareForLaunch(game), let url = ExternalEmulators.launchURL(for: ready) else { return }
+            GameStatsStore.shared.recordSession(ready, seconds: 0)
+            await UIApplication.shared.open(url)
+        }
+    }
 
     /// Demande à StikDebug d'activer le JIT sur CETTE instance de Rétrova (pid), avec universal.js,
     /// puis StikDebug nous ramène dans l'app.

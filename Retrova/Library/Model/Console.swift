@@ -35,14 +35,15 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     var available: Bool { !installedCores.isEmpty }
 
     /// Consoles qui ont besoin du JIT (StikDebug) sur iOS
-    var needsJIT: Bool { self == .dreamcast || self == .naomi || self == .ps2 }
+    /// (Avec ARMSX2, c'est l'app ARMSX2 qui demande le JIT, pas Rétrova.)
+    var needsJIT: Bool { self == .dreamcast || self == .naomi || (self == .ps2 && core != .armsx2) }
 
     /// Moteurs capables de faire tourner la console, le conseillé en premier
     var cores: [EmulatorCore] {
         switch self {
         case .dreamcast, .naomi: return [.flycast]
         case .ps1: return [.beetlePSX, .pcsxRearmed]
-        case .ps2: return [.play]
+        case .ps2: return [.armsx2, .play]
         case .snes: return [.snes9x]
         case .megadrive, .mastersystem, .gamegear: return [.genesisPlusGX]
         case .gba, .gbc, .gb: return [.mgba]
@@ -186,7 +187,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .gba: return "gba_bios.bin (facultatif)"
         case .neogeo: return "neogeo.zip (obligatoire)"
         case .naomi: return "naomi.zip, awbios.zip (obligatoires)"
-        case .ps2: return "aucun (BIOS intégré de Play!)"
+        case .ps2: return core == .armsx2 ? "BIOS PS2 à ajouter dans l'app ARMSX2" : "aucun (BIOS intégré de Play!)"
         default: return "aucun"
         }
     }
@@ -197,7 +198,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
 
 /// Moteurs d'émulation (cœurs libretro) intégrés à Rétrova
 enum EmulatorCore: String, CaseIterable, Identifiable {
-    case flycast, beetlePSX, pcsxRearmed, play, snes9x, genesisPlusGX, mgba, fbneo
+    case flycast, beetlePSX, pcsxRearmed, play, armsx2, snes9x, genesisPlusGX, mgba, fbneo
 
     var id: String { rawValue }
 
@@ -207,6 +208,7 @@ enum EmulatorCore: String, CaseIterable, Identifiable {
         case .beetlePSX: return "BeetlePSXHW"
         case .pcsxRearmed: return "PCSXReARMed"
         case .play: return "Play"
+        case .armsx2: return "ARMSX2"
         case .snes9x: return "Snes9x"
         case .genesisPlusGX: return "GenesisPlusGX"
         case .mgba: return "mGBA"
@@ -220,6 +222,7 @@ enum EmulatorCore: String, CaseIterable, Identifiable {
         case .beetlePSX: return "Beetle PSX HW"
         case .pcsxRearmed: return "PCSX ReARMed"
         case .play: return "Play!"
+        case .armsx2: return "ARMSX2"
         case .snes9x: return "Snes9x"
         case .genesisPlusGX: return "Genesis Plus GX"
         case .mgba: return "mGBA"
@@ -231,11 +234,17 @@ enum EmulatorCore: String, CaseIterable, Identifiable {
         switch self {
         case .beetlePSX: return "Le plus fidèle (Mednafen), rendu 3D en haute définition. Demande un vrai BIOS."
         case .pcsxRearmed: return "Léger et rapide, BIOS de remplacement intégré, un peu moins fidèle."
+        case .armsx2: return "PCSX2 pour iPhone, de loin le plus fidèle et le plus rapide. Les jeux s'ouvrent dans l'app ARMSX2, installée à côté de Rétrova, qui demande un BIOS PS2 et le JIT."
+        case .play: return "Intégré à Rétrova, sans BIOS, mais lent et peu compatible."
         default: return ""
         }
     }
 
+    /// Émulateur indépendant : Rétrova lui confie le jeu (comme ES-DE avec un émulateur « standalone »)
+    var isExternal: Bool { self == .armsx2 }
+
     var isInstalled: Bool {
+        if self == .armsx2 { return ExternalEmulators.armsx2Installed }
         guard let dir = Bundle.main.privateFrameworksPath else { return true }
         return FileManager.default.fileExists(atPath: "\(dir)/\(framework).framework/\(framework)")
     }

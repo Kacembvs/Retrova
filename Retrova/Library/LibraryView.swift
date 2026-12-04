@@ -75,7 +75,9 @@ struct LibraryView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             router.refreshJIT()
+            ExternalEmulators.refreshAvailability()
         }
+        .onAppear { ExternalEmulators.refreshAvailability() }
         .preferredColorScheme(.dark)
     }
 }
