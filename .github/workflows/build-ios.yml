@@ -172,6 +172,20 @@ jobs:
           zip -qry Retrova.ipa Payload
           ls -lh Retrova.ipa
 
+      - name: Vérifier le contenu de l'IPA
+        run: |
+          APP="Payload/Retrova.app"
+          echo "Moteurs intégrés :"; ls "$APP/Frameworks"
+          KIT="$APP/Frameworks/ARMSX2iOS.framework"
+          if [ -d "$KIT" ]; then
+            du -sh "$KIT"
+            for f in ARMSX2iOS Info.plist default.metallib GameIndex.yaml; do
+              test -e "$KIT/$f" && echo "PS2 intégrée : $f présent" || { echo "::error title=PS2 intégrée::$f absent du framework"; exit 1; }
+            done
+          else
+            echo "::warning title=PS2 intégrée::ARMSX2iOS.framework absent (pas encore construit) : la PS2 passe par l'app ARMSX2 ou Play!"
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: Retrova-ipa
