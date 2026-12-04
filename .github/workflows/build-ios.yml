@@ -49,6 +49,7 @@ jobs:
 
       - name: Build Super Nintendo core (Snes9x)
         if: steps.cache-snes9x.outputs.cache-hit != 'true'
+        continue-on-error: true
         run: bash scripts/build_libretro_core.sh snes9x
 
       - name: Cache Mega Drive / Master System core
@@ -60,6 +61,7 @@ jobs:
 
       - name: Build Mega Drive / Master System core (GenesisPlusGX)
         if: steps.cache-genesis.outputs.cache-hit != 'true'
+        continue-on-error: true
         run: bash scripts/build_libretro_core.sh genesis
 
       - name: Cache Game Boy Advance core
@@ -71,6 +73,7 @@ jobs:
 
       - name: Build Game Boy Advance core (mGBA)
         if: steps.cache-mgba.outputs.cache-hit != 'true'
+        continue-on-error: true
         run: bash scripts/build_libretro_core.sh mgba
 
       - name: Cache Neo Geo core
@@ -82,7 +85,21 @@ jobs:
 
       - name: Build Neo Geo core (FBNeoNeoGeo)
         if: steps.cache-fbneo-neogeo.outputs.cache-hit != 'true'
+        continue-on-error: true
         run: bash scripts/build_libretro_core.sh fbneo-neogeo
+
+      - name: Cache PS2 core
+        id: cache-play
+        uses: actions/cache@v4
+        with:
+          path: Vendor/Play.framework
+          key: play-ios-${{ hashFiles('scripts/build_play_ios.sh', 'patches/play-*.patch') }}
+
+      - name: Build PS2 core (Play!)
+        if: steps.cache-play.outputs.cache-hit != 'true'
+        continue-on-error: true   # si Play! échoue, l'app sort quand même (PS2 masquée)
+        timeout-minutes: 70
+        run: bash scripts/build_play_ios.sh
 
       - name: Cache CHD/7z library
         id: cache-chd
@@ -103,7 +120,18 @@ jobs:
         run: brew install xcodegen
 
       - name: Generate Xcode project
-        run: xcodegen generate
+        run: |
+          # Un cœur qui n'a pas pu être construit est retiré : sa console reste masquée dans l'app
+          python3 - <<'PY'
+          import os, re
+          s = open("project.yml").read()
+          for name in re.findall(r"framework: (Vendor/[A-Za-z0-9]+\.framework)", s):
+              if not os.path.isdir(name):
+                  print("Cœur absent, retiré :", name)
+                  s = re.sub(r"      - framework: " + re.escape(name) + r"\n(        .*\n)*", "", s)
+          open("project.yml", "w").write(s)
+          PY
+          xcodegen generate
 
       - name: Build app (unsigned)
         run: |

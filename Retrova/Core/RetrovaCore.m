@@ -1053,7 +1053,7 @@ static bool environment(unsigned cmd, void *data)
         gCore.set_controller_port_device(port, port == 0 ? RETRO_DEVICE_JOYPAD : RETRO_DEVICE_NONE);
     retrovaLog("Ports manette déclarés (port 1 = manette)");
     // Les fautes mémoire volontaires ne concernent que les cœurs à JIT (Flycast)
-    if (self.requiresJIT) installMachFaultBridge();
+    if (self.requiresJIT && coreIs("Flycast")) installMachFaultBridge();
     [self startAudioWithRate:av.timing.sample_rate > 0 ? av.timing.sample_rate : 44100];
 
     self.running = YES;

@@ -8,7 +8,7 @@ struct TouchControlsView: View {
     @AppStorage(SettingKey.controlsScale) private var scale = 1.0
 
     /// Consoles avec stick analogique
-    private var hasStick: Bool { console == .dreamcast || console == .ps1 }
+    private var hasStick: Bool { console == .dreamcast || console == .ps1 || console == .ps2 }
     /// Boutons de tranche simples (L/R) plutôt que des gâchettes analogiques
     private var hasShoulders: Bool { console == .snes || console == .gba }
     private var hasSelect: Bool { console != .dreamcast && console != .megadrive }
@@ -19,16 +19,16 @@ struct TouchControlsView: View {
             let landscape = geo.size.width > geo.size.height
             ZStack {
                 // Gâchettes / boutons de tranche
-                if console == .dreamcast || console == .ps1 || hasShoulders {
+                if hasStick || hasShoulders {
                     VStack {
                         HStack(alignment: .top) {
                             VStack(spacing: 8) {
                                 if hasShoulders {
                                     PadButton(label: "L", button: .shoulderL, size: CGSize(width: 86, height: 40), shape: .rounded)
                                 } else {
-                                    TriggerButton(label: console == .ps1 ? "L2" : "L", right: false)
+                                    TriggerButton(label: (console == .ps1 || console == .ps2) ? "L2" : "L", right: false)
                                 }
-                                if console == .ps1 { PadButton(label: "L1", button: .shoulderL, size: CGSize(width: 86, height: 34), shape: .rounded) }
+                                if (console == .ps1 || console == .ps2) { PadButton(label: "L1", button: .shoulderL, size: CGSize(width: 86, height: 34), shape: .rounded) }
                             }
                             .scaleEffect(scale, anchor: .topLeading)
                             Spacer()
@@ -36,9 +36,9 @@ struct TouchControlsView: View {
                                 if hasShoulders {
                                     PadButton(label: "R", button: .shoulderR, size: CGSize(width: 86, height: 40), shape: .rounded)
                                 } else {
-                                    TriggerButton(label: console == .ps1 ? "R2" : "R", right: true)
+                                    TriggerButton(label: (console == .ps1 || console == .ps2) ? "R2" : "R", right: true)
                                 }
-                                if console == .ps1 { PadButton(label: "R1", button: .shoulderR, size: CGSize(width: 86, height: 34), shape: .rounded) }
+                                if (console == .ps1 || console == .ps2) { PadButton(label: "R1", button: .shoulderR, size: CGSize(width: 86, height: 34), shape: .rounded) }
                             }
                             .scaleEffect(scale, anchor: .topTrailing)
                         }
@@ -150,7 +150,7 @@ struct FaceButtons: View {
         default:
             // Même position physique partout :
             // Dreamcast Y/X/B/A, PlayStation △/□/○/✕, Super Nintendo X/Y/A/B (haut/gauche/droite/bas)
-            let ps = console == .ps1
+            let ps = (console == .ps1 || console == .ps2)
             let snes = console == .snes
             VStack(spacing: 4) {
                 PadButton(label: ps ? "△" : (snes ? "X" : "Y"), button: .faceTop, color: ps ? .green : (snes ? .blue : .yellow))

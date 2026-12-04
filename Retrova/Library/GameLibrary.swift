@@ -20,7 +20,12 @@ enum Console: String, CaseIterable, Identifiable {
         }
     }
 
-    var available: Bool { !coreName.isEmpty }
+    /// Console jouable : son moteur est intégré à cette version de l'app
+    var available: Bool {
+        guard !coreName.isEmpty else { return false }
+        guard let dir = Bundle.main.privateFrameworksPath else { return true }
+        return FileManager.default.fileExists(atPath: "\(dir)/\(coreName).framework/\(coreName)")
+    }
 
     /// Consoles qui ont besoin du JIT (StikDebug) sur iOS
     var needsJIT: Bool { self == .dreamcast || self == .ps2 }
@@ -34,6 +39,7 @@ enum Console: String, CaseIterable, Identifiable {
         case .megadrive: return "GenesisPlusGX"
         case .gba: return "mGBA"
         case .neogeo: return "FBNeoNeoGeo"
+        case .ps2: return "Play"
         default: return ""
         }
     }
@@ -59,7 +65,7 @@ enum Console: String, CaseIterable, Identifiable {
         switch self {
         case .dreamcast: return ["chd", "cdi", "gdi", "cue", "m3u", "iso"]
         case .ps1: return ["chd", "cue", "pbp", "m3u", "iso", "img", "ccd", "mds"]
-        case .ps2: return ["chd", "iso", "cso", "bin", "cue"]
+        case .ps2: return ["chd", "iso", "cso", "isz", "cue", "elf"]
         case .snes: return ["sfc", "smc", "fig", "swc", "bs"]
         case .megadrive: return ["md", "gen", "smd", "bin", "sms", "gg", "sg", "68k"]
         case .gba: return ["gba", "gb", "gbc", "sgb"]
@@ -107,6 +113,7 @@ enum Console: String, CaseIterable, Identifiable {
         case .ps1: return "scph5501.bin… (facultatif)"
         case .gba: return "gba_bios.bin (facultatif)"
         case .neogeo: return "neogeo.zip (obligatoire)"
+        case .ps2: return "aucun (BIOS intégré de Play!)"
         case .megadrive: return "aucun"
         case .snes: return "aucun"
         default: return "à venir"

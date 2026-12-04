@@ -96,7 +96,7 @@ enum Storage {
     }
 
     /// Consoles qui n'ont besoin d'aucun BIOS
-    static func needsNoBIOS(_ console: Console) -> Bool { console == .snes || console == .megadrive }
+    static func needsNoBIOS(_ console: Console) -> Bool { console == .snes || console == .megadrive || console == .ps2 }
 
     static var hasBIOS: Bool {
         fm.fileExists(atPath: bios.appendingPathComponent("dc_boot.bin").path)

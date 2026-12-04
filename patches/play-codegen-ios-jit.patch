@@ -1,0 +1,271 @@
+diff --git a/include/MemoryFunction.h b/include/MemoryFunction.h
+index fca4a0f..eb1dba1 100644
+--- a/include/MemoryFunction.h
++++ b/include/MemoryFunction.h
+@@ -1,6 +1,8 @@
+ #pragma once
+ 
+ #include "Types.h"
++#include <cstdint>
++#include <cstddef>
+ 
+ #if defined(__EMSCRIPTEN__)
+ #include <emscripten/bind.h>
+@@ -27,6 +29,8 @@ public:
+ 	size_t GetSize() const;
+ 
+ 	void BeginModify();
++	//! Écrit un pointeur dans le code (liaison de blocs), via le mappage RW si besoin
++	void PatchPointer(size_t offset, uintptr_t value);
+ 	void EndModify();
+ 
+ 	CMemoryFunction CreateInstance();
+@@ -37,6 +41,7 @@ private:
+ 
+ 	void* m_code;
+ 	size_t m_size;
++	void* m_rw = nullptr; // mappage RW du code (JIT iOS 26+), sinon nullptr
+ #if defined(__EMSCRIPTEN__)
+ 	emscripten::val m_wasmModule;
+ #endif
+diff --git a/src/MemoryFunction.cpp b/src/MemoryFunction.cpp
+index 73a3dab..cb1a9de 100644
+--- a/src/MemoryFunction.cpp
++++ b/src/MemoryFunction.cpp
+@@ -1,4 +1,5 @@
+ #include <stdlib.h>
++#include <stdio.h>
+ #include <string.h>
+ #include <assert.h>
+ #include <algorithm>
+@@ -35,6 +36,140 @@
+ 	#define MEMFUNC_USE_MMAP
+ #endif
+ 
++#if defined(MEMFUNC_USE_MACHVM) && TARGET_OS_IPHONE
++// Rétrova : JIT sur iOS 26+ (TXM). Le débogueur (StikDebug, script universal.js) prépare
++// une grande région exécutable (brk #0xf00d, x16 = 1) ; on l'écrit via un second mappage RW.
++#define MEMFUNC_IOS_TXM_ARENA
++#include <mach/mach.h>
++#include <sys/sysctl.h>
++#include <mutex>
++#include <map>
++
++extern "C" __attribute__((noinline, naked)) void* retrova_play_jit26_prepare_region(void* addr, size_t len)
++{
++	__asm__("mov x16, #1 \n"
++	        "brk #0xf00d \n"
++	        "ret");
++}
++
++namespace
++{
++	int IosMajorVersion()
++	{
++		char buf[32] = {};
++		size_t len = sizeof(buf) - 1;
++		if(sysctlbyname("kern.osproductversion", buf, &len, nullptr, 0) != 0) return 0;
++		return atoi(buf);
++	}
++
++	struct JitArena
++	{
++		uint8_t* rx = nullptr;
++		uint8_t* rw = nullptr;
++		size_t size = 0;
++		std::map<size_t, size_t> freeBlocks; // offset -> taille
++	};
++
++	constexpr size_t ARENA_SIZE = 128 * 1024 * 1024;
++	constexpr int MAX_ARENAS = 4;
++	JitArena g_arenas[MAX_ARENAS];
++	int g_arenaCount = 0;
++	std::mutex g_arenaMutex;
++	int g_txmState = -1; // -1 inconnu, 0 non, 1 oui
++
++	bool UseTxm()
++	{
++		if(g_txmState < 0)
++		{
++			const char* mode = getenv("RETROVA_JIT_MODE");
++			if(mode && strcmp(mode, "legacy") == 0) g_txmState = 0;
++			else if(mode && strcmp(mode, "txm") == 0) g_txmState = 1;
++			else g_txmState = IosMajorVersion() >= 26 ? 1 : 0;
++		}
++		return g_txmState == 1;
++	}
++
++	bool AddArena()
++	{
++		if(g_arenaCount >= MAX_ARENAS) return false;
++		void* rx = retrova_play_jit26_prepare_region(nullptr, ARENA_SIZE);
++		if(rx == nullptr || reinterpret_cast<uintptr_t>(rx) == 0xE0000069) return false;
++		vm_address_t rw = 0;
++		vm_prot_t curProt, maxProt;
++		if(vm_remap(mach_task_self(), &rw, ARENA_SIZE, 0, VM_FLAGS_ANYWHERE, mach_task_self(),
++		            reinterpret_cast<vm_address_t>(rx), FALSE, &curProt, &maxProt, VM_INHERIT_NONE) != KERN_SUCCESS)
++			return false;
++		if(vm_protect(mach_task_self(), rw, ARENA_SIZE, FALSE, VM_PROT_READ | VM_PROT_WRITE) != KERN_SUCCESS)
++			return false;
++		auto& arena = g_arenas[g_arenaCount++];
++		arena.rx = reinterpret_cast<uint8_t*>(rx);
++		arena.rw = reinterpret_cast<uint8_t*>(rw);
++		arena.size = ARENA_SIZE;
++		arena.freeBlocks[0] = ARENA_SIZE;
++		return true;
++	}
++
++	// Premier bloc libre assez grand (alignement 16 octets)
++	bool ArenaAlloc(size_t size, void*& rx, void*& rw)
++	{
++		size = (size + 15) & ~static_cast<size_t>(15);
++		std::lock_guard<std::mutex> lock(g_arenaMutex);
++		for(int attempt = 0; attempt < 2; attempt++)
++		{
++			for(int i = 0; i < g_arenaCount; i++)
++			{
++				auto& arena = g_arenas[i];
++				for(auto it = arena.freeBlocks.begin(); it != arena.freeBlocks.end(); ++it)
++				{
++					if(it->second < size) continue;
++					size_t offset = it->first;
++					size_t remaining = it->second - size;
++					arena.freeBlocks.erase(it);
++					if(remaining) arena.freeBlocks[offset + size] = remaining;
++					rx = arena.rx + offset;
++					rw = arena.rw + offset;
++					return true;
++				}
++			}
++			if(!AddArena()) return false;
++		}
++		return false;
++	}
++
++	void ArenaFree(void* rx, size_t size)
++	{
++		size = (size + 15) & ~static_cast<size_t>(15);
++		std::lock_guard<std::mutex> lock(g_arenaMutex);
++		for(int i = 0; i < g_arenaCount; i++)
++		{
++			auto& arena = g_arenas[i];
++			auto p = reinterpret_cast<uint8_t*>(rx);
++			if(p < arena.rx || p >= arena.rx + arena.size) continue;
++			size_t offset = p - arena.rx;
++			auto next = arena.freeBlocks.lower_bound(offset);
++			// fusion avec le bloc libre suivant
++			if(next != arena.freeBlocks.end() && next->first == offset + size)
++			{
++				size += next->second;
++				next = arena.freeBlocks.erase(next);
++			}
++			// fusion avec le bloc libre précédent
++			if(next != arena.freeBlocks.begin())
++			{
++				auto prev = std::prev(next);
++				if(prev->first + prev->second == offset)
++				{
++					prev->second += size;
++					return;
++				}
++			}
++			arena.freeBlocks[offset] = size;
++			return;
++		}
++	}
++}
++#endif
++
+ #if defined(MEMFUNC_USE_WIN32)
+ #include <windows.h>
+ #elif defined(MEMFUNC_USE_MACHVM)
+@@ -83,13 +218,33 @@ EM_JS(emscripten::EM_VAL, WasmCreateModule, (uintptr_t code, uintptr_t size),
+ CMemoryFunction::CMemoryFunction()
+ : m_code(nullptr)
+ , m_size(0)
++, m_rw(nullptr)
+ {
+ 
+ }
+ 
+ CMemoryFunction::CMemoryFunction(const void* code, size_t size)
+ : m_code(nullptr)
++, m_rw(nullptr)
+ {
++#if defined(MEMFUNC_IOS_TXM_ARENA)
++	if(UseTxm())
++	{
++		void* rx = nullptr;
++		void* rw = nullptr;
++		if(!ArenaAlloc(size, rx, rw))
++		{
++			fprintf(stderr, "Retrova JIT: no executable memory (is StikDebug using universal.js?)\n");
++			abort();
++		}
++		memcpy(rw, code, size);
++		m_code = rx;
++		m_rw = rw;
++		m_size = size;
++		ClearCache();
++		return;
++	}
++#endif
+ #if defined(MEMFUNC_USE_WIN32)
+ 	m_size = size;
+ 	m_code = framework_aligned_alloc(size, BLOCK_ALIGN);
+@@ -159,6 +314,16 @@ void CMemoryFunction::Reset()
+ {
+ 	if(m_code != nullptr)
+ 	{
++#if defined(MEMFUNC_IOS_TXM_ARENA)
++		if(m_rw != nullptr)
++		{
++			ArenaFree(m_code, m_size);
++			m_code = nullptr;
++			m_rw = nullptr;
++			m_size = 0;
++			return;
++		}
++#endif
+ #if defined(MEMFUNC_USE_WIN32)
+ 		framework_aligned_free(m_code);
+ #elif defined(MEMFUNC_USE_MACHVM)
+@@ -186,6 +351,7 @@ CMemoryFunction& CMemoryFunction::operator =(CMemoryFunction&& rhs)
+ 	Reset();
+ 	std::swap(m_code, rhs.m_code);
+ 	std::swap(m_size, rhs.m_size);
++	std::swap(m_rw, rhs.m_rw);
+ #if defined(MEMFUNC_USE_WASM)
+ 	std::swap(m_wasmModule, rhs.m_wasmModule);
+ #endif
+@@ -209,8 +375,22 @@ size_t CMemoryFunction::GetSize() const
+ 	return m_size;
+ }
+ 
++void CMemoryFunction::PatchPointer(size_t offset, uintptr_t value)
++{
++	if(m_rw != nullptr)
++	{
++		*reinterpret_cast<uintptr_t*>(reinterpret_cast<uint8*>(m_rw) + offset) = value;
++		ClearCache();
++		return;
++	}
++	BeginModify();
++	*reinterpret_cast<uintptr_t*>(reinterpret_cast<uint8*>(m_code) + offset) = value;
++	EndModify();
++}
++
+ void CMemoryFunction::BeginModify()
+ {
++	if(m_rw != nullptr) return;
+ #if defined(MEMFUNC_USE_MACHVM) && defined(MEMFUNC_MACHVM_STRICT_PROTECTION)
+ 	kern_return_t result = vm_protect(mach_task_self(), reinterpret_cast<vm_address_t>(m_code), m_size, 0, VM_PROT_READ | VM_PROT_WRITE);
+ 	assert(result == 0);
+@@ -221,6 +401,7 @@ void CMemoryFunction::BeginModify()
+ 
+ void CMemoryFunction::EndModify()
+ {
++	if(m_rw != nullptr) { ClearCache(); return; }
+ #if defined(MEMFUNC_USE_MACHVM) && defined(MEMFUNC_MACHVM_STRICT_PROTECTION)
+ 	kern_return_t result = vm_protect(mach_task_self(), reinterpret_cast<vm_address_t>(m_code), m_size, 0, VM_PROT_READ | VM_PROT_EXECUTE);
+ 	assert(result == 0);

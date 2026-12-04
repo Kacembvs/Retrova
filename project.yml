@@ -60,6 +60,10 @@ targets:
         embed: true
         link: false
         codeSign: false
+      - framework: Vendor/Play.framework
+        embed: true
+        link: false
+        codeSign: false
       - sdk: OpenGLES.framework
       - sdk: GLKit.framework
       - sdk: AVFoundation.framework
