@@ -163,6 +163,8 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .dreamcast: return ["cue", "gdi", "iso", "cdi"]
         case .ps1: return ["cue", "iso"]
+        // PS2 : .iso de DVD → CHD « DVD », .cue de CD → CHD « CD » (lus par ARMSX2)
+        case .ps2: return ["iso", "cue"]
         default: return []
         }
     }
@@ -171,7 +173,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     /// RVZ (format de Dolphin) pour les disques GameCube et Wii, que Dolphin lit directement
     var compressedFormat: CompressedFormat? {
         switch self {
-        case .dreamcast, .ps1: return .chd
+        case .dreamcast, .ps1, .ps2: return .chd
         case .gamecube, .wii: return GCKit.isEmbedded ? .rvz : nil
         default: return nil
         }

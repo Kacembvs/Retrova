@@ -27,7 +27,7 @@ extension GameLibrary {
                 let output = root.appendingPathComponent(name + ".chd")
                 let refs = DiscSheet.referencedFiles(in: sheet).map { sheet.deletingLastPathComponent().appendingPathComponent($0) }
                 let before = ([sheet] + refs).reduce(Int64(0)) { $0 + ((try? fm.attributesOfItem(atPath: $1.path)[.size] as? Int64) ?? 0) }
-                if let error = CHDConverter.convert(sheet, to: output, onProgress: { c, _ in report("Conversion CHD — \(name) : \(Int(c * 100)) %") }) {
+                if let error = CHDConverter.convert(sheet, to: output, console: console, onProgress: { c, _ in report("Conversion CHD — \(name) : \(Int(c * 100)) %") }) {
                     result.errors.append("\(sheet.lastPathComponent) : \(error)")
                 } else {
                     result.converted += 1

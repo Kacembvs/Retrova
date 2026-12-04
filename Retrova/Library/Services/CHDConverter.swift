@@ -13,14 +13,22 @@ enum CHDConverter {
         init(_ handler: @escaping (Double, Double) -> Void) { self.handler = handler }
     }
 
+    /// Image de DVD (.iso de PS2) : convertie en CHD « DVD » (secteurs de 2048 octets), que lit ARMSX2.
+    /// Les autres (.cue, .gdi, .cdi, .iso de CD) deviennent des CHD « CD ».
+    static func isDVD(_ file: URL, console: Console) -> Bool {
+        console == .ps2 && file.pathExtension.lowercased() == "iso"
+    }
+
     /// Convertit une image de disque en .chd. Renvoie nil si tout va bien, sinon le message d'erreur.
-    static func convert(_ sheet: URL, to output: URL, onProgress: @escaping (Double, Double) -> Void) -> String? {
+    static func convert(_ sheet: URL, to output: URL, console: Console,
+                        onProgress: @escaping (Double, Double) -> Void) -> String? {
         let box = ProgressBox(onProgress)
         let context = Unmanaged.passRetained(box).toOpaque()
         defer { Unmanaged<ProgressBox>.fromOpaque(context).release() }
         var err = [CChar](repeating: 0, count: 512)
         try? FileManager.default.removeItem(at: output)
-        let rc = retrova_chd_create_cd(sheet.path, output.path, { ctx, complete, ratio in
+        let create = isDVD(sheet, console: console) ? retrova_chd_create_dvd : retrova_chd_create_cd
+        let rc = create(sheet.path, output.path, { ctx, complete, ratio in
             guard let ctx else { return 1 }
             Unmanaged<ProgressBox>.fromOpaque(ctx).takeUnretainedValue().handler(complete, ratio)
             return 1
@@ -53,7 +61,7 @@ enum CHDConverter {
             if !DiscSheet.missingFiles(for: sheet).isEmpty { allOK = false; continue }
             let name = sheet.deletingPathExtension().lastPathComponent
             let output = console.gamesDir.appendingPathComponent(name + ".chd")
-            if let error = convert(sheet, to: output, onProgress: { complete, _ in
+            if let error = convert(sheet, to: output, console: console, onProgress: { complete, _ in
                 progress("Conversion CHD — \(name) : \(Int(complete * 100)) %")
             }) {
                 allOK = false
@@ -133,7 +141,7 @@ enum CHDConverter {
 
         // 3. Conversion puis vérification complète
         let output = work.appendingPathComponent(name + ".chd")
-        if let error = convert(sheet, to: output, onProgress: { c, _ in progress("Conversion CHD — \(name) : \(Int(c * 100)) %") }) {
+        if let error = convert(sheet, to: output, console: game.console, onProgress: { c, _ in progress("Conversion CHD — \(name) : \(Int(c * 100)) %") }) {
             return .failure(InPlaceError.message(error))
         }
         if let error = verify(output, onProgress: { c in progress("Vérification — \(name) : \(Int(c * 100)) %") }) {

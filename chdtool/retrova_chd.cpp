@@ -350,7 +350,82 @@ bool compare_with_source(const char *chd_path, const cdrom_file::toc &toc,
 	return ok;
 }
 
+// Lecture d'une image .iso brute (DVD) pour le compresseur, comme « chdman createdvd »
+class dvd_compressor : public chd_file_compressor
+{
+public:
+	explicit dvd_compressor(FILE *file, uint64_t size) : m_file(file), m_size(size) { }
+	bool failed = false;
+
+	uint32_t read_data(void *dest, uint64_t offset, uint32_t length) override
+	{
+		if (offset >= m_size) return 0;
+		if (offset + length > m_size) length = uint32_t(m_size - offset);
+		if (fseeko(m_file, off_t(offset), SEEK_SET) != 0) { failed = true; return 0; }
+		const size_t got = fread(dest, 1, length, m_file);
+		if (got != length) failed = true;
+		return uint32_t(got);
+	}
+
+private:
+	FILE *m_file;
+	uint64_t m_size;
+};
+
 } // namespace
+
+// Convertit une image .iso de DVD (PS2) en .chd DVD, avec les réglages par défaut de « chdman createdvd » :
+// secteurs de 2048 octets, blocs de 4096 octets, compression LZMA / zlib / Huffman / FLAC.
+extern "C" int retrova_chd_create_dvd(const char *input, const char *output,
+                                      retrova_chd_progress progress, void *context,
+                                      char *err, size_t errlen)
+{
+	constexpr uint32_t sector = 2048, hunk = 2 * sector;
+	FILE *src = fopen(input, "rb");
+	if (!src) { set_error(err, errlen, "Image .iso illisible."); return -1; }
+	fseeko(src, 0, SEEK_END);
+	const uint64_t size = uint64_t(ftello(src));
+	if (size == 0 || size % sector != 0)
+	{
+		fclose(src);
+		set_error(err, errlen, "Image .iso inattendue (taille qui n'est pas un multiple de 2048 octets).");
+		return -1;
+	}
+	const chd_codec_type compression[4] = { CHD_CODEC_LZMA, CHD_CODEC_ZLIB, CHD_CODEC_HUFFMAN, CHD_CODEC_FLAC };
+	auto chd = std::make_unique<dvd_compressor>(src, size);
+	std::error_condition e = chd->create(output, size, hunk, sector, compression);
+	if (e) { fclose(src); set_error(err, errlen, "Création du .chd impossible : " + e.message()); return -1; }
+	e = chd->write_metadata(DVD_METADATA_TAG, 0, "");
+	if (e) { chd->close(); fclose(src); osd_file::remove(output); set_error(err, errlen, "Métadonnées DVD : " + e.message()); return -1; }
+
+	chd->compress_begin();
+	double complete = 0, ratio = 0;
+	auto lastReport = std::chrono::steady_clock::now();
+	while ((e = chd->compress_continue(complete, ratio)) == chd_file::error::WALKING_PARENT || e == chd_file::error::COMPRESSING)
+	{
+		if (chd->failed) break;
+		auto now = std::chrono::steady_clock::now();
+		if (now - lastReport < std::chrono::milliseconds(150)) continue;
+		lastReport = now;
+		if (progress && !progress(context, complete, ratio))
+		{
+			chd->close(); fclose(src); osd_file::remove(output);
+			set_error(err, errlen, "Conversion annulée.");
+			return -2;
+		}
+	}
+	const bool failed = chd->failed;
+	chd->close();
+	fclose(src);
+	if (e || failed)
+	{
+		osd_file::remove(output);
+		set_error(err, errlen, failed ? "Lecture de l'image .iso impossible." : "Erreur de compression : " + e.message());
+		return -1;
+	}
+	if (progress) progress(context, 1.0, ratio);
+	return 0;
+}
 
 extern "C" int retrova_chd_create_cd(const char *input, const char *output,
                                      retrova_chd_progress progress, void *context,
