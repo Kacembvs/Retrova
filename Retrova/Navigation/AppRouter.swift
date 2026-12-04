@@ -14,6 +14,8 @@ final class AppRouter: ObservableObject {
     @Published var showBIOSPicker = false
     @Published var showLinker = false
     @Published var importRequest: ImportRequest?
+    /// Fichier ouvert depuis l'app Fichiers dont la console reste à choisir
+    @Published var externalFile: URL?
     @Published private(set) var jitEnabled = RetrovaIsJITEnabled()
 
     let library: GameLibrary
@@ -48,7 +50,7 @@ final class AppRouter: ObservableObject {
     /// Une fenêtre couvre l'écran : la manette ne pilote plus la bibliothèque
     var modalOpen: Bool {
         playing != nil || showSettings || showSources || showJITHelp || showBIOSPicker || showLinker
-            || importRequest != nil || library.preparing != nil
+            || importRequest != nil || library.preparing != nil || externalFile != nil
     }
 
     // MARK: Manette
@@ -81,6 +83,38 @@ final class AppRouter: ObservableObject {
     }
 
     func goHome() { path.removeAll() }
+
+    // MARK: Ouverture depuis l'app Fichiers
+
+    func openExternal(_ url: URL) {
+        guard url.isFileURL else { return }
+        // Une partie est en cours : on ne la coupe pas sans que le joueur l'ait quittée (sauvegardes)
+        guard playing == nil else {
+            library.lastImportMessage = "Quitte d'abord la partie en cours, puis touche à nouveau « \(url.lastPathComponent) » dans Fichiers."
+            return
+        }
+        if let console = Console.detect(for: url) {
+            openExternal(url, as: console)
+        } else if Console.candidates(for: url).isEmpty {
+            library.lastImportMessage = "Rétrova ne sait pas encore ouvrir les fichiers .\(url.pathExtension.lowercased())."
+        } else {
+            externalFile = url
+        }
+    }
+
+    func openExternal(_ url: URL, as console: Console) {
+        externalFile = nil
+        library.openExternal(url, console: console) { [weak self] game in
+            guard let self else { return }
+            guard let game else {
+                self.library.lastImportMessage = "Impossible d'ouvrir « \(url.lastPathComponent) »."
+                return
+            }
+            self.home.remember(game.console)
+            self.path = [game.console]
+            self.launch(game)
+        }
+    }
 
     // MARK: Lancement
 

@@ -57,6 +57,18 @@ struct LibraryView: View {
             Button("OK", role: .cancel) {}
         }
         .onReceive(gamepads.commands) { router.route($0) }
+        // Jeu touché dans l'app Fichiers (icône Rétrova ou « Ouvrir avec »)
+        .onOpenURL { router.openExternal($0) }
+        .confirmationDialog(router.externalFile.map { "Avec quelle console ouvrir « \($0.lastPathComponent) » ?" } ?? "",
+                            isPresented: Binding(get: { router.externalFile != nil }, set: { if !$0 { router.externalFile = nil } }),
+                            titleVisibility: .visible) {
+            if let url = router.externalFile {
+                ForEach(Console.candidates(for: url)) { console in
+                    Button(console.name) { router.openExternal(url, as: console) }
+                }
+            }
+            Button("Annuler", role: .cancel) { router.externalFile = nil }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             router.refreshJIT()
         }

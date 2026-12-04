@@ -45,6 +45,13 @@ final class ConsoleBrowserViewModel: ObservableObject {
     /// Focus mémorisé par dossier : en revenant d'un dossier, on retrouve l'élément d'où l'on vient
     private var focusByFolder: [String: Int] = [:]
 
+    // MARK: Sélection multiple (conversion CHD de plusieurs jeux)
+
+    @Published private(set) var selecting = false
+    @Published private(set) var selection: Set<String> = []
+    /// Jeux en attente de confirmation avant conversion (remplacement des originaux)
+    @Published var pendingConversion: [Game]?
+
     init(console: Console, library: GameLibrary) {
         self.console = console
         self.library = library
@@ -80,6 +87,24 @@ final class ConsoleBrowserViewModel: ObservableObject {
 
     func isFavorite(_ game: Game) -> Bool { stats.stat(game).favorite }
 
+    /// Jeu convertible en CHD sur place (lu dans un dossier lié, format d'image de disque)
+    static func isConvertible(_ game: Game) -> Bool {
+        game.isLinked && game.console.chdConvertible.contains(game.url.pathExtension.lowercased())
+    }
+
+    /// Coche affichée sur un jeu : nil hors du mode sélection
+    func checkState(_ game: Game) -> Bool? { selecting ? selection.contains(game.id) : nil }
+
+    var selectedGames: [Game] { uniqueGames.filter { selection.contains($0.id) } }
+
+    /// Jeux convertibles du dossier ouvert (sous-dossiers compris), ou de toute la console à la racine
+    var convertibleInScope: [Game] {
+        let prefix = folder.map { $0.hasSuffix("/") ? $0 : $0 + "/" }
+        return allGames.filter { game in
+            Self.isConvertible(game) && (prefix.map { game.url.standardizedFileURL.path.hasPrefix($0) } ?? true)
+        }
+    }
+
     // MARK: Actions
 
     func setFocus(_ index: Int) {
@@ -91,6 +116,7 @@ final class ConsoleBrowserViewModel: ObservableObject {
     /// Toucher : un premier toucher choisit, un second lance (comme sur une console) ; un dossier s'ouvre tout de suite
     func tap(_ index: Int, in list: [Entry]) {
         guard index < list.count else { return }
+        if selecting, case .game(let game) = list[index] { focus = index; toggleSelected(game); return }
         if case .folder = list[index] { focus = index; activate(list[index]); return }
         if focus == index { activate(list[index]) } else { setFocus(index) }
     }
@@ -116,9 +142,55 @@ final class ConsoleBrowserViewModel: ObservableObject {
         if !searching { search = "" }
     }
 
-    /// Retour : ferme la recherche, remonte d'un dossier, ou revient à l'accueil
+    // MARK: Actions de sélection
+
+    func startSelecting() {
+        selecting = true
+        selection = []
+        FocusFeedback.shared.confirmed()
+    }
+
+    func stopSelecting() {
+        selecting = false
+        selection = []
+    }
+
+    func toggleSelected(_ game: Game) {
+        guard Self.isConvertible(game) else { return }
+        if selection.contains(game.id) { selection.remove(game.id) } else { selection.insert(game.id) }
+        FocusFeedback.shared.moved()
+    }
+
+    /// Coche tous les jeux convertibles affichés (ou les décoche s'ils le sont déjà tous)
+    func toggleAllVisible() {
+        let visible = entries.compactMap { entry -> String? in
+            if case .game(let game) = entry, Self.isConvertible(game) { return game.id }
+            return nil
+        }
+        if Set(visible).isSubset(of: selection) { selection.subtract(visible) } else { selection.formUnion(visible) }
+    }
+
+    /// Demande la confirmation avant de convertir (les originaux seront remplacés)
+    func requestConversion(_ games: [Game]) {
+        guard !games.isEmpty else {
+            library.lastImportMessage = "Aucun jeu à convertir ici (formats convertis : .cdi, .gdi, .cue, .iso, dans tes dossiers liés)."
+            return
+        }
+        pendingConversion = games
+    }
+
+    func confirmConversion() {
+        guard let games = pendingConversion else { return }
+        pendingConversion = nil
+        stopSelecting()
+        library.convertLinkedToCHD(games)
+    }
+
+    /// Retour : ferme la sélection ou la recherche, remonte d'un dossier, ou revient à l'accueil
     func goBack() {
-        if searching {
+        if selecting {
+            stopSelecting()
+        } else if searching {
             toggleSearch()
         } else if scope == .folders, let current = folder {
             // On revient sur le dossier d'où l'on sort
@@ -156,7 +228,9 @@ final class ConsoleBrowserViewModel: ObservableObject {
             return
         }
         switch command {
-        case .confirm: if focus < list.count { activate(list[focus]) }
+        case .confirm:
+            guard focus < list.count else { return }
+            if selecting, case .game(let game) = list[focus] { toggleSelected(game) } else { activate(list[focus]) }
         case .back: goBack()
         case .previousTab, .nextTab: switchConsole(forward: command == .nextTab)
         case .alternate: toggleLayout()

@@ -33,6 +33,8 @@ struct GameTile: View {
     let game: Game
     var stat = GameStat()
     var showConsole = false
+    /// Mode sélection : nil = hors sélection, sinon coché ou non
+    var checked: Bool?
 
     var body: some View {
         TileShell(title: game.title) {
@@ -43,8 +45,12 @@ struct GameTile: View {
             if game.inCloud { CoverBadge(icon: "icloud") }
             if stat.favorite { CoverBadge(icon: "star.fill", tint: DS.Palette.favorite) }
         }
+        .overlay(alignment: .topTrailing) {
+            if let checked { SelectionMark(checked: checked).padding(DS.Spacing.xs - 2) }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(GameAccessibility.label(game, stat: stat))
+        .accessibilityAddTraits(checked == true ? .isSelected : [])
     }
 }
 
@@ -108,6 +114,8 @@ struct GameRow: View {
     let game: Game
     var stat = GameStat()
     var focused = false
+    /// Mode sélection : nil = hors sélection, sinon coché ou non
+    var checked: Bool?
     @State private var cover: UIImage?
 
     var body: some View {
@@ -126,13 +134,18 @@ struct GameRow: View {
             if stat.playSeconds > 0 { Text(GameStatsStore.format(stat.playSeconds)) }
         } accessory: {
             if stat.favorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(DS.Palette.favorite) }
-            if focused { Image(systemName: "play.circle.fill").font(.title3).foregroundStyle(DS.Palette.accent) }
+            if let checked {
+                SelectionMark(checked: checked)
+            } else if focused {
+                Image(systemName: "play.circle.fill").font(.title3).foregroundStyle(DS.Palette.accent)
+            }
         }
         .task(id: game.key) { cover = await CoverLoader.shared.cover(for: game, size: .small) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(GameAccessibility.label(game, stat: stat))
-        .accessibilityHint(focused ? "Touche deux fois pour jouer" : "Touche deux fois pour choisir")
-        .accessibilityAddTraits(focused ? [.isButton, .isSelected] : .isButton)
+        .accessibilityHint(checked != nil ? "Touche deux fois pour cocher ou décocher"
+                           : (focused ? "Touche deux fois pour jouer" : "Touche deux fois pour choisir"))
+        .accessibilityAddTraits((focused || checked == true) ? [.isButton, .isSelected] : .isButton)
     }
 }
 
@@ -157,6 +170,21 @@ struct FolderRow: View {
         .accessibilityLabel("Dossier \(node.displayName), \(GameAccessibility.count(node.gameCount))")
         .accessibilityHint("Touche deux fois pour ouvrir")
         .accessibilityAddTraits(focused ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+// MARK: - Sélection
+
+/// Case à cocher ronde du mode sélection
+struct SelectionMark: View {
+    let checked: Bool
+
+    var body: some View {
+        Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+            .font(.title3)
+            .foregroundStyle(checked ? DS.Palette.accent : DS.Palette.textSecondary)
+            .background(Circle().fill(DS.Palette.scrim).padding(2))
+            .accessibilityHidden(true)
     }
 }
 

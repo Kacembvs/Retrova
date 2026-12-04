@@ -26,7 +26,11 @@ struct ConsoleBrowserView: View {
                     header
                     content(list, size: geo.size, landscape: landscape)
                 }
-                if gamepads.connectedName != nil {
+                if model.selecting {
+                    selectionBar
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, DS.Spacing.xs)
+                } else if gamepads.connectedName != nil {
                     ControllerHintBar(hints: hints)
                         .frame(maxHeight: .infinity, alignment: .bottom)
                         .padding(.bottom, DS.Spacing.xs)
@@ -34,8 +38,43 @@ struct ConsoleBrowserView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .confirmationDialog(conversionTitle, isPresented: Binding(
+            get: { model.pendingConversion != nil },
+            set: { if !$0 { model.pendingConversion = nil } }), titleVisibility: .visible) {
+            Button("Convertir et remplacer les originaux") { model.confirmConversion() }
+            Button("Annuler", role: .cancel) { model.pendingConversion = nil }
+        } message: {
+            Text("Chaque jeu est téléchargé, converti, contrôlé octet par octet, puis le .chd remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Mieux vaut être en Wi-Fi.")
+        }
+        .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: model.selecting)
         .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: model.folder)
         .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: model.layout)
+    }
+
+    private var conversionTitle: String {
+        let count = model.pendingConversion?.count ?? 0
+        return "Convertir \(GameAccessibility.count(count)) en CHD ?"
+    }
+
+    /// Barre du mode sélection : tout cocher, nombre de jeux, convertir, annuler
+    private var selectionBar: some View {
+        HStack(spacing: DS.Spacing.sm) {
+            Button("Annuler") { model.stopSelecting() }
+                .font(.subheadline.weight(.semibold))
+            Button("Tout") { model.toggleAllVisible() }
+                .font(.subheadline.weight(.semibold))
+            Spacer(minLength: DS.Spacing.xs)
+            PrimaryButton(title: "Convertir (\(model.selection.count))", icon: "arrow.down.right.and.arrow.up.left") {
+                model.requestConversion(model.selectedGames)
+            }
+            .disabled(model.selection.isEmpty)
+            .opacity(model.selection.isEmpty ? 0.5 : 1)
+        }
+        .padding(.horizontal, DS.Spacing.md)
+        .padding(.vertical, DS.Spacing.xs)
+        .background(.ultraThinMaterial, in: Capsule())
+        .padding(.horizontal, DS.Spacing.md)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
     private var hints: [ControllerHintBar.Hint] {
@@ -127,6 +166,17 @@ struct ConsoleBrowserView: View {
                 Label("Ajouter un dossier de jeux", systemImage: "folder.badge.plus")
             }
             Button { library.refresh() } label: { Label("Relire mes dossiers", systemImage: "arrow.clockwise") }
+            if !console.chdConvertible.isEmpty {
+                Section("Format CHD (gain de place)") {
+                    Button { model.startSelecting() } label: {
+                        Label("Choisir des jeux à convertir…", systemImage: "checklist")
+                    }
+                    Button { model.requestConversion(model.convertibleInScope) } label: {
+                        Label(model.folder == nil ? "Convertir toute la \(console.shortName)" : "Convertir ce dossier",
+                              systemImage: "arrow.down.right.and.arrow.up.left")
+                    }
+                }
+            }
             Button { router.showSettings = true } label: { Label("Réglages", systemImage: "gearshape") }
         } label: {
             RoundMenuLabel(icon: "ellipsis")
@@ -181,7 +231,8 @@ struct ConsoleBrowserView: View {
                         Group {
                             switch entry {
                             case .folder(let node): FolderRow(node: node, console: console, focused: index == model.focus)
-                            case .game(let game): GameRow(game: game, stat: stats.stat(game), focused: index == model.focus)
+                            case .game(let game): GameRow(game: game, stat: stats.stat(game), focused: index == model.focus,
+                                                          checked: model.checkState(game))
                             }
                         }
                         .id(entry.id)
@@ -209,7 +260,7 @@ struct ConsoleBrowserView: View {
                         Group {
                             switch entry {
                             case .folder(let node): FolderTile(node: node, console: console)
-                            case .game(let game): GameTile(game: game, stat: stats.stat(game))
+                            case .game(let game): GameTile(game: game, stat: stats.stat(game), checked: model.checkState(game))
                             }
                         }
                         .padding(DS.Spacing.xxs)
