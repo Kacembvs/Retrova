@@ -166,15 +166,8 @@ struct EmulatorScreen: View {
                 revealHUD()
             }
         }) {
-            NavigationStack {
-                ConsoleSettingsView(console: game.console)
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("OK") { showSettings = false }
-                        }
-                    }
-            }
-            .environmentObject(library)
+            SettingsSheet(start: .console(game.console)) { showSettings = false }
+                .environmentObject(library)
         }
         .alert("Oups", isPresented: Binding(get: { session.error != nil }, set: { if !$0 { session.error = nil } })) {
             Button("Retour") { quit() }
@@ -204,8 +197,12 @@ struct EmulatorScreen: View {
     /// Manette : Home ouvre le menu ; menu ouvert, haut / bas / A / B le pilotent
     private func handle(_ command: NavCommand) {
         // Fenêtre de réglages ou d'états : B la referme
-        if showSettings || slotsMode != nil {
-            if command == .back { showSettings = false; slotsMode = nil }
+        if showSettings {
+            SettingsNavigator.active?.handle(command)
+            return
+        }
+        if slotsMode != nil {
+            if command == .back { slotsMode = nil }
             return
         }
         guard showMenu else {

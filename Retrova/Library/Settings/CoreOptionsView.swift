@@ -42,56 +42,38 @@ enum CoreOptionsStore {
     }
 }
 
-struct CoreOptionsView: View {
+/// Écran « Toutes les options du moteur », pilotable à la manette (gauche / droite changent la valeur)
+struct CoreOptionsPage: View {
     let core: EmulatorCore
     @State private var options: [CoreOption] = []
     @State private var choices: [String: String] = [:]
-    @State private var search = ""
-
-    private var visible: [CoreOption] {
-        let query = search.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return options }
-        return options.filter { $0.label.localizedCaseInsensitiveContains(query) || $0.key.localizedCaseInsensitiveContains(query) }
-    }
 
     var body: some View {
-        Form {
-            if options.isEmpty {
-                Section {
-                    Text("Lance un jeu une première fois avec \(core.displayName) : ses options apparaîtront ici.")
-                        .foregroundStyle(DS.Palette.textSecondary)
-                }
-            } else {
-                Section {
-                    Label("Réglé par Rétrova", systemImage: "wand.and.stars").foregroundStyle(DS.Palette.accent)
-                    Label("Ton choix", systemImage: "person.fill").foregroundStyle(DS.Palette.success)
-                } footer: {
-                    Text("Chaque option montre la valeur utilisée au dernier lancement. Ton choix passe toujours avant le conseil de Rétrova ; il s'applique en relançant le jeu.")
-                }
-                Section {
-                    ForEach(visible) { option in
-                        row(option)
-                    }
-                }
-                if !choices.isEmpty {
-                    Section {
-                        Button("Revenir aux réglages conseillés", role: .destructive) {
-                            CoreOptionsStore.resetAll(core: core)
-                            reload()
-                        }
-                    }
-                }
-            }
-        }
-        .searchable(text: $search, prompt: "Rechercher une option")
-        .navigationTitle("Options de \(core.displayName)")
-        .navigationBarTitleDisplayMode(.inline)
-        .onAppear(perform: reload)
+        SettingsPage(title: "Options de \(core.displayName)", sections: sections)
+            .onAppear(perform: reload)
     }
 
-    private func row(_ option: CoreOption) -> some View {
+    private var sections: [SettingSection] {
+        guard !options.isEmpty else {
+            return [SettingSection(id: "empty", footer: "Lance un jeu une première fois avec \(core.displayName) : ses options apparaîtront ici.", items: [])]
+        }
+        var list = [
+            SettingSection(id: "legend",
+                           footer: "« Réglé par Rétrova » : valeur conseillée. « Ton choix » : passe toujours avant. Les changements s'appliquent en relançant le jeu.",
+                           items: options.map(item))
+        ]
+        if !choices.isEmpty {
+            list.append(SettingSection(id: "reset", items: [
+                SettingItem(id: "reset", title: "Revenir aux réglages conseillés", icon: "arrow.uturn.backward",
+                            kind: .destructive { CoreOptionsStore.resetAll(core: core); reload() })
+            ]))
+        }
+        return list
+    }
+
+    private func item(_ option: CoreOption) -> SettingItem {
         let userValue = choices[option.key]
-        let selection = Binding<String>(
+        let binding = Binding<String>(
             get: { userValue ?? option.recommended ?? option.current ?? option.values.first ?? "" },
             set: { value in
                 // Revenir à la valeur conseillée (ou d'origine) efface le choix du joueur
@@ -99,20 +81,18 @@ struct CoreOptionsView: View {
                 CoreOptionsStore.setChoice(value == baseline ? nil : value, key: option.key, core: core)
                 reload()
             })
-        return Picker(selection: selection) {
-            ForEach(option.values, id: \.self) { Text($0).tag($0) }
-        } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(option.label)
-                if userValue != nil {
-                    Label("Ton choix", systemImage: "person.fill").font(.caption2).foregroundStyle(DS.Palette.success)
-                } else if let recommended = option.recommended {
-                    Label("Réglé par Rétrova : \(recommended)", systemImage: "wand.and.stars")
-                        .font(.caption2).foregroundStyle(DS.Palette.accent)
-                }
-            }
+        let subtitle: String?
+        if userValue != nil {
+            subtitle = "Ton choix"
+        } else if let recommended = option.recommended {
+            subtitle = "Réglé par Rétrova : \(recommended)"
+        } else {
+            subtitle = nil
         }
-        .accessibilityHint(option.key)
+        return SettingItem(id: option.key, title: option.label, subtitle: subtitle,
+                           icon: userValue != nil ? "person.fill" : (option.recommended != nil ? "wand.and.stars" : nil),
+                           tint: userValue != nil ? DS.Palette.success : DS.Palette.accent,
+                           kind: .choice(option.values.map { SettingOption(value: $0, label: $0) }, binding))
     }
 
     private func reload() {

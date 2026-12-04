@@ -44,8 +44,12 @@ struct LibraryView: View {
             if let preparing = library.preparing { PreparingOverlay(state: preparing) { library.cancelPreparation() } }
         }
         .sheet(isPresented: $router.showJITHelp) { JITHelpView() }
-        .sheet(isPresented: $router.showSettings) { SettingsView().environmentObject(library) }
-        .sheet(isPresented: $router.showSources) { NavigationStack { SourcesView() }.environmentObject(library) }
+        .sheet(isPresented: $router.showSettings) {
+            SettingsSheet { router.showSettings = false }.environmentObject(library)
+        }
+        .sheet(isPresented: $router.showSources) {
+            SettingsSheet(start: .sources) { router.showSources = false }.environmentObject(library)
+        }
         .fullScreenCover(item: $router.playing) { game in
             EmulatorScreen(game: game)
                 .environmentObject(gamepads)

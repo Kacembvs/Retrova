@@ -2,112 +2,103 @@ import SwiftUI
 
 // MARK: - Sources de jeux
 
-struct SourcesView: View {
+/// Dossiers et fichiers liés (jamais copiés), ajout d'une source, dossiers masqués
+struct SourcesPage: View {
     @EnvironmentObject private var library: GameLibrary
-    @Environment(\.dismiss) private var dismiss
-    @State private var showPicker = false
-    @State private var pickerConsole: Console?
+    @EnvironmentObject private var navigator: SettingsNavigator
 
     var body: some View {
-        List {
-            if library.sources.isEmpty {
-                Section {
-                    Text("Aucune source pour l'instant. Ajoute ton dossier de ROMs : Rétrova lira les jeux là où ils sont, sans copie.")
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Section {
-                ForEach(library.sources) { source in
-                    SourceRow(source: source)
-                }
-                .onDelete { offsets in
-                    offsets.map { library.sources[$0] }.forEach { library.unlink($0.url) }
-                }
-            } header: {
-                Text("Sources liées")
-            } footer: {
-                Text("Glisse vers la gauche pour retirer une source : tes fichiers ne sont pas touchés, ils disparaissent seulement de Rétrova.")
-            }
+        SettingsPage(title: "Mes sources de jeux", sections: sections)
+    }
 
-            Section {
-                Button { pickerConsole = nil; showPicker = true } label: {
-                    Label("Lier toute ma collection (consoles reconnues)", systemImage: "link.badge.plus")
-                }
-                Menu {
-                    ForEach(Console.allCases.filter(\.available)) { console in
-                        Button(console.name) { pickerConsole = console; showPicker = true }
-                    }
-                } label: {
-                    Label("Ajouter un dossier pour une console…", systemImage: "folder.badge.plus")
-                }
-            }
-
-            let hidden = Array(library.hiddenFolders).sorted()
-            if !hidden.isEmpty {
-                Section {
-                    ForEach(hidden, id: \.self) { path in
-                        HStack {
-                            Image(systemName: "eye.slash").foregroundStyle(.secondary)
-                            Text(FolderName.display(URL(fileURLWithPath: path).lastPathComponent))
-                            Spacer()
-                            Button("Afficher") { library.setHidden(false, folder: URL(fileURLWithPath: path)) }
-                                .buttonStyle(.borderless)
-                        }
-                    }
-                } header: {
-                    Text("Dossiers masqués")
-                }
-            }
+    private var sections: [SettingSection] {
+        var list: [SettingSection] = []
+        list.append(SettingSection(id: "linked", title: "Sources liées",
+                                   footer: library.sources.isEmpty
+                                       ? "Aucune source pour l'instant. Ajoute ton dossier de jeux : Rétrova les lira là où ils sont, sans copie."
+                                       : "Retirer une source ne touche pas à tes fichiers : ils disparaissent seulement de Rétrova.",
+                                   items: library.sources.map { source in
+            SettingItem(id: "source-" + source.id, title: source.name,
+                        subtitle: "\(source.kindLabel) · \(GameAccessibility.count(SourcePage.gameCount(source, in: library)))",
+                        icon: source.isFile ? "doc.fill" : (source.console == nil ? "rectangle.stack.fill" : "folder.fill"),
+                        kind: .link(.source(source.id)))
+        }))
+        list.append(SettingSection(id: "add", title: "Ajouter", items: [
+            SettingItem(id: "addCollection", title: "Lier toute ma collection", subtitle: "Les dossiers de consoles sont reconnus",
+                        icon: "link.badge.plus", kind: .run { navigator.folderImport = .init(console: nil) }),
+            SettingItem(id: "addConsole", title: "Ajouter un dossier pour une console…", icon: "folder.badge.plus",
+                        kind: .link(.addFolderForConsole))
+        ]))
+        let hidden = Array(library.hiddenFolders).sorted()
+        if !hidden.isEmpty {
+            list.append(SettingSection(id: "hidden", title: "Dossiers masqués", footer: "Touche un dossier pour l'afficher à nouveau.",
+                                       items: hidden.map { path in
+                SettingItem(id: "hidden-" + path, title: FolderName.display(URL(fileURLWithPath: path).lastPathComponent),
+                            icon: "eye.slash", kind: .run { library.setHidden(false, folder: URL(fileURLWithPath: path)) })
+            }))
         }
-        .navigationTitle("Mes sources de jeux")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { EditButton() }
-        }
-        .fileImporter(isPresented: $showPicker, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
-            if case .success(let urls) = result, let url = urls.first { library.link(url, console: pickerConsole) }
-        }
+        return list
     }
 }
 
-struct SourceRow: View {
-    let source: LinkedSource
+/// Une source : console attribuée, retrait
+struct SourcePage: View {
+    let sourceID: String
     @EnvironmentObject private var library: GameLibrary
+    @EnvironmentObject private var navigator: SettingsNavigator
 
-    private var gameCount: Int {
+    static func gameCount(_ source: LinkedSource, in library: GameLibrary) -> Int {
         let path = source.url.standardizedFileURL.path
-        return library.games.filter { $0.isLinked && ($0.url.standardizedFileURL.path == path || $0.url.standardizedFileURL.path.hasPrefix(path + "/")) }.count
+        return library.games.filter {
+            $0.isLinked && ($0.url.standardizedFileURL.path == path || $0.url.standardizedFileURL.path.hasPrefix(path + "/"))
+        }.count
     }
 
+    private var source: LinkedSource? { library.sources.first { $0.id == sourceID } }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Image(systemName: source.isFile ? "doc.fill" : (source.console == nil ? "rectangle.stack.fill" : "folder.fill"))
-                    .font(.title3)
-                    .foregroundStyle(DS.Palette.accent)
-                    .frame(width: 32)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(source.name).font(.headline)
-                    Text("\(source.kindLabel) · \(gameCount) jeu\(gameCount > 1 ? "x" : "")")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            if !source.isFile {
-                Menu {
-                    Button("Reconnaissance automatique des consoles") { library.setConsole(nil, for: source) }
-                    ForEach(Console.allCases.filter(\.available)) { console in
-                        Button("Tout pour \(console.name)") { library.setConsole(console, for: source) }
-                    }
-                } label: {
-                    Label(source.console.map { "Console : \($0.name)" } ?? "Console : automatique", systemImage: "slider.horizontal.3")
-                        .font(.subheadline)
-                }
-            }
-            Button(role: .destructive) { library.unlink(source.url) } label: {
-                Label("Retirer cette source", systemImage: "link.badge.minus").font(.subheadline)
-            }
-            .buttonStyle(.borderless)
+        SettingsPage(title: source?.name ?? "Source", sections: sections)
+    }
+
+    private var sections: [SettingSection] {
+        guard let source else { return [] }
+        var items: [SettingItem] = [
+            SettingItem(id: "kind", title: source.kindLabel, icon: "info.circle",
+                        kind: .info(GameAccessibility.count(Self.gameCount(source, in: library))))
+        ]
+        if !source.isFile {
+            let consoleBinding = Binding<String>(
+                get: { source.console?.rawValue ?? "auto" },
+                set: { library.setConsole(Console(rawValue: $0), for: source) })
+            let options = [SettingOption(value: "auto", label: "Automatique")]
+                + Console.allCases.filter(\.available).map { SettingOption(value: $0.rawValue, label: $0.name) }
+            items.append(SettingItem(id: "console", title: "Console", subtitle: "Automatique : chaque dossier de console est reconnu",
+                                     icon: "slider.horizontal.3", kind: .choice(options, consoleBinding)))
         }
-        .padding(.vertical, 4)
+        return [
+            SettingSection(id: "info", items: items),
+            SettingSection(id: "remove", footer: "Tes fichiers ne sont pas touchés : ils disparaissent seulement de Rétrova.", items: [
+                SettingItem(id: "remove", title: "Retirer cette source", icon: "link.badge.minus",
+                            kind: .destructive {
+                                library.unlink(source.url)
+                                navigator.back()
+                            })
+            ])
+        ]
+    }
+}
+
+/// Choix de la console avant d'ajouter un dossier
+struct AddFolderPage: View {
+    @EnvironmentObject private var navigator: SettingsNavigator
+
+    var body: some View {
+        SettingsPage(title: "Dossier pour une console", sections: [
+            SettingSection(id: "consoles", footer: "Choisis la console, puis le dossier qui contient ses jeux.",
+                           items: Console.allCases.filter(\.available).map { console in
+                SettingItem(id: console.rawValue, title: console.name, icon: console.symbol, tint: console.primaryColor,
+                            kind: .run { navigator.folderImport = .init(console: console) })
+            })
+        ])
     }
 }

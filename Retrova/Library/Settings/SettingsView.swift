@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Clés des réglages (partagées avec RetrovaCore.m via NSUserDefaults).
 enum SettingKey {
@@ -14,6 +15,8 @@ enum SettingKey {
     static let ps1HD = "retrova.ps1.hd"
     static let ps2Resolution = "retrova.ps2.resolution"
     static let showFPS = "retrova.showFPS"
+    static let beetleResolution = "retrova.ps1.beetleResolution"
+    static let pgxp = "retrova.ps1.pgxp"
     /// Région du BIOS des bornes Naomi / Atomiswave (lue par RetrovaCore.m)
     static let naomiRegion = "retrova.naomi.region"
     /// Cadence de Flycast : « accurate » (une image de la console par image affichée) ou « threaded »
@@ -26,10 +29,52 @@ enum SettingKey {
     static func filter(_ console: Console) -> String { "retrova.filter.\(console.coreName)" }
 }
 
-struct SettingsView: View {
-    @Environment(\.dismiss) private var dismiss
+/// Fenêtre des réglages : pile d'écrans pilotable au doigt et à la manette.
+/// `start` ouvre directement un écran (les réglages de la console depuis un jeu).
+struct SettingsSheet: View {
+    @StateObject private var navigator: SettingsNavigator
     @EnvironmentObject private var library: GameLibrary
 
+    init(start: SettingsDestination? = nil, close: @escaping () -> Void) {
+        _navigator = StateObject(wrappedValue: SettingsNavigator(start: start, close: close))
+    }
+
+    var body: some View {
+        NavigationStack(path: $navigator.path) {
+            GeneralSettingsPage()
+                .navigationDestination(for: SettingsDestination.self) { destination in
+                    switch destination {
+                    case .console(let console): ConsoleSettingsPage(console: console)
+                    case .coreOptions(let core): CoreOptionsPage(core: core)
+                    case .sources: SourcesPage()
+                    case .source(let id): SourcePage(sourceID: id)
+                    case .addFolderForConsole: AddFolderPage()
+                    }
+                }
+        }
+        .environmentObject(navigator)
+        .fileImporter(isPresented: $navigator.showBIOSImporter, allowedContentTypes: [.folder, .item], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { library.importBIOS(urls) }
+        }
+        .background {
+            Color.clear.fileImporter(isPresented: Binding(get: { navigator.folderImport != nil },
+                                                          set: { if !$0 { navigator.folderImport = nil } }),
+                                     allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in
+                if case .success(let urls) = result, let url = urls.first {
+                    library.link(url, console: navigator.folderImport?.console)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+        .tint(DS.Palette.accent)
+    }
+}
+
+// MARK: - Réglages généraux
+
+struct GeneralSettingsPage: View {
+    @EnvironmentObject private var library: GameLibrary
+    @EnvironmentObject private var navigator: SettingsNavigator
     @AppStorage(SettingKey.controlsOpacity) private var opacity = 0.85
     @AppStorage(SettingKey.controlsScale) private var scale = 1.0
     @AppStorage(SettingKey.haptics) private var haptics = true
@@ -37,133 +82,63 @@ struct SettingsView: View {
     @AppStorage(CHDConverter.autoConvertKey) private var autoCHD = true
     @AppStorage(SettingKey.showFPS) private var showFPS = false
     @AppStorage(GameLibrary.copyImportsKey) private var copyImports = false
-    @State private var showBIOSImporter = false
+
+    private static func percent(_ value: Double) -> String { "\(Int((value * 100).rounded())) %" }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    NavigationLink {
-                        SourcesView()
-                    } label: {
-                        Label {
-                            VStack(alignment: .leading) {
-                                Text("Mes sources de jeux")
-                                Text(library.sources.isEmpty ? "Aucune pour l'instant" : "\(library.sources.count) source\(library.sources.count > 1 ? "s" : "") liée\(library.sources.count > 1 ? "s" : "")")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        } icon: { Image(systemName: "externaldrive.connected.to.line.below") }
-                    }
-                    Button { showBIOSImporter = true } label: {
-                        Label("Ajouter mon dossier BIOS (tri automatique)", systemImage: "cpu")
-                    }
-                    Toggle(isOn: $copyImports) {
-                        VStack(alignment: .leading) {
-                            Text("Copier les jeux dans Rétrova")
-                            Text("Désactivé (conseillé) : Rétrova lit tes jeux là où ils sont, sans les dupliquer")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                } header: {
-                    Text("Bibliothèque")
-                }
+        SettingsPage(title: "Réglages", sections: sections)
+    }
 
-                Section {
-                    ForEach(Console.allCases.filter(\.available)) { console in
-                        NavigationLink {
-                            ConsoleSettingsView(console: console)
-                        } label: {
-                            HStack {
-                                ConsoleEmblem(console: console, height: 20)
-                                Spacer()
-                                Text(ConsoleSettingsView.summary(console)).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                } header: {
-                    Text("Consoles")
-                } footer: {
-                    Text("Image (lissée, nette ou CRT), définition, BIOS… propres à chaque console.")
-                }
-
-                Section {
-                    Toggle(isOn: $autoCHD) {
-                        VStack(alignment: .leading) {
-                            Text("Convertir en CHD (jeux copiés)")
-                            Text("Seulement si « Copier les jeux » est activé : zip, 7z, .cue + .bin, .gdi, .iso → un seul .chd")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    Button {
-                        library.convertExistingToCHD()
-                        dismiss()
-                    } label: {
-                        Label("Convertir les jeux copiés dans Rétrova", systemImage: "arrow.down.right.and.arrow.up.left")
-                    }
-                    .disabled(library.isImporting)
-                    if !library.sources.isEmpty {
-                        Button {
-                            library.convertLinkedToCHD()
-                            dismiss()
-                        } label: {
-                            Label("Convertir les jeux de mes sources", systemImage: "icloud.and.arrow.up")
-                        }
-                        .disabled(library.isImporting)
-                    }
-                } header: {
-                    Text("Format CHD")
-                } footer: {
-                    Text("Formats convertis : .cdi, .gdi, .cue et .iso. Compte environ une minute par jeu. Sources liées : chaque jeu est téléchargé, converti, vérifié, puis le .chd remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Lance-le en Wi-Fi.")
-                }
-
-                Section {
-                    Toggle(isOn: $showFPS) {
-                        VStack(alignment: .leading) {
-                            Text("Afficher les statistiques")
-                            Text("Images par seconde, temps de calcul, résolution, moteur")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                } header: {
-                    Text("Affichage en jeu")
-                }
-
-                Section {
-                    VStack(alignment: .leading) {
-                        Text("Opacité : \(Int(opacity * 100)) %")
-                        Slider(value: $opacity, in: 0.2...1.0)
-                    }
-                    VStack(alignment: .leading) {
-                        Text("Taille : \(Int(scale * 100)) %")
-                        Slider(value: $scale, in: 0.7...1.3)
-                    }
-                    Toggle("Vibrations", isOn: $haptics)
-                } header: {
-                    Text("Contrôles tactiles")
-                } footer: {
-                    Text("Tes propres logos de consoles : dépose psx.png, snes.png… dans Fichiers › Rétrova › Thèmes › logos.")
-                }
-
-                Section {
-                    Toggle("Son et vibration au déplacement", isOn: $focusFeedback)
-                } header: {
-                    Text("Navigation dans l'app")
-                } footer: {
-                    Text("Manette : A valider, B retour, X favori, Y liste ou grille, L1 / R1 changer de console, bouton Home (ou Select + Start) menu.")
-                }
-
-                Section("À propos") {
-                    LabeledContent("Version", value: "build \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?")")
-                }
-            }
-            .navigationTitle("Réglages")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("OK") { dismiss() } }
-            }
-            .fileImporter(isPresented: $showBIOSImporter, allowedContentTypes: [.folder, .item], allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result { library.importBIOS(urls) }
-            }
+    private var sections: [SettingSection] {
+        let sourceCount = library.sources.count
+        var chdItems: [SettingItem] = [
+            SettingItem(id: "autoCHD", title: "Convertir en CHD (jeux copiés)",
+                        subtitle: "Seulement si « Copier les jeux » est activé", icon: "wand.and.stars", kind: .toggle($autoCHD)),
+            SettingItem(id: "convertCopied", title: "Convertir les jeux copiés dans Rétrova", icon: "arrow.down.right.and.arrow.up.left",
+                        enabled: !library.isImporting, kind: .run { library.convertExistingToCHD(); navigator.close() })
+        ]
+        if sourceCount > 0 {
+            chdItems.append(SettingItem(id: "convertLinked", title: "Convertir les jeux de mes sources", icon: "icloud.and.arrow.up",
+                                        enabled: !library.isImporting, kind: .run { library.convertLinkedToCHD(); navigator.close() }))
         }
+        return [
+            SettingSection(id: "library", title: "Bibliothèque", items: [
+                SettingItem(id: "sources", title: "Mes sources de jeux",
+                            subtitle: sourceCount == 0 ? "Aucune pour l'instant" : "\(sourceCount) source\(sourceCount > 1 ? "s" : "") liée\(sourceCount > 1 ? "s" : "")",
+                            icon: "externaldrive.connected.to.line.below", kind: .link(.sources)),
+                SettingItem(id: "bios", title: "Ajouter mon dossier BIOS", subtitle: "Tri automatique, archives comprises", icon: "cpu",
+                            kind: .run { navigator.showBIOSImporter = true }),
+                SettingItem(id: "copy", title: "Copier les jeux dans Rétrova",
+                            subtitle: "Désactivé (conseillé) : Rétrova lit tes jeux là où ils sont", icon: "doc.on.doc", kind: .toggle($copyImports))
+            ]),
+            SettingSection(id: "consoles", title: "Consoles", footer: "Image (lissée, nette ou CRT), définition, BIOS, options du moteur… propres à chaque console.",
+                           items: Console.allCases.filter(\.available).map { console in
+                SettingItem(id: "console-" + console.rawValue, title: console.name, subtitle: ConsoleSettingsPage.summary(console),
+                            icon: console.symbol, tint: console.primaryColor, kind: .link(.console(console)))
+            }),
+            SettingSection(id: "chd", title: "Format CHD",
+                           footer: "Formats convertis : .cdi, .gdi, .cue et .iso. Chaque jeu est converti, contrôlé, puis le .chd remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Pour choisir des jeux : page de la console › … › Format CHD.",
+                           items: chdItems),
+            SettingSection(id: "display", title: "Affichage en jeu", items: [
+                SettingItem(id: "fps", title: "Afficher les statistiques", subtitle: "Images par seconde, temps de calcul, résolution, moteur",
+                            icon: "speedometer", kind: .toggle($showFPS))
+            ]),
+            SettingSection(id: "touch", title: "Contrôles tactiles",
+                           footer: "Tes propres logos de consoles : dépose psx.png, snes.png… dans Fichiers › Rétrova › Thèmes › logos.", items: [
+                SettingItem(id: "opacity", title: "Opacité", icon: "circle.lefthalf.filled",
+                            kind: .slider($opacity, range: 0.2...1.0, step: 0.05, format: Self.percent)),
+                SettingItem(id: "scale", title: "Taille", icon: "arrow.up.left.and.arrow.down.right",
+                            kind: .slider($scale, range: 0.7...1.3, step: 0.05, format: Self.percent)),
+                SettingItem(id: "haptics", title: "Vibrations", icon: "iphone.radiowaves.left.and.right", kind: .toggle($haptics))
+            ]),
+            SettingSection(id: "navigation", title: "Navigation dans l'app",
+                           footer: "Manette : A valider, B retour, X favori, Y liste ou grille, L1 / R1 changer de console, Home (ou Select + Start) menu. Dans les réglages : gauche / droite changent la valeur.", items: [
+                SettingItem(id: "feedback", title: "Son et vibration au déplacement", icon: "hand.tap", kind: .toggle($focusFeedback))
+            ]),
+            SettingSection(id: "about", title: "À propos", items: [
+                SettingItem(id: "version", title: "Version", icon: "info.circle",
+                            kind: .info("build \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?")"))
+            ])
+        ]
     }
 }

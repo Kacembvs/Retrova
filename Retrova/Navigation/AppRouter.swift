@@ -61,12 +61,12 @@ final class AppRouter: ObservableObject {
             if command == .confirm || command == .back { library.lastImportMessage = nil }
             return
         }
-        // Fenêtre ouverte : B la referme (les réglages ne se pilotent pas encore entièrement à la manette)
-        if command == .back {
-            if showSettings { showSettings = false; return }
-            if showSources { showSources = false; return }
-            if showJITHelp { showJITHelp = false; return }
+        // Réglages ouverts : ils se pilotent entièrement à la manette
+        if showSettings || showSources {
+            SettingsNavigator.active?.handle(command)
+            return
         }
+        if command == .back, showJITHelp { showJITHelp = false; return }
         guard !modalOpen else { return }
         if let console = path.last {
             browser(for: console).handle(command)

@@ -1,15 +1,17 @@
 import SwiftUI
 
-// MARK: - Réglages d'une console
-
-struct ConsoleSettingsView: View {
+/// Réglages d'une console : moteur, image, contrôles tactiles, options du moteur, puis réglages
+/// propres à la machine (rendu 3D, BIOS, région…).
+struct ConsoleSettingsPage: View {
     let console: Console
     @EnvironmentObject private var library: GameLibrary
+    @EnvironmentObject private var navigator: SettingsNavigator
     @AppStorage private var filter: String
+    @AppStorage private var touchStick: Bool
+    @AppStorage private var coreRaw: String
     @AppStorage(SettingKey.resolution) private var dcResolution = "1280x960"
     @AppStorage(SettingKey.naomiRegion) private var naomiRegion = "Japan"
     @AppStorage(SettingKey.dcPacing) private var dcPacing = "accurate"
-    @AppStorage private var touchStick: Bool
     @AppStorage(SettingKey.widescreen) private var widescreen = false
     @AppStorage(SettingKey.language) private var language = "French"
     @AppStorage(SettingKey.useBIOS) private var useBIOS = true
@@ -17,25 +19,24 @@ struct ConsoleSettingsView: View {
     @AppStorage(SettingKey.ps1BootLogo) private var ps1BootLogo = true
     @AppStorage(SettingKey.ps1HD) private var ps1HD = true
     @AppStorage(SettingKey.ps2Resolution) private var ps2Resolution = "1x"
-    @AppStorage("retrova.ps1.beetleResolution") private var beetleResolution = "2x"
-    @AppStorage("retrova.ps1.pgxp") private var pgxp = true
-    @State private var showBIOSImporter = false
-    @State private var coreRaw: String
+    @AppStorage(SettingKey.beetleResolution) private var beetleResolution = "2x"
+    @AppStorage(SettingKey.pgxp) private var pgxp = true
 
     init(console: Console) {
         self.console = console
-        _coreRaw = State(initialValue: console.core?.rawValue ?? "")
         _filter = AppStorage(wrappedValue: Self.defaultFilter(console), SettingKey.filter(console))
         _touchStick = AppStorage(wrappedValue: TouchLayout.defaultStick(console), SettingKey.touchStick(console))
+        _coreRaw = AppStorage(wrappedValue: console.core?.rawValue ?? "", Console.coreKey(console))
     }
 
     static func defaultFilter(_ console: Console) -> String {
-        [.dreamcast, .ps1, .ps2].contains(console) ? "smooth" : "sharp"
+        [.dreamcast, .naomi, .ps1, .ps2].contains(console) ? "smooth" : "sharp"
     }
 
     static func summary(_ console: Console) -> String {
         let value = UserDefaults.standard.string(forKey: SettingKey.filter(console)) ?? defaultFilter(console)
-        return ["smooth": "Lissé", "sharp": "Net", "crt": "CRT"][value] ?? ""
+        let image = ["smooth": "Lissé", "sharp": "Net", "crt": "CRT"][value] ?? ""
+        return [console.core?.displayName, image].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// Définition d'origine de chaque console (ce que « native » veut dire pour elle)
@@ -51,224 +52,145 @@ struct ConsoleSettingsView: View {
         case .cps3: return "384 × 224"
         case .arcade: return "selon la borne"
         case .mastersystem: return "256 × 192"
-        case .gamegear: return "160 × 144"
-        case .gbc, .gb: return "160 × 144"
+        case .gamegear, .gbc, .gb: return "160 × 144"
         case .n64: return "320 × 240"
         }
     }
 
     var body: some View {
-        Form {
-            if console.installedCores.count > 1 {
-                Section {
-                    Picker("Moteur", selection: $coreRaw) {
-                        ForEach(console.installedCores) { core in
-                            Text(core.displayName).tag(core.rawValue)
-                        }
-                    }
-                    .onChange(of: coreRaw) { value in
-                        UserDefaults.standard.set(value, forKey: Console.coreKey(console))
-                    }
-                } header: {
-                    Text("Moteur d'émulation")
-                } footer: {
-                    Text(EmulatorCore(rawValue: coreRaw)?.summary ?? "")
-                }
-            }
-            Section {
-                Picker("Rendu", selection: $filter) {
-                    Text("Lissé").tag("smooth")
-                    Text("Net (pixels francs)").tag("sharp")
-                    Text("CRT (télé cathodique)").tag("crt")
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            } header: {
-                Text("Image")
-            } footer: {
-                Text("CRT : lignes de balayage, masque de phosphores et légère courbure, comme sur une télé d'époque. Idéal pour les consoles 2D. Définition d'origine de la \(console.name) : \(nativeText).")
-            }
-
-            Section {
-                Toggle(isOn: $touchStick) {
-                    VStack(alignment: .leading) {
-                        Text("Joystick à la place de la croix")
-                        Text("Sur l'écran tactile, déplace-toi avec un joystick, comme sur une manette.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            } header: {
-                Text("Contrôles tactiles")
-            }
-
-            if let core = console.core {
-                Section {
-                    NavigationLink {
-                        CoreOptionsView(core: core)
-                    } label: {
-                        Label("Toutes les options de \(core.displayName)", systemImage: "slider.horizontal.3")
-                    }
-                } footer: {
-                    Text("Tout ce que Rétrova règle pour toi y est indiqué, et tu peux le changer.")
-                }
-            }
-
-            switch console {
-            case .dreamcast: dreamcastSections
-            case .naomi: naomiSections
-            case .ps1: ps1Sections
-            case .ps2: ps2Sections
-            default: EmptyView()
-            }
-        }
-        .navigationTitle(console.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .fileImporter(isPresented: $showBIOSImporter, allowedContentTypes: [.folder, .item], allowsMultipleSelection: true) { result in
-            if case .success(let urls) = result { library.importBIOS(urls) }
-        }
+        SettingsPage(title: console.name, sections: sections)
     }
 
-    @ViewBuilder
-    private var dreamcastSections: some View {
-        flycastRenderSection
-        Section {
-            biosStatus(found: library.hasBIOS ? ["dc_boot.bin"] : [])
-            Toggle(isOn: $useBIOS) {
-                VStack(alignment: .leading) {
-                    Text("Démarrer avec mon BIOS")
-                    Text("Animation et logo Dreamcast au lancement").font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            .disabled(!library.hasBIOS)
-        } header: {
-            Text("BIOS")
+    private var sections: [SettingSection] {
+        var list: [SettingSection] = []
+        let cores = console.installedCores
+        if cores.count > 1 {
+            list.append(SettingSection(id: "core", title: "Moteur d'émulation", footer: EmulatorCore(rawValue: coreRaw)?.summary, items: [
+                SettingItem(id: "core", title: "Moteur", icon: "cpu",
+                            kind: .choice(cores.map { SettingOption(value: $0.rawValue, label: $0.displayName) }, $coreRaw))
+            ]))
         }
+        list.append(SettingSection(id: "image", title: "Image",
+                                   footer: "CRT : lignes de balayage, masque de phosphores et légère courbure, comme sur une télé d'époque. Définition d'origine de la \(console.name) : \(nativeText).",
+                                   items: [
+            SettingItem(id: "filter", title: "Rendu", icon: "tv", kind: .choice([
+                SettingOption(value: "smooth", label: "Lissé"),
+                SettingOption(value: "sharp", label: "Net (pixels francs)"),
+                SettingOption(value: "crt", label: "CRT (télé cathodique)")
+            ], $filter))
+        ]))
+        list.append(SettingSection(id: "touch", title: "Contrôles tactiles", items: [
+            SettingItem(id: "stick", title: "Joystick à la place de la croix",
+                        subtitle: "Sur l'écran tactile, déplace-toi avec un joystick", icon: "gamecontroller", kind: .toggle($touchStick))
+        ]))
+        list += machineSections
+        if let core = console.core {
+            list.append(SettingSection(id: "options", footer: "Tout ce que Rétrova règle pour toi y est indiqué, et tu peux le changer.", items: [
+                SettingItem(id: "coreOptions", title: "Toutes les options de \(core.displayName)", icon: "slider.horizontal.3",
+                            kind: .link(.coreOptions(core)))
+            ]))
+        }
+        return list
     }
 
-    @ViewBuilder
-    private var naomiSections: some View {
-        flycastRenderSection
-        Section {
-            biosStatus(found: Storage.biosFiles(for: .naomi))
-            Picker("Région de la borne", selection: $naomiRegion) {
-                Text("Japon (conseillé)").tag("Japan")
-                Text("USA").tag("USA")
-                Text("Export").tag("Europe")
+    // MARK: Réglages propres à la machine
+
+    private var machineSections: [SettingSection] {
+        switch console {
+        case .dreamcast:
+            return [flycastSection, SettingSection(id: "bios", title: "BIOS", items: [
+                biosItem(found: library.hasBIOS ? ["dc_boot.bin"] : []),
+                SettingItem(id: "useBIOS", title: "Démarrer avec mon BIOS", subtitle: "Animation et logo Dreamcast au lancement",
+                            icon: "play.rectangle", enabled: library.hasBIOS, kind: .toggle($useBIOS))
+            ])]
+        case .naomi:
+            return [flycastSection, SettingSection(id: "bios", title: "BIOS",
+                                                   footer: "« ERROR 01 – This game is not acceptable by main board » : la région de la borne ne convient pas au jeu. Le Japon accepte presque tous les jeux Naomi et Atomiswave.",
+                                                   items: [
+                biosItem(found: Storage.biosFiles(for: .naomi)),
+                SettingItem(id: "region", title: "Région de la borne", icon: "globe", kind: .choice([
+                    SettingOption(value: "Japan", label: "Japon (conseillé)"),
+                    SettingOption(value: "USA", label: "USA"),
+                    SettingOption(value: "Europe", label: "Export")
+                ], $naomiRegion))
+            ])]
+        case .ps1:
+            let render: SettingSection
+            if coreRaw == EmulatorCore.beetlePSX.rawValue || (coreRaw.isEmpty && console.core == .beetlePSX) {
+                render = SettingSection(id: "render", title: "Rendu 3D (Beetle)", items: [
+                    SettingItem(id: "beetleRes", title: "Définition", icon: "square.resize", kind: .choice([
+                        SettingOption(value: "1x(native)", label: "Native (320 × 240)"),
+                        SettingOption(value: "2x", label: "×2 — conseillé"),
+                        SettingOption(value: "4x", label: "×4"),
+                        SettingOption(value: "8x", label: "×8")
+                    ], $beetleResolution)),
+                    SettingItem(id: "pgxp", title: "3D stable (PGXP)", subtitle: "Supprime les tremblements des polygones typiques de la PS1",
+                                icon: "cube", kind: .toggle($pgxp))
+                ])
+            } else {
+                render = SettingSection(id: "render", title: "Rendu 3D", items: [
+                    SettingItem(id: "ps1HD", title: "Haute définition (×2)", subtitle: "La 3D passe en 640 × 480 et plus",
+                                icon: "square.resize", kind: .toggle($ps1HD))
+                ])
             }
-        } header: {
-            Text("BIOS")
-        } footer: {
-            Text("« ERROR 01 – This game is not acceptable by main board » : la région de la borne ne convient pas au jeu. Le Japon accepte presque tous les jeux Naomi et Atomiswave.")
+            return [render, SettingSection(id: "bios", title: "BIOS", items: [
+                biosItem(found: library.ps1BIOS),
+                SettingItem(id: "bootLogo", title: "Logo PlayStation au démarrage", subtitle: "Écran Sony puis logo PlayStation",
+                            icon: "play.rectangle", enabled: !library.ps1BIOS.isEmpty, kind: .toggle($ps1BootLogo))
+            ])]
+        case .ps2:
+            return [SettingSection(id: "render", title: "Rendu 3D",
+                                   footer: "La PS2 est très exigeante : garde la définition native tant que les jeux ne tournent pas à pleine vitesse. Aucun BIOS n'est nécessaire.",
+                                   items: [
+                SettingItem(id: "ps2Res", title: "Définition", icon: "square.resize", kind: .choice([
+                    SettingOption(value: "1x", label: "Native (640 × 448) — conseillé"),
+                    SettingOption(value: "2x", label: "×2 (1280 × 896)"),
+                    SettingOption(value: "4x", label: "×4 (2560 × 1792)")
+                ], $ps2Resolution))
+            ])]
+        default:
+            return []
         }
     }
 
     /// Rendu 3D de Flycast (Dreamcast, Naomi, Atomiswave)
-    private var flycastRenderSection: some View {
-        Section {
-            Picker("Vitesse du jeu", selection: $dcPacing) {
-                Text("Fidèle à la console (conseillé)").tag("accurate")
-                Text("Performances (rendu en parallèle)").tag("threaded")
-            }
-            Picker("Définition", selection: $dcResolution) {
-                Text("Native (640 × 480)").tag("640x480")
-                Text("×2 (1280 × 960) — conseillé").tag("1280x960")
-                Text("×3 (1920 × 1440)").tag("1920x1440")
-                Text("×4 (2560 × 1920)").tag("2560x1920")
-            }
-            Toggle("Écran large 16:9", isOn: $widescreen)
-            Picker("Filtrage des textures", selection: $textureFiltering) {
-                Text("Par défaut").tag("0")
-                Text("Pixels nets").tag("1")
-                Text("Lissé").tag("2")
-            }
-            Picker("Langue de la console", selection: $language) {
-                Text("Français").tag("French")
-                Text("Anglais").tag("English")
-                Text("Espagnol").tag("Spanish")
-                Text("Allemand").tag("German")
-                Text("Italien").tag("Italian")
-                Text("Japonais").tag("Japanese")
-            }
-        } header: {
-            Text("Rendu 3D")
-        } footer: {
-            Text("Vitesse fidèle : chaque image affichée correspond à exactement une image de la console, comme sur la vraie machine. « Performances » sépare le calcul et l'affichage : plus rapide sur les jeux lourds, mais la vitesse peut s'emballer.")
-        }
+    private var flycastSection: SettingSection {
+        SettingSection(id: "render", title: "Rendu 3D",
+                       footer: "Vitesse fidèle : chaque image affichée correspond à exactement une image de la console. « Performances » sépare le calcul et l'affichage : plus rapide sur les jeux lourds, mais la vitesse peut s'emballer.",
+                       items: [
+            SettingItem(id: "pacing", title: "Vitesse du jeu", icon: "metronome", kind: .choice([
+                SettingOption(value: "accurate", label: "Fidèle (conseillé)"),
+                SettingOption(value: "threaded", label: "Performances")
+            ], $dcPacing)),
+            SettingItem(id: "dcRes", title: "Définition", icon: "square.resize", kind: .choice([
+                SettingOption(value: "640x480", label: "Native (640 × 480)"),
+                SettingOption(value: "1280x960", label: "×2 — conseillé"),
+                SettingOption(value: "1920x1440", label: "×3"),
+                SettingOption(value: "2560x1920", label: "×4")
+            ], $dcResolution)),
+            SettingItem(id: "wide", title: "Écran large 16:9", icon: "rectangle.ratio.16.to.9", kind: .toggle($widescreen)),
+            SettingItem(id: "texture", title: "Filtrage des textures", icon: "camera.filters", kind: .choice([
+                SettingOption(value: "0", label: "Par défaut"),
+                SettingOption(value: "1", label: "Pixels nets"),
+                SettingOption(value: "2", label: "Lissé")
+            ], $textureFiltering)),
+            SettingItem(id: "language", title: "Langue de la console", icon: "character.bubble", kind: .choice([
+                SettingOption(value: "French", label: "Français"),
+                SettingOption(value: "English", label: "Anglais"),
+                SettingOption(value: "Spanish", label: "Espagnol"),
+                SettingOption(value: "German", label: "Allemand"),
+                SettingOption(value: "Italian", label: "Italien"),
+                SettingOption(value: "Japanese", label: "Japonais")
+            ], $language))
+        ])
     }
 
-    @ViewBuilder
-    private var ps1Sections: some View {
-        if coreRaw == EmulatorCore.beetlePSX.rawValue {
-            Section {
-                Picker("Définition", selection: $beetleResolution) {
-                    Text("Native (320 × 240)").tag("1x(native)")
-                    Text("×2 — conseillé").tag("2x")
-                    Text("×4").tag("4x")
-                    Text("×8").tag("8x")
-                }
-                Toggle(isOn: $pgxp) {
-                    VStack(alignment: .leading) {
-                        Text("3D stable (PGXP)")
-                        Text("Supprime les tremblements des polygones typiques de la PS1").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            } header: {
-                Text("Rendu 3D (Beetle)")
-            }
-        } else {
-            Section {
-            Toggle(isOn: $ps1HD) {
-                VStack(alignment: .leading) {
-                    Text("Haute définition (×2)")
-                    Text("La 3D passe en 640 × 480 et plus ; les décors 2D et les vidéos restent d'origine.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-        } header: {
-            Text("Rendu 3D")
-        }
-        }
-        Section {
-            biosStatus(found: library.ps1BIOS)
-            Toggle(isOn: $ps1BootLogo) {
-                VStack(alignment: .leading) {
-                    Text("Logo PlayStation au démarrage")
-                    Text("Écran Sony puis logo PlayStation, comme sur la console").font(.caption).foregroundStyle(.secondary)
-                }
-            }
-            .disabled(library.ps1BIOS.isEmpty)
-        } header: {
-            Text("BIOS")
-        }
-    }
-
-    @ViewBuilder
-    private var ps2Sections: some View {
-        Section {
-            Picker("Définition", selection: $ps2Resolution) {
-                Text("Native (640 × 448) — conseillé").tag("1x")
-                Text("×2 (1280 × 896)").tag("2x")
-                Text("×4 (2560 × 1792)").tag("4x")
-            }
-        } header: {
-            Text("Rendu 3D")
-        } footer: {
-            Text("La PS2 est très exigeante : garde la définition native tant que les jeux ne tournent pas à pleine vitesse. Aucun BIOS n'est nécessaire.")
-        }
-    }
-
-    private func biosStatus(found: [String]) -> some View {
-        Button { showBIOSImporter = true } label: {
-            HStack {
-                Image(systemName: found.isEmpty ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
-                    .foregroundStyle(found.isEmpty ? .orange : .green)
-                VStack(alignment: .leading) {
-                    Text(found.isEmpty ? "Aucun BIOS : BIOS de remplacement intégré" : "BIOS installé")
-                        .foregroundStyle(.primary)
-                    Text(found.isEmpty ? "Touche pour choisir ton dossier BIOS (tri automatique)" : found.joined(separator: ", "))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-        }
+    private func biosItem(found: [String]) -> SettingItem {
+        SettingItem(id: "biosStatus",
+                    title: found.isEmpty ? "Aucun BIOS : remplacement intégré" : "BIOS installé",
+                    subtitle: found.isEmpty ? "Choisir mon dossier BIOS (tri automatique)" : found.joined(separator: ", "),
+                    icon: found.isEmpty ? "exclamationmark.triangle.fill" : "checkmark.seal.fill",
+                    tint: found.isEmpty ? DS.Palette.warning : DS.Palette.success,
+                    kind: .run { navigator.showBIOSImporter = true })
     }
 }
