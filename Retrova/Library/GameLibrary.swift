@@ -3,7 +3,8 @@ import SwiftUI
 
 enum Console: String, CaseIterable, Identifiable, Codable {
     // Ordre d'affichage dans le sélecteur
-    case dreamcast, ps1, snes, megadrive, gba, neogeo, ps2, n64
+    case dreamcast, ps1, ps2, snes, megadrive, mastersystem, gamegear, gba, gbc, gb
+    case neogeo, cps1, cps2, cps3, arcade, n64
 
     var id: String { rawValue }
 
@@ -14,47 +15,60 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .ps2: return "PlayStation 2"
         case .snes: return "Super Nintendo"
         case .megadrive: return "Mega Drive"
+        case .mastersystem: return "Master System"
+        case .gamegear: return "Game Gear"
         case .gba: return "Game Boy Advance"
+        case .gbc: return "Game Boy Color"
+        case .gb: return "Game Boy"
         case .neogeo: return "Neo Geo"
+        case .cps1: return "CPS-1"
+        case .cps2: return "CPS-2"
+        case .cps3: return "CPS-3"
+        case .arcade: return "Arcade"
         case .n64: return "Nintendo 64"
         }
     }
 
-    /// Console jouable : son moteur est intégré à cette version de l'app
-    var available: Bool {
-        guard !coreName.isEmpty else { return false }
-        guard let dir = Bundle.main.privateFrameworksPath else { return true }
-        return FileManager.default.fileExists(atPath: "\(dir)/\(coreName).framework/\(coreName)")
-    }
+    /// Console jouable : au moins un de ses moteurs est intégré à cette version de l'app
+    var available: Bool { !installedCores.isEmpty }
 
     /// Consoles qui ont besoin du JIT (StikDebug) sur iOS
     var needsJIT: Bool { self == .dreamcast || self == .ps2 }
 
-    /// Framework du moteur d'émulation (chargé à la demande)
-    var coreName: String {
+    /// Moteurs capables de faire tourner la console, le conseillé en premier
+    var cores: [EmulatorCore] {
         switch self {
-        case .dreamcast: return "Flycast"
-        case .ps1: return "PCSXReARMed"
-        case .snes: return "Snes9x"
-        case .megadrive: return "GenesisPlusGX"
-        case .gba: return "mGBA"
-        case .neogeo: return "FBNeo"
-        case .ps2: return "Play"
-        default: return ""
+        case .dreamcast: return [.flycast]
+        case .ps1: return [.beetlePSX, .pcsxRearmed]
+        case .ps2: return [.play]
+        case .snes: return [.snes9x]
+        case .megadrive, .mastersystem, .gamegear: return [.genesisPlusGX]
+        case .gba, .gbc, .gb: return [.mgba]
+        case .neogeo, .cps1, .cps2, .cps3, .arcade: return [.fbneo]
+        case .n64: return []
         }
     }
+
+    var installedCores: [EmulatorCore] { cores.filter(\.isInstalled) }
+
+    static func coreKey(_ console: Console) -> String { "retrova.core.\(console.rawValue)" }
+
+    /// Moteur choisi (Réglages › console › Moteur), sinon le conseillé
+    var core: EmulatorCore? {
+        let installed = installedCores
+        if let raw = UserDefaults.standard.string(forKey: Self.coreKey(self)),
+           let chosen = installed.first(where: { $0.rawValue == raw }) { return chosen }
+        return installed.first
+    }
+
+    /// Framework du moteur choisi (chargé à la demande)
+    var coreName: String { core?.framework ?? "" }
 
     /// Dossier des jeux : noms courts standard (ES-DE / RetroArch), dans Fichiers › Rétrova › ROMs
     var folderName: String {
         switch self {
-        case .dreamcast: return "dreamcast"
         case .ps1: return "psx"
-        case .ps2: return "ps2"
-        case .snes: return "snes"
-        case .megadrive: return "megadrive"
-        case .gba: return "gba"
-        case .neogeo: return "neogeo"
-        case .n64: return "n64"
+        default: return rawValue
         }
     }
 
@@ -69,20 +83,28 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .gba: return "Game Boy Advance"
         case .neogeo: return "Neo Geo"
         case .n64: return "Nintendo 64"
+        default: return name
         }
     }
 
-    /// Noms de dossiers reconnus dans un dossier de ROMs lié (minuscules, sans espaces ni tirets)
+    /// Noms de dossiers reconnus dans une source liée (minuscules, sans espaces ni tirets)
     var folderAliases: Set<String> {
         switch self {
         case .dreamcast: return ["dreamcast", "dc", "segadreamcast", "naomi"]
         case .ps1: return ["psx", "ps1", "playstation", "playstation1", "sonyplaystation"]
         case .ps2: return ["ps2", "playstation2", "sonyplaystation2"]
         case .snes: return ["snes", "sfc", "supernintendo", "superfamicom", "snesna", "superfami"]
-        case .megadrive: return ["megadrive", "genesis", "md", "segamegadrive", "segagenesis",
-                                 "mastersystem", "sms", "gamegear", "gg", "sg1000", "segamastersystem", "segagamegear"]
-        case .gba: return ["gba", "gameboyadvance", "gb", "gameboy", "gbc", "gameboycolor", "nintendogameboyadvance"]
-        case .neogeo: return ["neogeo", "fbneo", "arcade", "fba", "fbalpha", "cps1", "cps2", "cps3", "snkneogeo"]
+        case .megadrive: return ["megadrive", "genesis", "md", "segamegadrive", "segagenesis"]
+        case .mastersystem: return ["mastersystem", "sms", "segamastersystem", "markiii"]
+        case .gamegear: return ["gamegear", "gg", "segagamegear"]
+        case .gba: return ["gba", "gameboyadvance", "nintendogameboyadvance"]
+        case .gbc: return ["gbc", "gameboycolor", "nintendogameboycolor"]
+        case .gb: return ["gb", "gameboy", "nintendogameboy"]
+        case .neogeo: return ["neogeo", "snkneogeo", "mvs", "aes"]
+        case .cps1: return ["cps1", "cps"]
+        case .cps2: return ["cps2"]
+        case .cps3: return ["cps3"]
+        case .arcade: return ["arcade", "fbneo", "fba", "fbalpha", "finalburnneo"]
         case .n64: return ["n64", "nintendo64"]
         }
     }
@@ -99,21 +121,26 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     var extensions: Set<String> {
         switch self {
         case .dreamcast: return ["chd", "cdi", "gdi", "cue", "m3u", "iso"]
-        case .ps1: return ["chd", "cue", "pbp", "m3u", "iso", "img", "ccd", "mds"]
+        case .ps1: return ["chd", "cue", "pbp", "m3u", "iso", "img", "ccd", "mds", "ecm"]
         case .ps2: return ["chd", "iso", "cso", "isz", "cue", "elf"]
         case .snes: return ["sfc", "smc", "fig", "swc", "bs"]
-        case .megadrive: return ["md", "gen", "smd", "bin", "sms", "gg", "sg", "68k"]
-        case .gba: return ["gba", "gb", "gbc", "sgb"]
-        case .neogeo: return ["zip", "7z"]
+        case .megadrive: return ["md", "gen", "smd", "bin", "68k"]
+        case .mastersystem: return ["sms", "sg"]
+        case .gamegear: return ["gg"]
+        case .gba: return ["gba"]
+        case .gbc: return ["gbc"]
+        case .gb: return ["gb", "sgb"]
+        case .neogeo, .cps1, .cps2, .cps3, .arcade: return ["zip", "7z"]
         case .n64: return ["n64", "z64", "v64"]
         }
     }
 
     /// Jeux sur cartouche : un fichier ROM, pas de .cue/.bin ni de conversion CHD
-    var isCartridge: Bool { [.snes, .megadrive, .gba, .n64].contains(self) }
+    var isCartridge: Bool { [.snes, .megadrive, .mastersystem, .gamegear, .gba, .gbc, .gb, .n64].contains(self) }
 
-    /// L'archive EST le jeu (jeux d'arcade FBNeo) : on la garde telle quelle, sans l'extraire
-    var keepsArchives: Bool { self == .neogeo }
+    /// Jeux d'arcade (FBNeo) : l'archive EST le jeu, on la garde telle quelle
+    var isArcade: Bool { [.neogeo, .cps1, .cps2, .cps3, .arcade].contains(self) }
+    var keepsArchives: Bool { isArcade }
 
     /// Images de disque convertibles en .chd par le moteur de MAME
     var chdConvertible: Set<String> {
@@ -135,8 +162,12 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .ps2: return "Sony_-_PlayStation_2"
         case .snes: return "Nintendo_-_Super_Nintendo_Entertainment_System"
         case .megadrive: return "Sega_-_Mega_Drive_-_Genesis"
+        case .mastersystem: return "Sega_-_Master_System_-_Mark_III"
+        case .gamegear: return "Sega_-_Game_Gear"
         case .gba: return "Nintendo_-_Game_Boy_Advance"
-        case .neogeo: return "SNK_-_Neo_Geo"
+        case .gbc: return "Nintendo_-_Game_Boy_Color"
+        case .gb: return "Nintendo_-_Game_Boy"
+        case .neogeo, .cps1, .cps2, .cps3, .arcade: return "FBNeo_-_Arcade_Games"
         case .n64: return "Nintendo_-_Nintendo_64"
         }
     }
@@ -145,13 +176,11 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     var biosHint: String {
         switch self {
         case .dreamcast: return "dc_boot.bin (facultatif)"
-        case .ps1: return "scph5501.bin… (facultatif)"
+        case .ps1: return core == .beetlePSX ? "scph5501.bin… (obligatoire avec Beetle)" : "scph5501.bin… (facultatif)"
         case .gba: return "gba_bios.bin (facultatif)"
         case .neogeo: return "neogeo.zip (obligatoire)"
         case .ps2: return "aucun (BIOS intégré de Play!)"
-        case .megadrive: return "aucun"
-        case .snes: return "aucun"
-        default: return "à venir"
+        default: return "aucun"
         }
     }
 
@@ -162,8 +191,16 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .ps2: return [Color(red: 0.10, green: 0.20, blue: 0.60), Color(red: 0.05, green: 0.08, blue: 0.30)]
         case .snes: return [Color(red: 0.55, green: 0.50, blue: 0.80), Color(red: 0.30, green: 0.25, blue: 0.55)]
         case .megadrive: return [Color(red: 0.15, green: 0.15, blue: 0.18), Color(red: 0.75, green: 0.10, blue: 0.12)]
+        case .mastersystem: return [Color(red: 0.75, green: 0.12, blue: 0.12), Color(red: 0.12, green: 0.12, blue: 0.14)]
+        case .gamegear: return [Color(red: 0.20, green: 0.20, blue: 0.24), Color(red: 0.10, green: 0.35, blue: 0.70)]
         case .gba: return [Color(red: 0.40, green: 0.25, blue: 0.75), Color(red: 0.20, green: 0.10, blue: 0.45)]
+        case .gbc: return [Color(red: 0.85, green: 0.20, blue: 0.45), Color(red: 0.25, green: 0.55, blue: 0.85)]
+        case .gb: return [Color(red: 0.55, green: 0.65, blue: 0.25), Color(red: 0.25, green: 0.35, blue: 0.15)]
         case .neogeo: return [Color(red: 0.85, green: 0.70, blue: 0.20), Color(red: 0.15, green: 0.12, blue: 0.10)]
+        case .cps1: return [Color(red: 0.20, green: 0.45, blue: 0.90), Color(red: 0.08, green: 0.12, blue: 0.35)]
+        case .cps2: return [Color(red: 0.10, green: 0.65, blue: 0.55), Color(red: 0.05, green: 0.20, blue: 0.25)]
+        case .cps3: return [Color(red: 0.90, green: 0.35, blue: 0.15), Color(red: 0.30, green: 0.08, blue: 0.08)]
+        case .arcade: return [Color(red: 0.60, green: 0.20, blue: 0.80), Color(red: 0.10, green: 0.05, blue: 0.25)]
         case .n64: return [Color(red: 0.15, green: 0.55, blue: 0.25), Color(red: 0.70, green: 0.15, blue: 0.15)]
         }
     }
@@ -172,10 +209,59 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .dreamcast: return "circle.hexagongrid.fill"
         case .ps1, .ps2: return "opticaldisc.fill"
-        case .snes, .megadrive, .n64: return "gamecontroller.fill"
-        case .gba: return "rectangle.portrait.fill"
-        case .neogeo: return "arcade.stick"
+        case .snes, .megadrive, .mastersystem, .n64: return "gamecontroller.fill"
+        case .gba, .gbc, .gb, .gamegear: return "rectangle.portrait.fill"
+        case .neogeo, .cps1, .cps2, .cps3, .arcade: return "arcade.stick"
         }
+    }
+
+    /// Stick gauche de la manette recopié sur la croix (consoles sans stick analogique utile)
+    var stickDrivesDpad: Bool { self != .dreamcast && self != .ps2 && self != .n64 }
+}
+
+/// Moteurs d'émulation (cœurs libretro) intégrés à Rétrova
+enum EmulatorCore: String, CaseIterable, Identifiable {
+    case flycast, beetlePSX, pcsxRearmed, play, snes9x, genesisPlusGX, mgba, fbneo
+
+    var id: String { rawValue }
+
+    var framework: String {
+        switch self {
+        case .flycast: return "Flycast"
+        case .beetlePSX: return "BeetlePSXHW"
+        case .pcsxRearmed: return "PCSXReARMed"
+        case .play: return "Play"
+        case .snes9x: return "Snes9x"
+        case .genesisPlusGX: return "GenesisPlusGX"
+        case .mgba: return "mGBA"
+        case .fbneo: return "FBNeo"
+        }
+    }
+
+    var displayName: String {
+        switch self {
+        case .flycast: return "Flycast"
+        case .beetlePSX: return "Beetle PSX HW"
+        case .pcsxRearmed: return "PCSX ReARMed"
+        case .play: return "Play!"
+        case .snes9x: return "Snes9x"
+        case .genesisPlusGX: return "Genesis Plus GX"
+        case .mgba: return "mGBA"
+        case .fbneo: return "FinalBurn Neo"
+        }
+    }
+
+    var summary: String {
+        switch self {
+        case .beetlePSX: return "Le plus fidèle (Mednafen), rendu 3D en haute définition. Demande un vrai BIOS."
+        case .pcsxRearmed: return "Léger et rapide, BIOS de remplacement intégré, un peu moins fidèle."
+        default: return ""
+        }
+    }
+
+    var isInstalled: Bool {
+        guard let dir = Bundle.main.privateFrameworksPath else { return true }
+        return FileManager.default.fileExists(atPath: "\(dir)/\(framework).framework/\(framework)")
     }
 }
 

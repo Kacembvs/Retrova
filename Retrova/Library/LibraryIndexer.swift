@@ -12,7 +12,7 @@ enum LibraryIndexer {
     }
 
     private static var cacheURL: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("dossiers-v1.json")
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("dossiers-v2.json")
     }
 
     private static func loadCache() -> [String: FolderSnapshot] {
@@ -71,12 +71,13 @@ enum LibraryIndexer {
         if hidden.contains(path) { return }
         let stamp = (try? dir.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)?.timeIntervalSince1970 ?? 0
         let snapshot: FolderSnapshot
-        if stamp > 0, let cached = old[path], cached.stamp == stamp, cached.games.allSatisfy({ $0.console == console }) {
+        let cacheKey = console.rawValue + "|" + path
+        if stamp > 0, let cached = old[cacheKey], cached.stamp == stamp {
             snapshot = cached
         } else {
             snapshot = list(dir, console: console, root: root, linked: linked, stamp: stamp)
         }
-        fresh[path] = snapshot
+        fresh[cacheKey] = snapshot
         add(snapshot.games)
         for name in snapshot.subfolders {
             walk(dir.appendingPathComponent(name, isDirectory: true), console: console, root: root, linked: linked,
@@ -106,9 +107,15 @@ enum LibraryIndexer {
             let ext = url.pathExtension.lowercased()
             guard extensions.contains(ext) else { continue }
             let lower = url.lastPathComponent.lowercased()
-            if console == .neogeo && lower == "neogeo.zip" { continue } // BIOS
+            if console.isArcade && lower == "neogeo.zip" { continue } // BIOS
             if Storage.isBIOSFile(url, console: nil) && ext != "zip" { continue }
-            var game = Game(url: url, console: console, consoleRoot: root)
+            // Arcade : chaque jeu rejoint sa carte (Neo Geo, CPS-1/2/3, autres), même si tout est mélangé
+            var gameConsole = console
+            if console.isArcade, let system = ArcadeTitles.shared.system(for: url.deletingPathExtension().lastPathComponent.lowercased()),
+               system.available {
+                gameConsole = system
+            }
+            var game = Game(url: url, console: gameConsole, consoleRoot: root)
             game.isLinked = linked
             game.inCloud = placeholder
                 || (values?.isUbiquitousItem == true && values?.ubiquitousItemDownloadingStatus == .notDownloaded)

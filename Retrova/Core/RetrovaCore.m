@@ -978,10 +978,22 @@ static void applyRetrovaOverrides(void)
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     // Rendu à l'écran choisi pour cette console (Réglages › console › Image)
     NSString *filter = [d stringForKey:[NSString stringWithFormat:@"retrova.filter.%s", gCoreName]];
-    BOOL is3D = coreIs("Flycast") || coreIs("Play") || coreIs("PCSXReARMed");
+    BOOL is3D = coreIs("Flycast") || coreIs("Play") || coreIs("PCSXReARMed") || coreIs("BeetlePSXHW");
     if (!filter) filter = is3D ? @"smooth" : @"sharp";
     gFilter = [filter isEqualToString:@"crt"] ? RetrovaFilterCRT : ([filter isEqualToString:@"sharp"] ? RetrovaFilterSharp : RetrovaFilterSmooth);
     retrovaLog("Image : %s", filter.UTF8String);
+    if (coreIs("BeetlePSXHW")) {
+        // PS1 fidèle : rendu OpenGL ES, définition choisie, 3D sans tremblements (PGXP), logo du BIOS
+        NSString *res = [d stringForKey:@"retrova.ps1.beetleResolution"] ?: @"2x";
+        setOption("beetle_psx_hw_renderer", "hardware_gl");
+        setOption("beetle_psx_hw_internal_resolution", res.UTF8String);
+        setOption("beetle_psx_hw_pgxp_mode", [d objectForKey:@"retrova.ps1.pgxp"] == nil || [d boolForKey:@"retrova.ps1.pgxp"] ? "memory only" : "disabled");
+        BOOL logo = [d objectForKey:@"retrova.ps1.bootLogo"] ? [d boolForKey:@"retrova.ps1.bootLogo"] : YES;
+        setOption("beetle_psx_hw_skip_bios", logo ? "disabled" : "enabled");
+        setOption("beetle_psx_hw_cd_access_method", "async");
+        retrovaLog("Réglages PS1 (Beetle) : définition %s, logo %s", res.UTF8String, logo ? "oui" : "non");
+        return;
+    }
     if (coreIs("Play")) {
         // PS2 : définition du rendu (×1 conseillé sur iPhone, ×2 pour les plus puissants)
         NSString *mult = [d stringForKey:@"retrova.ps2.resolution"] ?: @"1x";

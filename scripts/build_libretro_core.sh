@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Construit un cœur libretro « simple » (sans JIT) pour iOS arm64 et l'emballe en Vendor/<Nom>.framework.
-#   bash scripts/build_libretro_core.sh snes9x | genesis | mgba | fbneo
+#   bash scripts/build_libretro_core.sh snes9x | genesis | mgba | fbneo | beetle-psx
 set -euo pipefail
 
 CORE="${1:?nom du cœur}"
@@ -12,6 +12,7 @@ case "$CORE" in
   snes9x)       REPO=libretro/snes9x;          SHA=204ea1c0b851f960cbf223075eb1c25641cb483c; NAME=Snes9x ;;
   genesis)      REPO=libretro/Genesis-Plus-GX; SHA=51348f65738b0c75f4b8b4488fbc67645e3769af; NAME=GenesisPlusGX ;;
   mgba)         REPO=libretro/mgba;            SHA=1cf9aba08f86ce07e855cb255bfc254c56e24cd8; NAME=mGBA ;;
+  beetle-psx)   REPO=libretro/beetle-psx-libretro; SHA=7f773418f1d2b968aaeb5b02192fd0063a29c711; NAME=BeetlePSXHW ;;
   fbneo)        REPO=libretro/FBNeo;           SHA=c1a73a6b35c6405c1f11d77afb2bdd9031bb8fa9; NAME=FBNeo ;;
   *) echo "cœur inconnu : $CORE" >&2; exit 1 ;;
 esac
@@ -35,6 +36,9 @@ case "$CORE" in
     DYLIB="$(find "$WORK/libretro" -maxdepth 1 -name '*libretro*.dylib' | head -n 1)" ;;
   genesis)
     make -C "$WORK" -f Makefile.libretro platform=ios-arm64 IOSSDK="$SDK" -j"$JOBS" 2>&1 | tail -n 30
+    DYLIB="$(find "$WORK" -maxdepth 1 -name '*libretro*.dylib' | head -n 1)" ;;
+  beetle-psx)
+    make -C "$WORK" platform=ios-arm64 HAVE_HW=1 IOSSDK="$SDK" -j"$JOBS" 2>&1 | tail -n 30
     DYLIB="$(find "$WORK" -maxdepth 1 -name '*libretro*.dylib' | head -n 1)" ;;
   fbneo)
     make -C "$WORK/src/burner/libretro" platform=ios-arm64 IOSSDK="$SDK" -j"$JOBS" 2>&1 | tail -n 30

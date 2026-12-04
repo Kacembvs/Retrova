@@ -11,8 +11,8 @@ struct TouchControlsView: View {
     private var hasStick: Bool { console == .dreamcast || console == .ps1 || console == .ps2 }
     /// Boutons de tranche simples (L/R) plutôt que des gâchettes analogiques
     private var hasShoulders: Bool { console == .snes || console == .gba }
-    private var hasSelect: Bool { console != .dreamcast && console != .megadrive }
-    private var selectLabel: String { console == .neogeo ? "COIN" : "SELECT" }
+    private var hasSelect: Bool { ![.dreamcast, .megadrive, .mastersystem, .gamegear].contains(console) }
+    private var selectLabel: String { console.isArcade ? "COIN" : "SELECT" }
 
     var body: some View {
         GeometryReader { geo in
@@ -134,7 +134,27 @@ struct FaceButtons: View {
                 PadButton(label: "B", button: .faceBottom, size: CGSize(width: 62, height: 62)).offset(y: -18)
                 PadButton(label: "C", button: .faceRight, size: CGSize(width: 62, height: 62)).offset(y: -36)
             }
-        case .gba:
+        case .mastersystem, .gamegear:
+            // Master System / Game Gear : boutons 1 et 2
+            HStack(alignment: .bottom, spacing: 18) {
+                PadButton(label: "1", button: .faceBottom, size: CGSize(width: 66, height: 66))
+                PadButton(label: "2", button: .faceRight, size: CGSize(width: 66, height: 66)).offset(y: -30)
+            }
+        case .cps1, .cps2, .cps3, .arcade:
+            // Arcade 6 boutons (Street Fighter…) : poings en haut, pieds en bas (disposition FBNeo)
+            VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    PadButton(label: "LP", button: .faceLeft, size: CGSize(width: 52, height: 52), color: .blue)
+                    PadButton(label: "MP", button: .faceTop, size: CGSize(width: 52, height: 52), color: .yellow)
+                    PadButton(label: "HP", button: .shoulderL, size: CGSize(width: 52, height: 52), color: .red)
+                }
+                HStack(spacing: 8) {
+                    PadButton(label: "LK", button: .faceBottom, size: CGSize(width: 52, height: 52), color: .blue)
+                    PadButton(label: "MK", button: .faceRight, size: CGSize(width: 52, height: 52), color: .yellow)
+                    PadButton(label: "HK", button: .shoulderR, size: CGSize(width: 52, height: 52), color: .red)
+                }
+            }
+        case .gba, .gbc, .gb:
             HStack(alignment: .bottom, spacing: 18) {
                 PadButton(label: "B", button: .faceBottom, size: CGSize(width: 66, height: 66))
                 PadButton(label: "A", button: .faceRight, size: CGSize(width: 66, height: 66)).offset(y: -30)

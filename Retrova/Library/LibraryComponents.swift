@@ -238,10 +238,12 @@ struct CoverPanel: View {
 extension Console {
     var maker: String {
         switch self {
-        case .dreamcast, .megadrive: return "Sega"
+        case .dreamcast, .megadrive, .mastersystem, .gamegear: return "Sega"
         case .ps1, .ps2: return "Sony"
-        case .snes, .gba, .n64: return "Nintendo"
+        case .snes, .gba, .gbc, .gb, .n64: return "Nintendo"
         case .neogeo: return "SNK"
+        case .cps1, .cps2, .cps3: return "Capcom"
+        case .arcade: return "Arcade"
         }
     }
 
@@ -255,6 +257,14 @@ extension Console {
         case .gba: return "2001"
         case .neogeo: return "1990"
         case .n64: return "1996"
+        case .mastersystem: return "1985"
+        case .gamegear: return "1990"
+        case .gbc: return "1998"
+        case .gb: return "1989"
+        case .cps1: return "1988"
+        case .cps2: return "1993"
+        case .cps3: return "1996"
+        case .arcade: return "FinalBurn Neo"
         }
     }
 
@@ -269,6 +279,14 @@ extension Console {
         case .gba: return "GBA"
         case .neogeo: return "Neo Geo"
         case .n64: return "N64"
+        case .mastersystem: return "Master System"
+        case .gamegear: return "Game Gear"
+        case .gbc: return "GB Color"
+        case .gb: return "Game Boy"
+        case .cps1: return "CPS-1"
+        case .cps2: return "CPS-2"
+        case .cps3: return "CPS-3"
+        case .arcade: return "Arcade"
         }
     }
 }

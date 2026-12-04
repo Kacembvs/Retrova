@@ -166,10 +166,14 @@ struct ConsoleSettingsView: View {
     @AppStorage(SettingKey.ps1BootLogo) private var ps1BootLogo = true
     @AppStorage(SettingKey.ps1HD) private var ps1HD = true
     @AppStorage(SettingKey.ps2Resolution) private var ps2Resolution = "1x"
+    @AppStorage("retrova.ps1.beetleResolution") private var beetleResolution = "2x"
+    @AppStorage("retrova.ps1.pgxp") private var pgxp = true
     @State private var showBIOSImporter = false
+    @State private var coreRaw: String
 
     init(console: Console) {
         self.console = console
+        _coreRaw = State(initialValue: console.core?.rawValue ?? "")
         _filter = AppStorage(wrappedValue: Self.defaultFilter(console), SettingKey.filter(console))
     }
 
@@ -191,13 +195,34 @@ struct ConsoleSettingsView: View {
         case .snes: return "256 × 224"
         case .megadrive: return "320 × 224"
         case .gba: return "240 × 160"
-        case .neogeo: return "320 × 224"
+        case .neogeo, .cps1, .cps2: return "320 × 224"
+        case .cps3: return "384 × 224"
+        case .arcade: return "selon la borne"
+        case .mastersystem: return "256 × 192"
+        case .gamegear: return "160 × 144"
+        case .gbc, .gb: return "160 × 144"
         case .n64: return "320 × 240"
         }
     }
 
     var body: some View {
         Form {
+            if console.installedCores.count > 1 {
+                Section {
+                    Picker("Moteur", selection: $coreRaw) {
+                        ForEach(console.installedCores) { core in
+                            Text(core.displayName).tag(core.rawValue)
+                        }
+                    }
+                    .onChange(of: coreRaw) { value in
+                        UserDefaults.standard.set(value, forKey: Console.coreKey(console))
+                    }
+                } header: {
+                    Text("Moteur d'émulation")
+                } footer: {
+                    Text(EmulatorCore(rawValue: coreRaw)?.summary ?? "")
+                }
+            }
             Section {
                 Picker("Rendu", selection: $filter) {
                     Text("Lissé").tag("smooth")
@@ -268,7 +293,25 @@ struct ConsoleSettingsView: View {
 
     @ViewBuilder
     private var ps1Sections: some View {
-        Section {
+        if coreRaw == EmulatorCore.beetlePSX.rawValue {
+            Section {
+                Picker("Définition", selection: $beetleResolution) {
+                    Text("Native (320 × 240)").tag("1x(native)")
+                    Text("×2 — conseillé").tag("2x")
+                    Text("×4").tag("4x")
+                    Text("×8").tag("8x")
+                }
+                Toggle(isOn: $pgxp) {
+                    VStack(alignment: .leading) {
+                        Text("3D stable (PGXP)")
+                        Text("Supprime les tremblements des polygones typiques de la PS1").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("Rendu 3D (Beetle)")
+            }
+        } else {
+            Section {
             Toggle(isOn: $ps1HD) {
                 VStack(alignment: .leading) {
                     Text("Haute définition (×2)")
@@ -278,6 +321,7 @@ struct ConsoleSettingsView: View {
             }
         } header: {
             Text("Rendu 3D")
+        }
         }
         Section {
             biosStatus(found: library.ps1BIOS)

@@ -75,11 +75,12 @@ enum ROMCache {
 }
 
 /// Titres complets des jeux d'arcade FBNeo (« mslug » → « Metal Slug - Super Vehicle-001 »),
-/// tirés du fichier DAT officiel de FBNeo (Resources/fbneo_titles.tsv : nom, titre, jeu parent).
+/// tirés du fichier DAT officiel de FBNeo (Resources/fbneo_titles.tsv : nom, titre, jeu parent, carte).
 final class ArcadeTitles {
     static let shared = ArcadeTitles()
     private var titles: [String: String] = [:]
     private var parents: [String: String] = [:]
+    private var systems: [String: Console] = [:]
 
     private init() {
         guard let url = Bundle.main.url(forResource: "fbneo_titles", withExtension: "tsv"),
@@ -90,9 +91,12 @@ final class ArcadeTitles {
             let name = String(parts[0])
             titles[name] = String(parts[1])
             if parts.count >= 3, !parts[2].isEmpty { parents[name] = String(parts[2]) }
+            if parts.count >= 4, let console = Console(rawValue: String(parts[3])) { systems[name] = console }
         }
     }
 
     func title(for name: String) -> String? { titles[name] }
     func parent(of name: String) -> String? { parents[name] }
+    /// Carte d'arcade du jeu : Neo Geo, CPS-1, CPS-2, CPS-3 ou autre arcade
+    func system(for name: String) -> Console? { systems[name] }
 }

@@ -134,7 +134,15 @@ struct EmulatorScreen: View {
             }
             .onDisappear { session.controller?.resumeEmulation() }
         }
-        .onAppear { sessionStart = Date(); revealHUD() }
+        .onAppear { sessionStart = Date(); revealHUD(); gamepads.playing = game.console }
+        .onDisappear { gamepads.playing = nil }
+        .onReceive(gamepads.commands) { command in
+            // Bouton Home de la manette : menu de pause
+            if command == .options && !showMenu {
+                session.controller?.pauseEmulation()
+                showMenu = true
+            }
+        }
         .onReceive(statsTimer) { _ in
             if showFPS { stats = session.controller?.statsText ?? "" }
         }

@@ -88,6 +88,18 @@ jobs:
         continue-on-error: true
         run: bash scripts/build_libretro_core.sh fbneo
 
+      - name: Cache PS1 core (Beetle PSX HW)
+        id: cache-beetle-psx
+        uses: actions/cache@v4
+        with:
+          path: Vendor/BeetlePSXHW.framework
+          key: beetle-psx-ios-${{ hashFiles('scripts/build_libretro_core.sh') }}
+
+      - name: Build PS1 core (Beetle PSX HW)
+        if: steps.cache-beetle-psx.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: bash scripts/build_libretro_core.sh beetle-psx
+
       - name: Cache PS2 core
         id: cache-play
         uses: actions/cache@v4
