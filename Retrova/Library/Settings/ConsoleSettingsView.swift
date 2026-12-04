@@ -197,7 +197,15 @@ struct ConsoleSettingsPage: View {
     private var armsx2MessagesSection: SettingSection {
         SettingSection(id: "armsx2Messages", title: "Démarrage et messages",
                        footer: "Intro de la PS2 : le logo et les tours de la console au lancement (réglage d'origine : affichée). Messages d'ARMSX2 : courtes infos en anglais en haut à gauche (correctifs actifs, état sauvegardé…). Conseils sur les réglages : ARMSX2 prévient quand un réglage diffère de ce qu'il recommande pour le jeu (filtrage des textures, précision des effets).",
-                       items: armsx2Items(.messages))
+                       items: armsx2Items(.messages) + [
+            SettingItem(id: "armsx2Reset", title: "Rétablir les réglages d'origine d'ARMSX2",
+                        subtitle: "Image, vitesse et messages, comme au premier lancement", icon: "arrow.counterclockwise",
+                        kind: .destructive {
+                            PS2Settings.resetToDefaults()
+                            filter = ConsoleSettingsPage.defaultFilter(.ps2)
+                            ps2Revision += 1
+                        })
+        ])
     }
 
     private func armsx2Items(_ group: PS2Setting.Group) -> [SettingItem] {

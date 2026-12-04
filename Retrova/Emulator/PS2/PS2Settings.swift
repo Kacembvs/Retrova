@@ -107,6 +107,12 @@ enum PS2Settings {
         UserDefaults.standard.string(forKey: SettingKey.filter(.ps2)) ?? ConsoleSettingsPage.defaultFilter(.ps2)
     }
 
+    /// Oublie les choix du joueur : chaque réglage reprend la valeur d'origine d'ARMSX2
+    static func resetToDefaults() {
+        all.forEach { UserDefaults.standard.removeObject(forKey: $0.storageKey) }
+        UserDefaults.standard.removeObject(forKey: SettingKey.filter(.ps2))
+    }
+
     /// Envoie tous les réglages au moteur puis les applique (au jeu en cours s'il y en a un)
     static func apply(_ api: PS2Kit.API) {
         let values = all.map { ($0.section, $0.key, $0.kind, $0.value) } + renderValues(filter: renderFilter)
