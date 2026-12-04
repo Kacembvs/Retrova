@@ -931,8 +931,14 @@ static char *gOptionKeys[MAX_OPTIONS];
 static char *gOptionValues[MAX_OPTIONS];
 static int gOptionCount;
 
+/// Valeurs choisies par Rétrova pendant `applyRecommendedOptions` (affichées comme « conseillées »)
+static NSMutableDictionary<NSString *, NSString *> *gRecommended;
+/// Catalogue des options déclarées par le cœur : clé, libellé, valeurs possibles (dans l'ordre)
+static NSMutableArray<NSDictionary *> *gOptionCatalog;
+
 static void setOption(const char *key, const char *value)
 {
+    if (gRecommended && key && value) gRecommended[@(key)] = @(value);
     for (int i = 0; i < gOptionCount; i++)
         if (!strcmp(gOptionKeys[i], key)) {
             free(gOptionValues[i]);
@@ -943,6 +949,14 @@ static void setOption(const char *key, const char *value)
     gOptionKeys[gOptionCount] = strdup(key);
     gOptionValues[gOptionCount] = strdup(value);
     gOptionCount++;
+}
+
+/// Nouveau jeu : on repart des défauts du cœur (un choix retiré par le joueur ne doit pas survivre)
+static void resetOptions(void)
+{
+    for (int i = 0; i < gOptionCount; i++) { free(gOptionKeys[i]); free(gOptionValues[i]); }
+    gOptionCount = 0;
+    [gOptionCatalog removeAllObjects];
 }
 
 static const char *getOption(const char *key)
@@ -967,7 +981,18 @@ static void registerVariables(const struct retro_variable *vars)
         if (len >= sizeof(value)) len = sizeof(value) - 1;
         memcpy(value, start, len);
         value[len] = 0;
-        if (!getOption(vars->key)) setOption(vars->key, value);
+        if (!getOption(vars->key)) {
+            // Valeur par défaut du cœur : ne compte pas comme un choix de Rétrova
+            NSMutableDictionary *recommended = gRecommended;
+            gRecommended = nil;
+            setOption(vars->key, value);
+            gRecommended = recommended;
+        }
+        // Catalogue pour Réglages › console › Options du moteur
+        NSString *label = [[NSString alloc] initWithBytes:vars->value length:(size_t)(start - 2 - vars->value) encoding:NSUTF8StringEncoding] ?: @(vars->key);
+        NSArray *choices = [@(start) componentsSeparatedByString:@"|"];
+        if (!gOptionCatalog) gOptionCatalog = [NSMutableArray array];
+        [gOptionCatalog addObject:@{@"key": @(vars->key), @"label": label, @"values": choices}];
         count++;
     }
     retrovaLog("Options du cœur : %d déclarées", count);
@@ -976,7 +1001,51 @@ static void registerVariables(const struct retro_variable *vars)
 /// Jeu en cours (les réglages du cœur en dépendent : Naomi ou Dreamcast pour Flycast)
 static NSString *gGamePath;
 
+/// Dossier des catalogues d'options des moteurs (lus par Réglages › console › Options du moteur)
+static NSString *RetrovaCoreOptionsCatalogPath(NSString *coreName)
+{
+    NSString *support = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES).firstObject;
+    NSString *dir = [support stringByAppendingPathComponent:@"OptionsMoteurs"];
+    [[NSFileManager defaultManager] createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    return [dir stringByAppendingPathComponent:[coreName stringByAppendingPathExtension:@"json"]];
+}
+
+static void applyRecommendedOptions(void);
+
+/// Réglages du cœur, en trois couches : défauts du cœur, puis valeurs conseillées par Rétrova,
+/// puis choix du joueur (Réglages › console › Options du moteur), qui ont toujours le dernier mot.
+/// Rien n'est imposé en cachette : tout ce que Rétrova règle est listé et modifiable.
 static void applyRetrovaOverrides(void)
+{
+    gRecommended = [NSMutableDictionary dictionary];
+    applyRecommendedOptions();
+    NSDictionary *recommended = gRecommended;
+    gRecommended = nil;
+
+    NSString *core = @(gCoreName);
+    NSDictionary *user = [[NSUserDefaults standardUserDefaults] dictionaryForKey:[@"retrova.coreopt." stringByAppendingString:core]];
+    for (NSString *key in user) {
+        id value = user[key];
+        if ([value isKindOfClass:[NSString class]]) setOption(key.UTF8String, [value UTF8String]);
+    }
+    if (user.count) retrovaLog("Options du moteur choisies par le joueur : %lu", (unsigned long)user.count);
+
+    // Catalogue écrit pour l'écran des réglages : valeur active, valeur conseillée, valeur du joueur
+    NSMutableArray *catalog = [NSMutableArray array];
+    for (NSDictionary *option in gOptionCatalog) {
+        NSMutableDictionary *entry = [option mutableCopy];
+        const char *current = getOption([option[@"key"] UTF8String]);
+        if (current) entry[@"current"] = @(current);
+        NSString *rec = recommended[option[@"key"]];
+        if (rec) entry[@"recommended"] = rec;
+        [catalog addObject:entry];
+    }
+    NSData *json = [NSJSONSerialization dataWithJSONObject:catalog options:0 error:nil];
+    [json writeToFile:RetrovaCoreOptionsCatalogPath(core) atomically:YES];
+}
+
+/// Valeurs conseillées par Rétrova pour chaque moteur (affichées comme telles dans les réglages)
+static void applyRecommendedOptions(void)
 {
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     // Rendu à l'écran choisi pour cette console (Réglages › console › Image)
@@ -1033,7 +1102,14 @@ static void applyRetrovaOverrides(void)
         retrovaLog("Réglages par défaut du cœur");
         return;
     }
-    // --- Dreamcast (Flycast) ---
+    // --- Dreamcast / Naomi (Flycast) ---
+    // Vitesse fidèle : Rétrova cadence le cœur sur l'horloge (pas sur le son). En rendu « en parallèle »,
+    // Flycast peut émuler plusieurs images d'affilée par appel : le jeu va trop vite. En mode fidèle,
+    // chaque appel émule exactement une image de la console (« Vblank Pacing »).
+    BOOL accurate = ![[d stringForKey:@"retrova.dc.pacing"] isEqualToString:@"threaded"];
+    setOption("reicast_threaded_rendering", accurate ? "disabled" : "enabled");
+    setOption("reicast_vblank_pacing", accurate ? "enabled" : "disabled");
+    retrovaLog("Cadence Flycast : %s", accurate ? "fidèle (une image par appel)" : "rendu en parallèle");
     NSString *resolution = [d stringForKey:@"retrova.dc.resolution"] ?: @"1280x960";
     setOption("reicast_internal_resolution", resolution.UTF8String);
     setOption("reicast_widescreen_hack", [d boolForKey:@"retrova.dc.widescreen"] ? "enabled" : "disabled");
@@ -1262,6 +1338,7 @@ static bool environment(unsigned cmd, void *data)
     ringReset();
 
     installCrashLogger();
+    resetOptions();
     gCore.set_environment(environment);
     gCore.set_video_refresh(videoRefresh);
     gCore.set_audio_sample(audioSample);

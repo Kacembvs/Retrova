@@ -16,6 +16,8 @@ enum SettingKey {
     static let showFPS = "retrova.showFPS"
     /// Région du BIOS des bornes Naomi / Atomiswave (lue par RetrovaCore.m)
     static let naomiRegion = "retrova.naomi.region"
+    /// Cadence de Flycast : « accurate » (une image de la console par image affichée) ou « threaded »
+    static let dcPacing = "retrova.dc.pacing"
 
     /// Contrôles tactiles : joystick à la place de la croix (la croix reste pilotée par le joystick)
     static func touchStick(_ console: Console) -> String { "retrova.touch.stick.\(console.rawValue)" }
@@ -174,6 +176,7 @@ struct ConsoleSettingsView: View {
     @AppStorage private var filter: String
     @AppStorage(SettingKey.resolution) private var dcResolution = "1280x960"
     @AppStorage(SettingKey.naomiRegion) private var naomiRegion = "Japan"
+    @AppStorage(SettingKey.dcPacing) private var dcPacing = "accurate"
     @AppStorage private var touchStick: Bool
     @AppStorage(SettingKey.widescreen) private var widescreen = false
     @AppStorage(SettingKey.language) private var language = "French"
@@ -266,6 +269,18 @@ struct ConsoleSettingsView: View {
                 Text("Contrôles tactiles")
             }
 
+            if let core = console.core {
+                Section {
+                    NavigationLink {
+                        CoreOptionsView(core: core)
+                    } label: {
+                        Label("Toutes les options de \(core.displayName)", systemImage: "slider.horizontal.3")
+                    }
+                } footer: {
+                    Text("Tout ce que Rétrova règle pour toi y est indiqué, et tu peux le changer.")
+                }
+            }
+
             switch console {
             case .dreamcast: dreamcastSections
             case .naomi: naomiSections
@@ -318,6 +333,10 @@ struct ConsoleSettingsView: View {
     /// Rendu 3D de Flycast (Dreamcast, Naomi, Atomiswave)
     private var flycastRenderSection: some View {
         Section {
+            Picker("Vitesse du jeu", selection: $dcPacing) {
+                Text("Fidèle à la console (conseillé)").tag("accurate")
+                Text("Performances (rendu en parallèle)").tag("threaded")
+            }
             Picker("Définition", selection: $dcResolution) {
                 Text("Native (640 × 480)").tag("640x480")
                 Text("×2 (1280 × 960) — conseillé").tag("1280x960")
@@ -340,6 +359,8 @@ struct ConsoleSettingsView: View {
             }
         } header: {
             Text("Rendu 3D")
+        } footer: {
+            Text("Vitesse fidèle : chaque image affichée correspond à exactement une image de la console, comme sur la vraie machine. « Performances » sépare le calcul et l'affichage : plus rapide sur les jeux lourds, mais la vitesse peut s'emballer.")
         }
     }
 
