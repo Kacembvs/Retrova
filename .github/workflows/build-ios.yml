@@ -77,16 +77,16 @@ jobs:
         run: bash scripts/build_libretro_core.sh mgba
 
       - name: Cache Neo Geo core
-        id: cache-fbneo-neogeo
+        id: cache-fbneo
         uses: actions/cache@v4
         with:
-          path: Vendor/FBNeoNeoGeo.framework
-          key: fbneo-neogeo-ios-${{ hashFiles('scripts/build_libretro_core.sh') }}
+          path: Vendor/FBNeo.framework
+          key: fbneo-ios-${{ hashFiles('scripts/build_libretro_core.sh') }}
 
-      - name: Build Neo Geo core (FBNeoNeoGeo)
-        if: steps.cache-fbneo-neogeo.outputs.cache-hit != 'true'
+      - name: Build Neo Geo core (FBNeo)
+        if: steps.cache-fbneo.outputs.cache-hit != 'true'
         continue-on-error: true
-        run: bash scripts/build_libretro_core.sh fbneo-neogeo
+        run: bash scripts/build_libretro_core.sh fbneo
 
       - name: Cache PS2 core
         id: cache-play

@@ -56,7 +56,7 @@ targets:
         embed: true
         link: false
         codeSign: false
-      - framework: Vendor/FBNeoNeoGeo.framework
+      - framework: Vendor/FBNeo.framework
         embed: true
         link: false
         codeSign: false

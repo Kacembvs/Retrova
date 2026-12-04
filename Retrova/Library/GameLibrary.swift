@@ -38,7 +38,7 @@ enum Console: String, CaseIterable, Identifiable {
         case .snes: return "Snes9x"
         case .megadrive: return "GenesisPlusGX"
         case .gba: return "mGBA"
-        case .neogeo: return "FBNeoNeoGeo"
+        case .neogeo: return "FBNeo"
         case .ps2: return "Play"
         default: return ""
         }
