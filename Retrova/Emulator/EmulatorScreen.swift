@@ -300,7 +300,7 @@ struct EmulatorScreen: View {
 
     /// Arrête l'émulateur et le recrée (l'état éventuel est rechargé à sa première image)
     private func restart() {
-        if session.started {
+        if session.started && !game.isPS2SystemMenu {
             GameStatsStore.shared.recordSession(game, seconds: Date().timeIntervalSince(sessionStart))
         }
         session.controller?.stopEmulation()
@@ -353,7 +353,7 @@ struct EmulatorScreen: View {
     private func flash(_ text: String) { session.show(text) }
 
     private func quit() {
-        if session.started {
+        if session.started && !game.isPS2SystemMenu {
             GameStatsStore.shared.recordSession(game, seconds: Date().timeIntervalSince(sessionStart))
         }
         session.controller?.stopEmulation()
@@ -369,7 +369,8 @@ struct EmulatorContainer: UIViewControllerRepresentable {
         let gamePath = (game.launchURL ?? game.url).path
         let vc: UIViewController & EmulationController
         if game.console.core?.runsInPS2Kit == true {
-            vc = PS2EmulatorViewController(gamePath: gamePath)
+            // Menu de la console : démarrage sans disque, le BIOS affiche son navigateur
+            vc = PS2EmulatorViewController(gamePath: game.isPS2SystemMenu ? "" : gamePath)
         } else {
             vc = RetrovaEmulatorViewController(gamePath: gamePath,
                                                coreName: game.console.coreName,

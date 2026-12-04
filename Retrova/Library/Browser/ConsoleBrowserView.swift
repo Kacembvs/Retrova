@@ -176,6 +176,12 @@ struct ConsoleBrowserView: View {
                     }
                 }
             }
+            // PS2 intégrée : démarrer la console sans jeu (menu de la PS2 : langue, heure, cartes mémoire)
+            if console.core?.runsInPS2Kit == true {
+                Button { router.launch(.ps2SystemMenu) } label: {
+                    Label("Menu de la console PS2", systemImage: "playstation.logo")
+                }
+            }
             Button { router.openSettings() } label: { Label("Réglages", systemImage: "gearshape") }
         } label: {
             RoundMenuLabel(icon: "ellipsis")

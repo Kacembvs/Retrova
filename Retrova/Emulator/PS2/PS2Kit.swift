@@ -130,3 +130,12 @@ enum PS2Kit {
         })
     }
 }
+
+/// Démarrage de la PS2 sans jeu : la console ouvre son propre menu (navigateur, réglages système).
+/// Ce n'est pas un vrai jeu : pas de statistiques de jeu, pas de fichier à préparer.
+extension Game {
+    static let ps2SystemMenu = Game(url: Storage.documents.appendingPathComponent("PS2/Menu de la console PS2", isDirectory: false),
+                                    console: .ps2)
+
+    var isPS2SystemMenu: Bool { console == .ps2 && url == Game.ps2SystemMenu.url }
+}
