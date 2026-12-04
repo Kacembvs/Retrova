@@ -49,16 +49,16 @@ extension GameLibrary {
         }
     }
 
-    /// Conversion en .chd des jeux d'un dossier lié (iCloud…), un par un et proprement :
-    /// téléchargement, conversion dans un dossier de travail, vérification complète du .chd,
-    /// puis le .chd remplace l'original dans le dossier (l'original part dans « Supprimés récemment »).
-    func convertLinkedToCHD(_ selection: [Game]? = nil) {
-        let candidates = (selection ?? games.filter { $0.isLinked })
-            .filter { $0.isLinked && $0.console.chdConvertible.contains($0.url.pathExtension.lowercased()) }
+    /// Compression des jeux d'un dossier lié (iCloud…) dans le format de leur console (CHD ou RVZ), un par un
+    /// et proprement : téléchargement, conversion dans un dossier de travail, vérification complète, puis le
+    /// fichier compressé remplace l'original dans le dossier (l'original part dans « Supprimés récemment »).
+    func compressLinked(_ selection: [Game]? = nil) {
+        let candidates = (selection ?? games.filter { $0.isLinked }).filter(Self.isCompressible)
         guard !candidates.isEmpty else {
-            lastImportMessage = "Aucun jeu à convertir dans tes dossiers liés (.cdi, .gdi, .cue ou .iso)."
+            lastImportMessage = "Aucun jeu à compresser dans tes dossiers liés."
             return
         }
+        let formats = Set(candidates.compactMap { $0.console.compressedFormat?.label }).sorted().joined(separator: " / ")
         isImporting = true
         Task.detached(priority: .userInitiated) {
             let report: @Sendable (String) -> Void = { text in Task { @MainActor in self.progressText = text.isEmpty ? nil : text } }
@@ -69,7 +69,10 @@ extension GameLibrary {
                 // Place gagnée affichée au fur et à mesure ; quitter l'app n'annule rien de déjà converti
                 let gainedSoFar = saved > 0 ? " · \(ByteCountFormatter.string(fromByteCount: saved, countStyle: .file)) gagnés" : ""
                 let prefix = candidates.count > 1 ? "[\(index + 1)/\(candidates.count)\(gainedSoFar)] " : ""
-                switch CHDConverter.convertInPlace(game, progress: { report(prefix + $0) }) {
+                let result = game.console.compressedFormat == .rvz
+                    ? RVZConverter.convertInPlace(game, progress: { report(prefix + $0) })
+                    : CHDConverter.convertInPlace(game, progress: { report(prefix + $0) })
+                switch result {
                 case .success(let (chd, gained)):
                     converted.append((game, chd))
                     saved += gained
@@ -80,7 +83,7 @@ extension GameLibrary {
             report("")
             let savedText = ByteCountFormatter.string(fromByteCount: max(0, saved), countStyle: .file)
             var message = converted.isEmpty ? "Aucun jeu converti."
-                : "\(converted.count) jeu\(converted.count > 1 ? "x" : "") converti\(converted.count > 1 ? "s" : "") en CHD dans ton dossier, \(savedText) gagnés.\nLes originaux sont dans « Supprimés récemment » d'iCloud pendant 30 jours."
+                : "\(converted.count) jeu\(converted.count > 1 ? "x" : "") converti\(converted.count > 1 ? "s" : "") en \(formats) dans ton dossier, \(savedText) gagnés.\nLes originaux sont dans « Supprimés récemment » d'iCloud pendant 30 jours."
             if !errors.isEmpty { message += "\n\n" + errors.joined(separator: "\n") }
             await MainActor.run {
                 for (old, chd) in converted {
@@ -93,6 +96,11 @@ extension GameLibrary {
                 self.refresh()
             }
         }
+    }
+
+    /// Jeu d'un dossier lié qui peut être compressé (CHD ou RVZ selon la console) à sa place
+    nonisolated static func isCompressible(_ game: Game) -> Bool {
+        game.isLinked && game.console.compressible.contains(game.url.pathExtension.lowercased())
     }
 
     /// Dossier (ou fichiers) de BIOS : chaque BIOS est reconnu et rangé pour sa console

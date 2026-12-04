@@ -45,7 +45,7 @@ final class ConsoleBrowserViewModel: ObservableObject {
     /// Focus mémorisé par dossier : en revenant d'un dossier, on retrouve l'élément d'où l'on vient
     private var focusByFolder: [String: Int] = [:]
 
-    // MARK: Sélection multiple (conversion CHD de plusieurs jeux)
+    // MARK: Sélection multiple (compression CHD / RVZ de plusieurs jeux)
 
     @Published private(set) var selecting = false
     @Published private(set) var selection: Set<String> = []
@@ -87,10 +87,8 @@ final class ConsoleBrowserViewModel: ObservableObject {
 
     func isFavorite(_ game: Game) -> Bool { stats.stat(game).favorite }
 
-    /// Jeu convertible en CHD sur place (lu dans un dossier lié, format d'image de disque)
-    static func isConvertible(_ game: Game) -> Bool {
-        game.isLinked && game.console.chdConvertible.contains(game.url.pathExtension.lowercased())
-    }
+    /// Jeu compressible sur place (lu dans un dossier lié, image de disque convertible en CHD ou RVZ)
+    static func isConvertible(_ game: Game) -> Bool { GameLibrary.isCompressible(game) }
 
     /// Coche affichée sur un jeu : nil hors du mode sélection
     func checkState(_ game: Game) -> Bool? { selecting ? selection.contains(game.id) : nil }
@@ -183,7 +181,7 @@ final class ConsoleBrowserViewModel: ObservableObject {
         guard let games = pendingConversion else { return }
         pendingConversion = nil
         stopSelecting()
-        library.convertLinkedToCHD(games)
+        library.compressLinked(games)
     }
 
     /// Retour : ferme la sélection ou la recherche, remonte d'un dossier, ou revient à l'accueil

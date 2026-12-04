@@ -7,15 +7,8 @@ import UIKit
 enum PS2Kit {
     static let frameworkName = "ARMSX2iOS"
 
-    /// Fichier du framework dans l'app, s'il fait partie de cette version (le contenu de l'app ne change pas)
-    static let binaryPath: String? = {
-        guard let dir = Bundle.main.privateFrameworksPath else { return nil }
-        let path = "\(dir)/\(frameworkName).framework/\(frameworkName)"
-        return FileManager.default.fileExists(atPath: path) ? path : nil
-    }()
-
-    /// Le moteur PS2 fait partie de cette version de Rétrova
-    static var isEmbedded: Bool { binaryPath != nil }
+    /// Le moteur PS2 fait partie de cette version de Rétrova (le contenu de l'app ne change pas)
+    static let isEmbedded = EngineLibrary.binaryPath(framework: frameworkName) != nil
 
     /// Fonctions du framework, résolues une seule fois
     struct API {
@@ -46,46 +39,35 @@ enum PS2Kit {
 
     /// Charge le framework au premier appel ; nil si absent ou incomplet (voir `loadError`)
     static let api: API? = {
-        guard let path = binaryPath else {
-            loadError = "Le moteur PS2 n'est pas inclus dans cette version de Rétrova."
+        do {
+            let lib = try EngineLibrary(framework: frameworkName)
+            return API(prepare: try lib.symbol("retrova_ps2_prepare"),
+                       gameView: try lib.symbol("retrova_ps2_game_view"),
+                       useBIOS: try lib.symbol("retrova_ps2_use_bios"),
+                       biosDirectory: try lib.symbol("retrova_ps2_bios_directory"),
+                       boot: try lib.symbol("retrova_ps2_boot"),
+                       stop: try lib.symbol("retrova_ps2_stop"),
+                       setPaused: try lib.symbol("retrova_ps2_set_paused"),
+                       isRunning: try lib.symbol("retrova_ps2_is_running"),
+                       setButton: try lib.symbol("retrova_ps2_set_button"),
+                       setStick: try lib.symbol("retrova_ps2_set_stick"),
+                       saveState: try lib.symbol("retrova_ps2_save_state"),
+                       loadState: try lib.symbol("retrova_ps2_load_state"),
+                       frameNumber: try lib.symbol("retrova_ps2_frame_number"),
+                       fps: try lib.symbol("retrova_ps2_fps"),
+                       speed: try lib.symbol("retrova_ps2_speed"),
+                       setSpeed: try lib.symbol("retrova_ps2_set_speed"),
+                       capture: try lib.symbol("retrova_ps2_capture"),
+                       setSetting: try lib.symbol("retrova_ps2_set_setting"),
+                       applySettings: try lib.symbol("retrova_ps2_apply_settings"),
+                       isIdle: try lib.symbol("retrova_ps2_is_idle"))
+        } catch let error as EngineLibrary.LoadError {
+            loadError = error.message(engine: "Le moteur PS2")
+            return nil
+        } catch {
+            loadError = error.localizedDescription
             return nil
         }
-        guard let handle = dlopen(path, RTLD_NOW | RTLD_LOCAL) else {
-            loadError = "Le moteur PS2 n'a pas pu être chargé : \(String(cString: dlerror()))"
-            return nil
-        }
-        func symbol<T>(_ name: String, _: T.Type) -> T? {
-            guard let pointer = dlsym(handle, name) else {
-                loadError = "Le moteur PS2 est incomplet (fonction \(name) absente)."
-                return nil
-            }
-            return unsafeBitCast(pointer, to: T.self)
-        }
-        guard let prepare = symbol("retrova_ps2_prepare", (@convention(c) (UnsafeMutableRawPointer?) -> Bool).self),
-              let gameView = symbol("retrova_ps2_game_view", (@convention(c) () -> UnsafeMutableRawPointer?).self),
-              let useBIOS = symbol("retrova_ps2_use_bios", (@convention(c) (UnsafePointer<CChar>) -> Bool).self),
-              let biosDirectory = symbol("retrova_ps2_bios_directory", (@convention(c) () -> UnsafePointer<CChar>?).self),
-              let boot = symbol("retrova_ps2_boot", (@convention(c) (UnsafePointer<CChar>) -> Void).self),
-              let stop = symbol("retrova_ps2_stop", (@convention(c) () -> Void).self),
-              let setPaused = symbol("retrova_ps2_set_paused", (@convention(c) (Bool) -> Void).self),
-              let isRunning = symbol("retrova_ps2_is_running", (@convention(c) () -> Bool).self),
-              let setButton = symbol("retrova_ps2_set_button", (@convention(c) (Int32, Bool) -> Void).self),
-              let setStick = symbol("retrova_ps2_set_stick", (@convention(c) (Int32, Float, Float) -> Void).self),
-              let saveState = symbol("retrova_ps2_save_state", (@convention(c) (UnsafePointer<CChar>, (@convention(c) (Bool, UnsafeMutableRawPointer?) -> Void)?, UnsafeMutableRawPointer?) -> Void).self),
-              let loadState = symbol("retrova_ps2_load_state", (@convention(c) (UnsafePointer<CChar>, (@convention(c) (Bool, UnsafeMutableRawPointer?) -> Void)?, UnsafeMutableRawPointer?) -> Void).self),
-              let frameNumber = symbol("retrova_ps2_frame_number", (@convention(c) () -> UInt64).self),
-              let fps = symbol("retrova_ps2_fps", (@convention(c) () -> Float).self),
-              let speed = symbol("retrova_ps2_speed", (@convention(c) () -> Float).self),
-              let setSpeed = symbol("retrova_ps2_set_speed", (@convention(c) (Int32) -> Void).self),
-              let capture = symbol("retrova_ps2_capture", (@convention(c) ((@convention(c) (UnsafeRawPointer?, UInt, UnsafeMutableRawPointer?) -> Void)?, UnsafeMutableRawPointer?) -> Void).self),
-              let setSetting = symbol("retrova_ps2_set_setting", (@convention(c) (UnsafePointer<CChar>, UnsafePointer<CChar>, Int32, UnsafePointer<CChar>) -> Void).self),
-              let applySettings = symbol("retrova_ps2_apply_settings", (@convention(c) () -> Void).self),
-              let isIdle = symbol("retrova_ps2_is_idle", (@convention(c) () -> Bool).self)
-        else { return nil }
-        return API(prepare: prepare, gameView: gameView, useBIOS: useBIOS, biosDirectory: biosDirectory, boot: boot,
-                   stop: stop, setPaused: setPaused, isRunning: isRunning, setButton: setButton, setStick: setStick,
-                   saveState: saveState, loadState: loadState, frameNumber: frameNumber, fps: fps, speed: speed,
-                   setSpeed: setSpeed, capture: capture, setSetting: setSetting, applySettings: applySettings, isIdle: isIdle)
     }()
 
     /// Dossier des BIOS PS2 du moteur (Documents/PS2/bios), connu sans charger le framework
@@ -117,17 +99,6 @@ enum PS2Kit {
         case .thumbR: return 15
         default: return nil
         }
-    }
-
-    /// Le tactile et la manette de Rétrova pilotent aussi la PS2 tant qu'un jeu PS2 tourne
-    static func connectInput(_ connected: Bool) {
-        guard connected else { RetrovaSetInputListeners(nil, nil); return }
-        RetrovaSetInputListeners({ button, pressed in
-            guard let api = PS2Kit.api, let pad = PS2Kit.padButton(button) else { return }
-            api.setButton(pad, pressed.boolValue)
-        }, { stick, x, y in
-            PS2Kit.api?.setStick(Int32(stick), x, y)
-        })
     }
 }
 

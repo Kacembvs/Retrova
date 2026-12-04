@@ -4,6 +4,8 @@ import Foundation
 
 enum CHDConverter {
     static let autoConvertKey = "retrova.autoCHD"
+    /// Place libre exigée en plus de la taille du jeu avant une conversion (fichiers temporaires, marge iOS)
+    static let spaceMargin: Int64 = 200_000_000
     static var autoConvert: Bool { UserDefaults.standard.object(forKey: autoConvertKey) as? Bool ?? true }
 
     private final class ProgressBox {
@@ -125,7 +127,7 @@ enum CHDConverter {
         try? fm.createDirectory(at: work, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: work) }
         if let free = try? work.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
-           free < before + 200_000_000 {
+           free < before + spaceMargin {
             return .failure(InPlaceError.message("pas assez de place sur l'iPhone (il faut environ \(ByteCountFormatter.string(fromByteCount: before, countStyle: .file)) de libre)."))
         }
 

@@ -3,7 +3,7 @@ import SwiftUI
 /// Choix du joystick tactile, par console (Réglages › console › Contrôles tactiles)
 enum TouchLayout {
     /// Consoles dont la manette d'origine a un stick analogique
-    static func hasAnalogStick(_ console: Console) -> Bool { [.dreamcast, .ps1, .ps2].contains(console) }
+    static func hasAnalogStick(_ console: Console) -> Bool { [.dreamcast, .ps1, .ps2, .gamecube, .wii].contains(console) }
 
     /// Par défaut : joystick pour les consoles à stick, croix pour les autres
     static func defaultStick(_ console: Console) -> Bool { hasAnalogStick(console) }
@@ -28,8 +28,28 @@ struct TouchControlsView: View {
     private var showsDPad: Bool { !hasStick || TouchLayout.hasAnalogStick(console) }
     /// Boutons de tranche simples (L/R) plutôt que des gâchettes analogiques
     private var hasShoulders: Bool { console == .snes || console == .gba }
-    private var hasSelect: Bool { ![.dreamcast, .megadrive, .mastersystem, .gamegear].contains(console) }
-    private var selectLabel: String { console.keepsArchives ? "COIN" : "SELECT" }
+    private var hasSelect: Bool { ![.dreamcast, .megadrive, .mastersystem, .gamegear, .gamecube].contains(console) }
+    private var selectLabel: String { console == .wii ? "−" : (console.keepsArchives ? "COIN" : "SELECT") }
+    private var startLabel: String { console == .wii ? "+" : "START" }
+
+    /// Gâchette analogique (L2 / R2 de Rétrova) : nom sur la console d'origine
+    private func triggerLabel(right: Bool) -> String {
+        switch console {
+        case .ps1, .ps2: return right ? "R2" : "L2"
+        case .wii: return right ? "B" : "Z"      // B de la Wiimote, Z du Nunchuk
+        default: return right ? "R" : "L"
+        }
+    }
+
+    /// Bouton de tranche sous la gâchette (L1 / R1 de Rétrova), s'il existe sur la console
+    private func secondaryLabel(right: Bool) -> String? {
+        switch console {
+        case .ps1, .ps2: return right ? "R1" : "L1"
+        case .gamecube: return right ? "Z" : nil
+        case .wii: return right ? "SECOUER" : "C"  // secousse de la Wiimote, C du Nunchuk
+        default: return nil
+        }
+    }
 
     var body: some View {
         GeometryReader { geo in
@@ -43,9 +63,9 @@ struct TouchControlsView: View {
                                 if hasShoulders {
                                     PadButton(label: "L", button: .shoulderL, size: CGSize(width: 86, height: 40), shape: .rounded)
                                 } else {
-                                    TriggerButton(label: (console == .ps1 || console == .ps2) ? "L2" : "L", right: false)
+                                    TriggerButton(label: triggerLabel(right: false), right: false)
                                 }
-                                if (console == .ps1 || console == .ps2) { PadButton(label: "L1", button: .shoulderL, size: CGSize(width: 86, height: 34), shape: .rounded) }
+                                if let label = secondaryLabel(right: false) { PadButton(label: label, button: .shoulderL, size: CGSize(width: 86, height: 34), shape: .rounded) }
                             }
                             .scaleEffect(scale, anchor: .topLeading)
                             Spacer()
@@ -53,9 +73,9 @@ struct TouchControlsView: View {
                                 if hasShoulders {
                                     PadButton(label: "R", button: .shoulderR, size: CGSize(width: 86, height: 40), shape: .rounded)
                                 } else {
-                                    TriggerButton(label: (console == .ps1 || console == .ps2) ? "R2" : "R", right: true)
+                                    TriggerButton(label: triggerLabel(right: true), right: true)
                                 }
-                                if (console == .ps1 || console == .ps2) { PadButton(label: "R1", button: .shoulderR, size: CGSize(width: 86, height: 34), shape: .rounded) }
+                                if let label = secondaryLabel(right: true) { PadButton(label: label, button: .shoulderR, size: CGSize(width: 86, height: 34), shape: .rounded) }
                             }
                             .scaleEffect(scale, anchor: .topTrailing)
                         }
@@ -81,7 +101,7 @@ struct TouchControlsView: View {
                                 if hasSelect {
                                     PadButton(label: selectLabel, button: .select, size: CGSize(width: 70, height: 30), shape: .capsule)
                                 }
-                                PadButton(label: "START", button: .start, size: CGSize(width: 70, height: 30), shape: .capsule)
+                                PadButton(label: startLabel, button: .start, size: CGSize(width: 70, height: 30), shape: .capsule)
                             }
                         }
                         .scaleEffect(scale, anchor: .bottomTrailing)
@@ -175,6 +195,26 @@ struct FaceButtons: View {
             HStack(alignment: .bottom, spacing: 18) {
                 PadButton(label: "B", button: .faceBottom, size: CGSize(width: 66, height: 66))
                 PadButton(label: "A", button: .faceRight, size: CGSize(width: 66, height: 66)).offset(y: -30)
+            }
+        case .gamecube:
+            // GameCube : gros A vert, B rouge à gauche, X et Y en haricots à droite et en haut (positions Dolphin)
+            VStack(spacing: 4) {
+                PadButton(label: "Y", button: .faceTop, size: CGSize(width: 48, height: 48), color: .gray)
+                HStack(spacing: 14) {
+                    PadButton(label: "B", button: .faceLeft, size: CGSize(width: 48, height: 48), color: .red)
+                    PadButton(label: "A", button: .faceBottom, size: CGSize(width: 76, height: 76), color: .green)
+                    PadButton(label: "X", button: .faceRight, size: CGSize(width: 48, height: 48), color: .gray)
+                }
+            }
+        case .wii:
+            // Wiimote : A en bas, B à droite, 1 à gauche, 2 en haut (mêmes positions que la manette)
+            VStack(spacing: 4) {
+                PadButton(label: "2", button: .faceTop, color: .gray)
+                HStack(spacing: 50) {
+                    PadButton(label: "1", button: .faceLeft, color: .gray)
+                    PadButton(label: "B", button: .faceRight, color: .blue)
+                }
+                PadButton(label: "A", button: .faceBottom, color: .blue)
             }
         case .neogeo:
             // Neo Geo : A B C D (FBNeo : B→A, A→B, Y→C, X→D)

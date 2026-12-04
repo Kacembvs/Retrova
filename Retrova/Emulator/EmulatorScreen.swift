@@ -269,12 +269,13 @@ struct EmulatorScreen: View {
     /// Réglages appliqués en direct (contrôles tactiles, interface) ou sans rapport avec le cœur :
     /// les changer ne demande pas de relancer le jeu
     private static let liveSettingPrefixes = ["retrova.gameStats", "retrova.touch.", "retrova.controls.", "retrova.ui.",
-                                              "retrova.homeConsole", "retrova.layout", "retrova.scope", PS2Settings.prefix]
+                                              "retrova.homeConsole", "retrova.layout", "retrova.scope"]
 
     /// Réglages de Rétrova (hors statistiques) : sert à voir si quelque chose a changé
     private func settingsValues() -> [String: String] {
-        // ARMSX2 intégré applique aussi le rendu (lissé / net / CRT) en direct
-        let live = Self.liveSettingPrefixes + (game.console.core?.runsInPS2Kit == true ? [SettingKey.filter(.ps2)] : [])
+        // Moteurs intégrés : leurs réglages et le rendu (lissé / net / CRT) s'appliquent en direct
+        let engine = EngineSettings.forConsole(game.console)
+        let live = Self.liveSettingPrefixes + (engine.map { [$0.prefix, SettingKey.filter(game.console)] } ?? [])
         var values: [String: String] = [:]
         for (key, value) in UserDefaults.standard.dictionaryRepresentation()
         where key.hasPrefix("retrova.") && !live.contains(where: key.hasPrefix) && !(value is Data) {
@@ -368,9 +369,9 @@ struct EmulatorContainer: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
         let gamePath = (game.launchURL ?? game.url).path
         let vc: UIViewController & EmulationController
-        if game.console.core?.runsInPS2Kit == true {
-            // Menu de la console : démarrage sans disque, le BIOS affiche son navigateur
-            vc = PS2EmulatorViewController(gamePath: game.isPS2SystemMenu ? "" : gamePath)
+        if let engine = game.console.embeddedEngine {
+            // Menu de la console PS2 : démarrage sans disque, le BIOS affiche son navigateur
+            vc = EmbeddedEmulatorViewController(engine: engine, gamePath: game.isPS2SystemMenu ? "" : gamePath)
         } else {
             vc = RetrovaEmulatorViewController(gamePath: gamePath,
                                                coreName: game.console.coreName,

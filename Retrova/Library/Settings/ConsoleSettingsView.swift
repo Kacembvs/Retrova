@@ -23,8 +23,8 @@ struct ConsoleSettingsPage: View {
     @AppStorage(SettingKey.pgxp) private var pgxp = true
     @AppStorage(SettingKey.armsx2Host) private var armsx2Host = EmulatorCore.armsx2Host?.rawValue ?? ""
     @AppStorage(SettingKey.ps2BIOS) private var ps2BIOS = ""
-    /// Les réglages d'ARMSX2 sont lus dans UserDefaults : ce compteur redessine la page quand l'un change
-    @State private var ps2Revision = 0
+    /// Les réglages des moteurs intégrés sont lus dans UserDefaults : ce compteur redessine la page quand l'un change
+    @State private var engineRevision = 0
 
     init(console: Console) {
         self.console = console
@@ -34,7 +34,7 @@ struct ConsoleSettingsPage: View {
     }
 
     static func defaultFilter(_ console: Console) -> String {
-        [.dreamcast, .naomi, .ps1, .ps2].contains(console) ? "smooth" : "sharp"
+        [.dreamcast, .naomi, .ps1, .ps2, .gamecube, .wii].contains(console) ? "smooth" : "sharp"
     }
 
     static func summary(_ console: Console) -> String {
@@ -58,6 +58,7 @@ struct ConsoleSettingsPage: View {
         case .mastersystem: return "256 × 192"
         case .gamegear, .gbc, .gb: return "160 × 144"
         case .n64: return "320 × 240"
+        case .gamecube, .wii: return "640 × 480 (environ)"
         }
     }
 
@@ -78,7 +79,12 @@ struct ConsoleSettingsPage: View {
         if console.core == .armsx2 {
             if let host = armsx2HostSection { list.append(host) }
             if console.core?.isExternal == true { return list + [armsx2Section] }
-            return list + [armsx2GraphicsSection, armsx2SpeedSection, armsx2MessagesSection, armsx2IntegratedSection]
+        }
+        // Moteur intégré (ARMSX2, Dolphin) : mêmes sections pour toutes les consoles qu'il fait tourner
+        if let engine = EngineSettings.forConsole(console) {
+            list += engineSections(engine)
+            if console == .ps2 { list.append(armsx2IntegratedSection) }
+            return list
         }
         list.append(SettingSection(id: "image", title: "Image",
                                    footer: "CRT : lignes de balayage, masque de phosphores et légère courbure, comme sur une télé d'époque. Définition d'origine de la \(console.name) : \(nativeText).",
@@ -172,20 +178,30 @@ struct ConsoleSettingsPage: View {
         ])
     }
 
-    /// Image d'ARMSX2 intégré : valeurs d'origine d'ARMSX2 tant que le joueur n'y touche pas
-    private var armsx2GraphicsSection: SettingSection {
-        SettingSection(id: "armsx2Graphics", title: "Image",
-                       footer: "Rendu CRT : télé cathodique d'époque (masque de phosphores, lignes de balayage, légère courbure). Valeurs d'origine d'ARMSX2 tant que tu n'y touches pas. Appliquées tout de suite, même en jeu. Une définition élevée est plus belle mais plus lourde : ×2 convient à la plupart des jeux sur un iPhone récent. Correctifs écran large : vrai 16:9 pour les jeux qui en ont un (à combiner avec le format 16:9). Précision des effets : plus haute, les effets (ombres, transparences) sont plus justes mais plus lourds ; ARMSX2 indique au lancement celle qu'il conseille pour le jeu. Filtrage : « Comme la PS2 » est le plus fidèle.",
-                       items: [renderItem] + armsx2Items(.image))
+    /// Réglages d'un moteur intégré : image (avec le rendu commun à toutes les consoles), vitesse, messages,
+    /// et le retour aux réglages d'origine du moteur
+    private func engineSections(_ engine: EngineSettings) -> [SettingSection] {
+        _ = engineRevision
+        func section(_ group: EngineSetting.Group, id: String, title: String, extra: [SettingItem] = []) -> SettingSection? {
+            let items = engineItems(engine, group) + extra
+            return items.isEmpty ? nil : SettingSection(id: id, title: title, footer: engine.footers[group], items: items)
+        }
+        let reset = SettingItem(id: "engineReset", title: "Rétablir les réglages d'origine de \(engine.engineName)",
+                                subtitle: "Image, vitesse et messages, comme au premier lancement", icon: "arrow.counterclockwise",
+                                kind: .destructive {
+                                    engine.resetToDefaults()
+                                    filter = ConsoleSettingsPage.defaultFilter(console)
+                                    engineRevision += 1
+                                })
+        return [
+            SettingSection(id: "engineImage", title: "Image", footer: engine.footers[.image],
+                           items: [renderItem] + engineItems(engine, .image)),
+            section(.speed, id: "engineSpeed", title: "Vitesse"),
+            section(.messages, id: "engineMessages", title: "Démarrage et messages", extra: [reset])
+        ].compactMap { $0 }
     }
 
-    private var armsx2SpeedSection: SettingSection {
-        SettingSection(id: "armsx2Speed", title: "Vitesse",
-                       footer: "Vraie vitesse : 50 images/s pour un jeu PAL (européen), 60 pour un jeu NTSC, comme sur la console. « Caler sur l'écran » accélère les jeux PAL d'environ 20 % pour suivre l'écran : laisse-le désactivé pour la vitesse d'origine. Pour vérifier : Réglages › Affichage en jeu › Afficher les statistiques, puis regarde « vitesse … % » en jeu (100 % = vitesse réelle).",
-                       items: armsx2Items(.speed))
-    }
-
-    /// Rendu à l'écran : le même choix pour toutes les consoles (ARMSX2 compris)
+    /// Rendu à l'écran : le même choix pour toutes les consoles (moteurs intégrés compris)
     private var renderItem: SettingItem {
         SettingItem(id: "render", title: "Rendu", icon: "tv", kind: .choice([
             SettingOption(value: "smooth", label: "Lissé"),
@@ -194,30 +210,15 @@ struct ConsoleSettingsPage: View {
         ], $filter))
     }
 
-    private var armsx2MessagesSection: SettingSection {
-        SettingSection(id: "armsx2Messages", title: "Démarrage et messages",
-                       footer: "Intro de la PS2 : le logo et les tours de la console au lancement (réglage d'origine : affichée). Messages d'ARMSX2 : courtes infos en anglais en haut à gauche (correctifs actifs, état sauvegardé…). Conseils sur les réglages : ARMSX2 prévient quand un réglage diffère de ce qu'il recommande pour le jeu (filtrage des textures, précision des effets).",
-                       items: armsx2Items(.messages) + [
-            SettingItem(id: "armsx2Reset", title: "Rétablir les réglages d'origine d'ARMSX2",
-                        subtitle: "Image, vitesse et messages, comme au premier lancement", icon: "arrow.counterclockwise",
-                        kind: .destructive {
-                            PS2Settings.resetToDefaults()
-                            filter = ConsoleSettingsPage.defaultFilter(.ps2)
-                            ps2Revision += 1
-                        })
-        ])
-    }
-
-    private func armsx2Items(_ group: PS2Setting.Group) -> [SettingItem] {
-        _ = ps2Revision
-        return PS2Settings.all.filter { $0.group == group }.map { setting -> SettingItem in
+    private func engineItems(_ engine: EngineSettings, _ group: EngineSetting.Group) -> [SettingItem] {
+        engine.items(group).map { setting -> SettingItem in
+            let id = "engine.\(setting.id)"
             if setting.kind == .bool {
-                let binding = Binding(get: { setting.value == PS2Settings.trueValue },
-                                      set: { setting.value = $0 ? PS2Settings.trueValue : PS2Settings.falseValue; ps2Revision += 1 })
-                return SettingItem(id: "armsx2.\(setting.id)", title: setting.title, icon: setting.icon, kind: .toggle(binding))
+                let binding = Binding(get: { setting.isOn }, set: { setting.isOn = $0; engineRevision += 1 })
+                return SettingItem(id: id, title: setting.title, icon: setting.icon, kind: .toggle(binding))
             }
-            let binding = Binding(get: { setting.value }, set: { setting.value = $0; ps2Revision += 1 })
-            return SettingItem(id: "armsx2.\(setting.id)", title: setting.title, icon: setting.icon, kind: .choice(setting.options, binding))
+            let binding = Binding(get: { setting.value }, set: { setting.value = $0; engineRevision += 1 })
+            return SettingItem(id: id, title: setting.title, icon: setting.icon, kind: .choice(setting.options, binding))
         }
     }
 

@@ -43,7 +43,7 @@ struct ConsoleBrowserView: View {
             Button("Convertir et remplacer les originaux") { model.confirmConversion() }
             Button("Annuler", role: .cancel) { model.pendingConversion = nil }
         } message: {
-            Text("Chaque jeu est téléchargé, converti, contrôlé octet par octet, puis le .chd remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Mieux vaut être en Wi-Fi.")
+            Text("Chaque jeu est téléchargé, converti, contrôlé octet par octet, puis le .\(console.compressedFormat?.fileExtension ?? "chd") remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Mieux vaut être en Wi-Fi.")
         }
         .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: model.selecting)
         .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: model.folder)
@@ -52,7 +52,7 @@ struct ConsoleBrowserView: View {
 
     private var conversionTitle: String {
         let count = model.pendingConversion?.count ?? 0
-        return "Convertir \(GameAccessibility.count(count)) en CHD ?"
+        return "Convertir \(GameAccessibility.count(count)) en \(console.compressedFormat?.label ?? "CHD") ?"
     }
 
     /// Barre du mode sélection : tout cocher, nombre de jeux, convertir, annuler
@@ -165,8 +165,8 @@ struct ConsoleBrowserView: View {
                 Label("Ajouter un dossier de jeux", systemImage: "folder.badge.plus")
             }
             Button { library.refresh() } label: { Label("Relire mes dossiers", systemImage: "arrow.clockwise") }
-            if !console.chdConvertible.isEmpty {
-                Section("Format CHD (gain de place)") {
+            if let format = console.compressedFormat {
+                Section("Format \(format.label) (gain de place)") {
                     Button { model.startSelecting() } label: {
                         Label("Choisir des jeux à convertir…", systemImage: "checklist")
                     }
@@ -329,9 +329,9 @@ private struct EntryMenu: View {
                         Label("Libérer l'espace (garder dans iCloud)", systemImage: "icloud.and.arrow.up")
                     }
                 }
-                if game.console.chdConvertible.contains(game.url.pathExtension.lowercased()) {
-                    Button { library.convertLinkedToCHD([game]) } label: {
-                        Label("Convertir en CHD (remplace l'original)", systemImage: "arrow.triangle.2.circlepath")
+                if GameLibrary.isCompressible(game), let format = game.console.compressedFormat {
+                    Button { library.compressLinked([game]) } label: {
+                        Label("Convertir en \(format.label) (remplace l'original)", systemImage: "arrow.triangle.2.circlepath")
                     }
                 }
             } else {

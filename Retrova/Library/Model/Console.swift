@@ -4,7 +4,7 @@ import Foundation
 /// Une console est décrite ici une seule fois ; son identité visuelle est dans DesignSystem/ConsoleTheme.swift.
 enum Console: String, CaseIterable, Identifiable, Codable {
     // Ordre d'affichage dans le sélecteur
-    case dreamcast, ps1, ps2, snes, megadrive, mastersystem, gamegear, gba, gbc, gb
+    case dreamcast, ps1, ps2, gamecube, wii, snes, megadrive, mastersystem, gamegear, gba, gbc, gb
     case neogeo, cps1, cps2, cps3, naomi, arcade, n64
 
     var id: String { rawValue }
@@ -14,6 +14,8 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .dreamcast: return "Dreamcast"
         case .ps1: return "PlayStation"
         case .ps2: return "PlayStation 2"
+        case .gamecube: return "GameCube"
+        case .wii: return "Wii"
         case .snes: return "Super Nintendo"
         case .megadrive: return "Mega Drive"
         case .mastersystem: return "Master System"
@@ -36,7 +38,9 @@ enum Console: String, CaseIterable, Identifiable, Codable {
 
     /// Consoles qui ont besoin du JIT (StikDebug) sur iOS
     /// (Avec l'app ARMSX2 à côté, c'est elle qui demande le JIT, pas Rétrova.)
-    var needsJIT: Bool { self == .dreamcast || self == .naomi || (self == .ps2 && core?.isExternal != true) }
+    var needsJIT: Bool {
+        [.dreamcast, .naomi, .gamecube, .wii].contains(self) || (self == .ps2 && core?.isExternal != true)
+    }
 
     /// Moteurs capables de faire tourner la console, le conseillé en premier
     var cores: [EmulatorCore] {
@@ -44,6 +48,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .dreamcast, .naomi: return [.flycast]
         case .ps1: return [.beetlePSX, .pcsxRearmed]
         case .ps2: return [.armsx2, .play]
+        case .gamecube, .wii: return [.dolphin]
         case .snes: return [.snes9x]
         case .megadrive, .mastersystem, .gamegear: return [.genesisPlusGX]
         case .gba, .gbc, .gb: return [.mgba]
@@ -71,6 +76,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     var folderName: String {
         switch self {
         case .ps1: return "psx"
+        case .gamecube: return "gc"
         default: return rawValue
         }
     }
@@ -97,6 +103,8 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .naomi: return ["naomi", "naomi2", "naomigd", "seganaomi", "atomiswave", "awave", "sammyatomiswave"]
         case .ps1: return ["psx", "ps1", "playstation", "playstation1", "sonyplaystation"]
         case .ps2: return ["ps2", "playstation2", "sonyplaystation2"]
+        case .gamecube: return ["gc", "gamecube", "ngc", "nintendogamecube", "gcn"]
+        case .wii: return ["wii", "nintendowii"]
         case .snes: return ["snes", "sfc", "supernintendo", "superfamicom", "snesna", "superfami"]
         case .megadrive: return ["megadrive", "genesis", "md", "segamegadrive", "segagenesis"]
         case .mastersystem: return ["mastersystem", "sms", "segamastersystem", "markiii"]
@@ -127,6 +135,8 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .dreamcast: return ["chd", "cdi", "gdi", "cue", "m3u", "iso"]
         case .ps1: return ["chd", "cue", "pbp", "m3u", "iso", "img", "ccd", "mds", "ecm"]
         case .ps2: return ["chd", "iso", "cso", "isz", "cue", "elf"]
+        case .gamecube: return ["rvz", "iso", "gcm", "gcz", "ciso", "wia", "dol", "elf"]
+        case .wii: return ["rvz", "iso", "wbfs", "gcz", "ciso", "wia", "wad", "dol", "elf"]
         case .snes: return ["sfc", "smc", "fig", "swc", "bs"]
         case .megadrive: return ["md", "gen", "smd", "bin", "68k"]
         case .mastersystem: return ["sms", "sg"]
@@ -157,6 +167,25 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    /// Format compressé sans perte proposé pour gagner de la place : CHD (moteur de MAME) pour les CD et GD-ROM,
+    /// RVZ (format de Dolphin) pour les disques GameCube et Wii, que Dolphin lit directement
+    var compressedFormat: CompressedFormat? {
+        switch self {
+        case .dreamcast, .ps1: return .chd
+        case .gamecube, .wii: return GCKit.isEmbedded ? .rvz : nil
+        default: return nil
+        }
+    }
+
+    /// Fichiers convertibles dans ce format compressé
+    var compressible: Set<String> {
+        switch compressedFormat {
+        case .chd?: return chdConvertible
+        case .rvz?: return self == .wii ? ["iso", "wbfs", "gcz", "ciso", "wia"] : ["iso", "gcm", "gcz", "ciso", "wia"]
+        case nil: return []
+        }
+    }
+
     /// Dossier « système » passé au cœur (BIOS)
     var systemDir: URL { self == .dreamcast || self == .naomi ? Storage.system : Storage.bios }
 
@@ -166,6 +195,8 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .dreamcast: return "Sega_-_Dreamcast"
         case .ps1: return "Sony_-_PlayStation"
         case .ps2: return "Sony_-_PlayStation_2"
+        case .gamecube: return "Nintendo_-_GameCube"
+        case .wii: return "Nintendo_-_Wii"
         case .snes: return "Nintendo_-_Super_Nintendo_Entertainment_System"
         case .megadrive: return "Sega_-_Mega_Drive_-_Genesis"
         case .mastersystem: return "Sega_-_Master_System_-_Mark_III"
@@ -194,13 +225,30 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         }
     }
 
+    /// Moteur intégré hors libretro (ARMSX2 intégré, Dolphin) : écran de jeu EmbeddedEmulatorViewController
+    var embeddedEngine: EmbeddedEngine? {
+        switch core {
+        case .armsx2? where core?.runsInPS2Kit == true: return PS2Engine.shared
+        case .dolphin?: return GCEngine.forConsole(self)
+        default: return nil
+        }
+    }
+
     /// Stick gauche de la manette recopié sur la croix (consoles sans stick analogique utile)
-    var stickDrivesDpad: Bool { self != .dreamcast && self != .ps2 && self != .n64 }
+    var stickDrivesDpad: Bool { ![.dreamcast, .ps2, .n64, .gamecube, .wii].contains(self) }
+}
+
+/// Formats compressés sans perte que Rétrova sait produire
+enum CompressedFormat: String {
+    case chd, rvz
+
+    var label: String { rawValue.uppercased() }
+    var fileExtension: String { rawValue }
 }
 
 /// Moteurs d'émulation (cœurs libretro) intégrés à Rétrova
 enum EmulatorCore: String, CaseIterable, Identifiable {
-    case flycast, beetlePSX, pcsxRearmed, play, armsx2, snes9x, genesisPlusGX, mgba, fbneo
+    case flycast, beetlePSX, pcsxRearmed, play, armsx2, dolphin, snes9x, genesisPlusGX, mgba, fbneo
 
     var id: String { rawValue }
 
@@ -211,6 +259,7 @@ enum EmulatorCore: String, CaseIterable, Identifiable {
         case .pcsxRearmed: return "PCSXReARMed"
         case .play: return "Play"
         case .armsx2: return "ARMSX2"
+        case .dolphin: return GCKit.frameworkName
         case .snes9x: return "Snes9x"
         case .genesisPlusGX: return "GenesisPlusGX"
         case .mgba: return "mGBA"
@@ -225,6 +274,7 @@ enum EmulatorCore: String, CaseIterable, Identifiable {
         case .pcsxRearmed: return "PCSX ReARMed"
         case .play: return "Play!"
         case .armsx2: return "ARMSX2"
+        case .dolphin: return "Dolphin"
         case .snes9x: return "Snes9x"
         case .genesisPlusGX: return "Genesis Plus GX"
         case .mgba: return "mGBA"
@@ -241,6 +291,7 @@ enum EmulatorCore: String, CaseIterable, Identifiable {
                 ? "PCSX2 pour iPhone, de loin le plus fidèle et le plus rapide. Les jeux s'ouvrent dans l'app ARMSX2, installée à côté de Rétrova, qui demande un BIOS PS2 et le JIT."
                 : "PCSX2 pour iPhone, de loin le plus fidèle et le plus rapide, intégré à Rétrova. Demande un BIOS PS2 et le JIT."
         case .play: return "Intégré à Rétrova, sans BIOS, mais lent et peu compatible."
+        case .dolphin: return "Dolphin pour iPhone (DolphiniOS), la référence GameCube et Wii, intégré à Rétrova. Sans BIOS ; demande le JIT."
         default: return ""
         }
     }

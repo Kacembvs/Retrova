@@ -23,13 +23,17 @@ extension Console {
         case .naomi: return [Color(red: 0.15, green: 0.55, blue: 0.95), Color(red: 0.85, green: 0.45, blue: 0.10)]
         case .arcade: return [Color(red: 0.60, green: 0.20, blue: 0.80), Color(red: 0.10, green: 0.05, blue: 0.25)]
         case .n64: return [Color(red: 0.15, green: 0.55, blue: 0.25), Color(red: 0.70, green: 0.15, blue: 0.15)]
+        // GameCube : indigo du boîtier ; Wii : blanc bleuté de l'interface
+        case .gamecube: return [Color(red: 0.36, green: 0.30, blue: 0.70), Color(red: 0.12, green: 0.10, blue: 0.30)]
+        case .wii: return [Color(red: 0.25, green: 0.70, blue: 0.90), Color(red: 0.10, green: 0.22, blue: 0.35)]
         }
     }
 
     var symbol: String {
         switch self {
         case .dreamcast: return "circle.hexagongrid.fill"
-        case .ps1, .ps2: return "opticaldisc.fill"
+        case .ps1, .ps2, .gamecube: return "opticaldisc.fill"
+        case .wii: return "wand.and.rays"
         case .snes, .megadrive, .mastersystem, .n64: return "gamecontroller.fill"
         case .gba, .gbc, .gb, .gamegear: return "rectangle.portrait.fill"
         case .neogeo, .cps1, .cps2, .cps3, .naomi, .arcade: return "arcade.stick"

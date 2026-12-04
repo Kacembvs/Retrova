@@ -1,0 +1,139 @@
+import UIKit
+
+/// Écran d'un moteur intégré (PS2, GameCube, Wii) : la vue où le moteur dessine (Metal) est placée dans
+/// Rétrova, qui garde son interface (menu pause, états, contrôles tactiles, manette).
+final class EmbeddedEmulatorViewController: UIViewController, EmulationController {
+    var onError: ((String) -> Void)?
+    var onStarted: (() -> Void)?
+    var onFirstFrame: (() -> Void)?
+    var statsText: String { engine.statsText }
+
+    var speed = 1 {
+        didSet { engine.setSpeed(speed) }
+    }
+
+    private let engine: EmbeddedEngine
+    private let gamePath: String
+    private var booted = false
+
+    /// Étapes du lancement, suivies sur l'état réel du moteur (pas de délai deviné)
+    private enum Phase {
+        /// Le jeu précédent s'arrête encore (relance, jeu suivant) : on attend la fin de l'arrêt
+        case waitingForIdle(since: Date)
+        /// Démarrage demandé, le moteur se prépare
+        case booting(since: Date)
+        /// Le jeu tourne : on attend sa première image
+        case running(marker: UInt64)
+        case playing
+    }
+    private var phase: Phase = .playing
+    /// Au-delà, l'ancien jeu ne s'est pas arrêté ou le nouveau n'a pas démarré : on le dit au lieu de
+    /// rester sur un écran noir
+    private static let stopTimeout: TimeInterval = 15
+    private static let bootTimeout: TimeInterval = 60
+    private var monitor: CADisplayLink?
+
+    init(engine: EmbeddedEngine, gamePath: String) {
+        self.engine = engine
+        self.gamePath = gamePath
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) indisponible") }
+
+    override func loadView() {
+        view = UIView()
+        view.backgroundColor = .black
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !booted else { return }
+        booted = true
+        start()
+    }
+
+    private func start() {
+        if let error = engine.prepare(scene: view.window?.windowScene) ?? engine.checkBeforeBoot() {
+            onError?(error)
+            return
+        }
+        engine.applySettings()
+        if let gameView = engine.gameView {
+            gameView.frame = view.bounds
+            gameView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.addSubview(gameView)
+        }
+        engine.connectInput(true)
+        phase = .waitingForIdle(since: Date())
+        let link = CADisplayLink(target: self, selector: #selector(tick))
+        link.add(to: .main, forMode: .common)
+        monitor = link
+    }
+
+    @objc private func tick() {
+        switch phase {
+        case .waitingForIdle(let since):
+            if engine.isIdle {
+                engine.boot(path: gamePath)
+                phase = .booting(since: Date())
+            } else if Date().timeIntervalSince(since) > Self.stopTimeout {
+                fail("Le jeu précédent ne s'est pas arrêté. Quitte le jeu et relance-le.")
+            }
+        case .booting(let since):
+            if engine.isRunning {
+                phase = .running(marker: engine.frameMarker)
+                onStarted?()
+            } else if let error = engine.bootError {
+                fail(error)
+            } else if Date().timeIntervalSince(since) > Self.bootTimeout {
+                fail("Le jeu ne démarre pas. Le détail est dans Documents › Journaux.")
+            }
+        case .running(let marker):
+            if engine.hasShownFrame(since: marker) {
+                phase = .playing
+                onFirstFrame?()
+            }
+        case .playing:
+            break
+        }
+    }
+
+    private func fail(_ message: String) {
+        phase = .playing
+        onError?(message)
+    }
+
+    /// Réglages du moteur modifiés en jeu : appliqués tout de suite
+    func applyLiveSettings() {
+        guard booted else { return }
+        engine.applySettings()
+    }
+
+    func pauseEmulation() { engine.setPaused(true) }
+    func resumeEmulation() { engine.setPaused(false) }
+
+    func stopEmulation() {
+        monitor?.invalidate()
+        monitor = nil
+        engine.connectInput(false)
+        guard booted else { return }
+        engine.stop()
+        // La vue de jeu appartient au moteur et resservira au prochain lancement
+        if let gameView = engine.gameView, gameView.superview === view { gameView.removeFromSuperview() }
+    }
+
+    // MARK: États
+
+    func saveState(to path: String, done: @escaping (Bool, UIImage?) -> Void) {
+        // Vignette prise avant l'écriture : c'est l'image que le joueur voit au moment de sauvegarder
+        engine.captureThumbnail { [engine] image in
+            engine.saveState(path: path) { ok in done(ok, ok ? image : nil) }
+        }
+    }
+
+    func loadState(from path: String, done: @escaping (Bool) -> Void) {
+        engine.loadState(path: path, done: done)
+    }
+}

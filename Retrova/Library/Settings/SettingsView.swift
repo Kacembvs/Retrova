@@ -103,8 +103,8 @@ struct GeneralSettingsPage: View {
                         enabled: !library.isImporting, kind: .run { library.convertExistingToCHD(); navigator.close() })
         ]
         if sourceCount > 0 {
-            chdItems.append(SettingItem(id: "convertLinked", title: "Convertir les jeux de mes sources", icon: "icloud.and.arrow.up",
-                                        enabled: !library.isImporting, kind: .run { library.convertLinkedToCHD(); navigator.close() }))
+            chdItems.append(SettingItem(id: "convertLinked", title: "Compresser les jeux de mes sources", icon: "icloud.and.arrow.up",
+                                        enabled: !library.isImporting, kind: .run { library.compressLinked(); navigator.close() }))
         }
         return [
             SettingSection(id: "library", title: "Bibliothèque", items: [
@@ -121,8 +121,8 @@ struct GeneralSettingsPage: View {
                 SettingItem(id: "console-" + console.rawValue, title: console.name, subtitle: ConsoleSettingsPage.summary(console),
                             icon: console.symbol, tint: console.primaryColor, kind: .link(.console(console)))
             }),
-            SettingSection(id: "chd", title: "Format CHD",
-                           footer: "Formats convertis : .cdi, .gdi, .cue et .iso. Chaque jeu est converti, contrôlé, puis le .chd remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Pour choisir des jeux : page de la console › … › Format CHD.",
+            SettingSection(id: "chd", title: "Gain de place (CHD, RVZ)",
+                           footer: "CHD pour la Dreamcast et la PlayStation (.cdi, .gdi, .cue, .iso) ; RVZ, le format de Dolphin, pour la GameCube et la Wii (.iso, .gcm, .wbfs…). Sans perte : chaque jeu est converti, contrôlé, puis remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Pour choisir des jeux : page de la console › … › Format CHD ou RVZ.",
                            items: chdItems),
             SettingSection(id: "display", title: "Affichage en jeu", items: [
                 SettingItem(id: "fps", title: "Afficher les statistiques", subtitle: "Images par seconde, temps de calcul, résolution, moteur",
