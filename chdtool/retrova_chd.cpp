@@ -1,5 +1,7 @@
-// Rétrova — conversion d'une image de disque (.cue/.bin, .gdi, .iso, .toc, .nrg) en .chd,
+// Rétrova — conversion d'une image de disque (.cue/.bin, .gdi, .iso, .toc, .nrg, .cdi) en .chd,
 // avec le moteur CHD de MAME (même résultat que « chdman createcd »).
+// Les .cdi (DiscJuggler, format des Dreamcast « selfboot ») que chdman ne sait pas lire sont décodés
+// ici, d'après la description du format utilisée par Flycast (cdipsr, issu de cdirip).
 #include "retrova_chd.h"
 
 #include "cdrom.h"
@@ -10,7 +12,9 @@
 #include "osdfile.h"
 #include "hashing.h"
 
+#include <cctype>
 #include <chrono>
+#include <cstdio>
 #include <cstring>
 #include <memory>
 #include <string>
@@ -103,6 +107,249 @@ void set_error(char *err, size_t len, const std::string &msg)
 	if (err && len) { strncpy(err, msg.c_str(), len - 1); err[len - 1] = 0; }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Lecture d'un .cdi (DiscJuggler 2, 3, 3.5 et 4)
+// ---------------------------------------------------------------------------------------------
+
+constexpr uint32_t CDI_V2 = 0x80000004, CDI_V3 = 0x80000005, CDI_V35 = 0x80000006;
+// Flycast place la 1re piste d'un CD à la position 150 (2 s) et ajoute, devant la dernière piste de
+// données d'un CD multisession (MIL-CD / selfboot), l'écart entre sessions : 6750 + 4500 + 150.
+constexpr uint32_t FIRST_TRACK_FAD = 150;
+constexpr uint32_t SESSION_GAP = 6750 + 4500 + 150;
+constexpr uint32_t STANDARD_PREGAP = 150;
+
+struct cdi_track
+{
+	uint32_t mode = 0;          // 0 audio, 1 mode 1, 2 mode 2
+	uint32_t sector_size = 0;   // 2048, 2336, 2352 ou 2448
+	uint32_t pregap = 0;        // secteurs de prégap stockés avant les données
+	uint32_t length = 0;        // secteurs de données
+	uint32_t start_lba = 0;
+	uint32_t total_length = 0;  // prégap + données (+ éventuel reste)
+	uint64_t position = 0;      // début de la piste (prégap compris) dans le fichier
+	uint32_t session = 0;
+	uint32_t fad() const { return start_lba + pregap; }   // position sur le disque (INDEX 01)
+	uint64_t data_offset() const { return position + uint64_t(pregap) * sector_size; }
+};
+
+class cdi_reader
+{
+public:
+	explicit cdi_reader(const char *path) : m_file(fopen(path, "rb")) {}
+	~cdi_reader() { if (m_file) fclose(m_file); }
+
+	bool read_layout(std::vector<cdi_track> &tracks, std::string &error)
+	{
+		if (!m_file) { error = "fichier .cdi illisible"; return false; }
+		fseeko(m_file, 0, SEEK_END);
+		const int64_t length = ftello(m_file);
+		if (length < 8) { error = "fichier .cdi trop court"; return false; }
+		uint32_t version = 0, header = 0;
+		fseeko(m_file, length - 8, SEEK_SET);
+		if (!u32(version) || !u32(header)) { error = "fin du .cdi illisible"; return false; }
+		if ((version != CDI_V2 && version != CDI_V3 && version != CDI_V35) || header == 0)
+		{
+			error = "version de DiscJuggler non reconnue";
+			return false;
+		}
+		const int64_t header_pos = version == CDI_V35 ? length - int64_t(header) : int64_t(header);
+		if (header_pos <= 0 || header_pos >= length) { error = "en-tête du .cdi hors du fichier"; return false; }
+		fseeko(m_file, header_pos, SEEK_SET);
+		uint16_t sessions = 0;
+		if (!u16(sessions) || sessions == 0 || sessions > 99) { error = "nombre de sessions invalide"; return false; }
+
+		uint64_t position = 0;
+		for (uint32_t session = 0; session < sessions; session++)
+		{
+			uint16_t count = 0;
+			if (!u16(count) || count > 99) { error = "nombre de pistes invalide"; return false; }
+			for (uint32_t t = 0; t < count; t++)
+			{
+				cdi_track track;
+				if (!read_track(version, track, error)) return false;
+				if (track.total_length < uint64_t(track.length) + track.pregap)
+				{
+					error = "piste " + std::to_string(tracks.size() + 1) + " tronquée";
+					return false;
+				}
+				track.position = position;
+				track.session = session;
+				position += uint64_t(track.total_length) * track.sector_size;
+				tracks.push_back(track);
+			}
+			// Fin de session
+			skip(12);
+			if (version != CDI_V2) skip(1);
+		}
+		if (tracks.empty()) { error = "aucune piste"; return false; }
+		if (position > uint64_t(length)) { error = "les pistes dépassent la taille du fichier"; return false; }
+		return true;
+	}
+
+private:
+	FILE *m_file;
+
+	bool u32(uint32_t &v) { return fread(&v, 4, 1, m_file) == 1; }   // le .cdi est en petit-boutiste, comme l'iPhone
+	bool u16(uint16_t &v) { return fread(&v, 2, 1, m_file) == 1; }
+	bool u8(uint8_t &v) { return fread(&v, 1, 1, m_file) == 1; }
+	void skip(long n) { fseeko(m_file, n, SEEK_CUR); }
+
+	bool read_track(uint32_t version, cdi_track &track, std::string &error)
+	{
+		static const uint8_t start_mark[10] = { 0, 0, 0x01, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF };
+		uint32_t value = 0;
+		if (!u32(value)) { error = "en-tête de piste illisible"; return false; }
+		if (value != 0) skip(8);   // données en plus (DiscJuggler 3.00.780 et suivants)
+		for (int i = 0; i < 2; i++)
+		{
+			uint8_t mark[10];
+			if (fread(mark, 10, 1, m_file) != 1 || memcmp(mark, start_mark, 10) != 0)
+			{
+				error = "marque de début de piste absente";
+				return false;
+			}
+		}
+		skip(4);
+		uint8_t name_length = 0;
+		if (!u8(name_length)) { error = "en-tête de piste illisible"; return false; }
+		skip(name_length + 11 + 4 + 4);
+		if (!u32(value)) { error = "en-tête de piste illisible"; return false; }
+		if (value == 0x80000000) skip(8);   // DiscJuggler 4
+		skip(2);
+		uint32_t sector_code = 0;
+		bool ok = u32(track.pregap) && u32(track.length);
+		skip(6);
+		ok = ok && u32(track.mode);
+		skip(12);
+		ok = ok && u32(track.start_lba) && u32(track.total_length);
+		skip(16);
+		ok = ok && u32(sector_code);
+		if (!ok) { error = "en-tête de piste illisible"; return false; }
+		switch (sector_code)
+		{
+			case 0: track.sector_size = 2048; break;
+			case 1: track.sector_size = 2336; break;
+			case 2: track.sector_size = 2352; break;
+			case 4: track.sector_size = 2448; break;
+			default: error = "taille de secteur inconnue"; return false;
+		}
+		if (track.mode > 2) { error = "type de piste inconnu"; return false; }
+		skip(29);
+		if (version != CDI_V2)
+		{
+			skip(5);
+			if (!u32(value)) { error = "en-tête de piste illisible"; return false; }
+			if (value == 0xffffffff) skip(78);   // données en plus (DiscJuggler 3.00.780 et suivants)
+		}
+		return true;
+	}
+};
+
+// Type de piste CHD correspondant à une piste du .cdi (types lus par Flycast)
+const char *chd_track_type(const cdi_track &t)
+{
+	if (t.mode == 0) return t.sector_size == 2352 ? "AUDIO" : nullptr;
+	switch (t.sector_size)
+	{
+		case 2048: return "MODE1";                                   // données « cuites », mode 1 ou 2
+		case 2336: return t.mode == 2 ? "MODE2" : nullptr;
+		case 2352: return t.mode == 1 ? "MODE1_RAW" : "MODE2_RAW";
+		default: return nullptr;                                     // 2448 (sous-code) : non géré
+	}
+}
+
+// Construit la table des pistes du CHD de sorte que chaque piste se retrouve, pour Flycast, exactement
+// à la position qu'elle a sur le disque d'origine (les selfboot contiennent des adresses absolues).
+bool parse_cdi(const char *path, cdrom_file::toc &toc, cdrom_file::track_input_info &info, std::string &error)
+{
+	std::vector<cdi_track> tracks;
+	cdi_reader reader(path);
+	if (!reader.read_layout(tracks, error)) return false;
+	if (tracks.size() > cdrom_file::MAX_TRACKS) { error = "trop de pistes"; return false; }
+
+	toc = cdrom_file::toc();
+	info.reset();
+	toc.numtrks = uint32_t(tracks.size());
+	toc.numsessions = 1;   // comme chdman pour un .cue : les sessions se déduisent de la disposition
+	toc.flags = 0;
+
+	uint32_t previous_end = FIRST_TRACK_FAD;
+	for (size_t i = 0; i < tracks.size(); i++)
+	{
+		const cdi_track &c = tracks[i];
+		const char *type = chd_track_type(c);
+		if (!type) { error = "piste " + std::to_string(i + 1) + " d'un type non pris en charge"; return false; }
+		if (c.data_offset() > UINT32_MAX) { error = "fichier .cdi trop grand"; return false; }
+
+		cdrom_file::track_info &ti = toc.tracks[i];
+		ti = cdrom_file::track_info();
+		cdrom_file::convert_type_string_to_track_info(type, &ti);
+		cdrom_file::convert_type_string_to_pregap_info(type, &ti);
+		ti.pgdatasize = 0;              // le prégap n'est pas stocké : il ne prend que de la place sur le disque
+		ti.subtype = ti.pgsub = cdrom_file::CD_SUB_NONE;
+		ti.subsize = ti.pgsubsize = 0;
+		ti.frames = c.length;
+		ti.session = 0;
+
+		// Prégap à déclarer pour que Flycast place la piste à sa position d'origine
+		const uint32_t target = c.fad();
+		const bool lastDataOfMulti = (i == tracks.size() - 1) && tracks.size() > 1 && c.mode != 0;
+		if (target < previous_end) { error = "pistes qui se chevauchent"; return false; }
+		uint32_t distance = target - previous_end;
+		uint32_t pregap = distance;
+		if (lastDataOfMulti)
+		{
+			// Flycast ajoute lui-même l'écart entre sessions : SESSION_GAP - min(prégap, 150)
+			const uint32_t base = SESSION_GAP - STANDARD_PREGAP;
+			if (distance == base) pregap = 0;
+			else if (distance >= SESSION_GAP) pregap = distance - base;
+			else { error = "disposition des sessions inhabituelle"; return false; }
+			const uint32_t placed = previous_end + pregap + SESSION_GAP - std::min(pregap, STANDARD_PREGAP);
+			if (placed != target) { error = "position de la piste de données impossible à reproduire"; return false; }
+		}
+		ti.pregap = pregap;
+
+		info.track[i].fname = path;
+		info.track[i].offset = uint32_t(c.data_offset());
+		info.track[i].swap = (c.mode == 0);   // audio du .cdi en petit-boutiste, CHD en gros-boutiste
+		previous_end = target + c.length;
+	}
+	return true;
+}
+
+// Relit dans le .chd le début, le milieu et la fin de chaque piste et les compare au .cdi :
+// la conversion n'est acceptée que si les données sont identiques, octet pour octet.
+bool compare_with_source(const char *chd_path, const cdrom_file::toc &toc,
+                         const cdrom_file::track_input_info &info, std::string &error)
+{
+	chd_file chd;
+	if (chd.open(chd_path)) { error = "relecture du .chd impossible"; return false; }
+	FILE *src = fopen(info.track[0].fname.c_str(), "rb");
+	if (!src) { error = "relecture du .cdi impossible"; return false; }
+	std::vector<uint8_t> frame(cdrom_file::FRAME_SIZE), original(cdrom_file::MAX_SECTOR_DATA);
+	uint64_t chd_frame = 0;
+	bool ok = true;
+	for (uint32_t t = 0; t < toc.numtrks && ok; t++)
+	{
+		const cdrom_file::track_info &ti = toc.tracks[t];
+		const uint32_t size = ti.datasize;
+		for (uint32_t sample : { 0u, ti.frames / 2, ti.frames - 1 })
+		{
+			if (ti.frames == 0) break;
+			if (chd.read_bytes((chd_frame + sample) * cdrom_file::FRAME_SIZE, frame.data(), cdrom_file::FRAME_SIZE)) { ok = false; break; }
+			fseeko(src, off_t(info.track[t].offset) + off_t(sample) * size, SEEK_SET);
+			if (fread(original.data(), size, 1, src) != 1) { ok = false; break; }
+			if (info.track[t].swap)
+				for (uint32_t i = 0; i + 1 < size; i += 2) std::swap(original[i], original[i + 1]);
+			if (memcmp(frame.data(), original.data(), size) != 0) { ok = false; break; }
+		}
+		chd_frame += ti.frames + ti.extraframes;
+		if (!ok) error = "données différentes sur la piste " + std::to_string(t + 1);
+	}
+	fclose(src);
+	return ok;
+}
+
 } // namespace
 
 extern "C" int retrova_chd_create_cd(const char *input, const char *output,
@@ -111,8 +358,21 @@ extern "C" int retrova_chd_create_cd(const char *input, const char *output,
 {
 	cdrom_file::track_input_info track_info;
 	cdrom_file::toc toc = { 0 };
-	std::error_condition e = cdrom_file::parse_toc(input, toc, track_info);
-	if (e) { set_error(err, errlen, "Image de disque illisible : " + e.message()); return -1; }
+	std::string name(input);
+	std::string ext = name.size() > 4 ? name.substr(name.size() - 4) : "";
+	std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+	const bool isCDI = (ext == ".cdi");
+	std::error_condition e;
+	if (isCDI)
+	{
+		std::string reason;
+		if (!parse_cdi(input, toc, track_info, reason)) { set_error(err, errlen, "Image .cdi non prise en charge : " + reason); return -1; }
+	}
+	else
+	{
+		e = cdrom_file::parse_toc(input, toc, track_info);
+		if (e) { set_error(err, errlen, "Image de disque illisible : " + e.message()); return -1; }
+	}
 
 	if (toc.flags & cdrom_file::CD_FLAG_GDROM)
 	{
@@ -162,6 +422,16 @@ extern "C" int retrova_chd_create_cd(const char *input, const char *output,
 		return -1;
 	}
 	chd->close();
+	if (isCDI)
+	{
+		std::string reason;
+		if (!compare_with_source(output, toc, track_info, reason))
+		{
+			osd_file::remove(output);
+			set_error(err, errlen, "Contrôle du .chd échoué (" + reason + "), l'original est conservé.");
+			return -1;
+		}
+	}
 	if (progress) progress(context, 1.0, ratio);
 	return 0;
 }

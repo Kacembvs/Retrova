@@ -113,7 +113,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Format CHD")
                 } footer: {
-                    Text("Les .cdi ne peuvent pas être convertis. Compte environ une minute par jeu. Sources liées : chaque jeu est téléchargé, converti, vérifié, puis le .chd remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Lance-le en Wi-Fi.")
+                    Text("Formats convertis : .cdi, .gdi, .cue et .iso. Compte environ une minute par jeu. Sources liées : chaque jeu est téléchargé, converti, vérifié, puis le .chd remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Lance-le en Wi-Fi.")
                 }
 
                 Section {

@@ -39,7 +39,7 @@ extension GameLibrary {
             }
             report("")
             let saved = ByteCountFormatter.string(fromByteCount: max(0, result.savedBytes), countStyle: .file)
-            var message = result.converted == 0 ? "Aucun jeu à convertir (les .cdi ne sont pas convertibles)." : "\(result.converted) jeu\(result.converted > 1 ? "x" : "") converti\(result.converted > 1 ? "s" : "") en CHD, \(saved) gagnés."
+            var message = result.converted == 0 ? "Aucun jeu à convertir." : "\(result.converted) jeu\(result.converted > 1 ? "x" : "") converti\(result.converted > 1 ? "s" : "") en CHD, \(saved) gagnés."
             if !result.errors.isEmpty { message += "\n\n" + result.errors.joined(separator: "\n") }
             await MainActor.run {
                 self.isImporting = false
@@ -56,7 +56,7 @@ extension GameLibrary {
         let candidates = (selection ?? games.filter { $0.isLinked })
             .filter { $0.isLinked && $0.console.chdConvertible.contains($0.url.pathExtension.lowercased()) }
         guard !candidates.isEmpty else {
-            lastImportMessage = "Aucun jeu à convertir dans tes dossiers liés (.cue, .gdi ou .iso)."
+            lastImportMessage = "Aucun jeu à convertir dans tes dossiers liés (.cdi, .gdi, .cue ou .iso)."
             return
         }
         isImporting = true
@@ -66,7 +66,9 @@ extension GameLibrary {
             var errors: [String] = []
             var saved: Int64 = 0
             for (index, game) in candidates.enumerated() {
-                let prefix = candidates.count > 1 ? "[\(index + 1)/\(candidates.count)] " : ""
+                // Place gagnée affichée au fur et à mesure ; quitter l'app n'annule rien de déjà converti
+                let gainedSoFar = saved > 0 ? " · \(ByteCountFormatter.string(fromByteCount: saved, countStyle: .file)) gagnés" : ""
+                let prefix = candidates.count > 1 ? "[\(index + 1)/\(candidates.count)\(gainedSoFar)] " : ""
                 switch CHDConverter.convertInPlace(game, progress: { report(prefix + $0) }) {
                 case .success(let (chd, gained)):
                     converted.append((game, chd))

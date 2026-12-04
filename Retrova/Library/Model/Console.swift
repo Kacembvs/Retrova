@@ -150,7 +150,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     /// Images de disque convertibles en .chd par le moteur de MAME
     var chdConvertible: Set<String> {
         switch self {
-        case .dreamcast: return ["cue", "gdi", "iso"]
+        case .dreamcast: return ["cue", "gdi", "iso", "cdi"]
         case .ps1: return ["cue", "iso"]
         default: return []
         }
