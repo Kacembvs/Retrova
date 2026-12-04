@@ -20,8 +20,8 @@ git -C "$WORK" submodule update --init --recursive --depth 1 || git -C "$WORK" s
 echo "== Patchs Rétrova (JIT iOS 26+)"
 git -C "$WORK/deps/CodeGen" checkout -q -- .
 git -C "$WORK" checkout -q -- Source
-git -C "$WORK/deps/CodeGen" apply "$ROOT/patches/play-codegen-ios-jit.patch"
-git -C "$WORK" apply "$ROOT/patches/play-ios-jit.patch"
+git -C "$WORK/deps/CodeGen" apply "$ROOT/patches/play/codegen-ios-jit.patch"
+git -C "$WORK" apply "$ROOT/patches/play/play-ios-jit.patch"
 
 echo "== Configuration CMake (iOS)"
 rm -rf "$WORK/build-ios"

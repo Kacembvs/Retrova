@@ -23,7 +23,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: Vendor/Flycast.framework
-          key: flycast-ios-${{ hashFiles('scripts/build_flycast_ios.sh', 'patches/**') }}
+          key: flycast-ios-${{ hashFiles('scripts/build_flycast_ios.sh', 'patches/*.patch') }}
 
       - name: Build Flycast core (Dreamcast)
         if: steps.cache-core.outputs.cache-hit != 'true'
@@ -93,7 +93,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: Vendor/Play.framework
-          key: play-ios-${{ hashFiles('scripts/build_play_ios.sh', 'patches/play-*.patch') }}
+          key: play-ios-${{ hashFiles('scripts/build_play_ios.sh', 'patches/play/**') }}
 
       - name: Build PS2 core (Play!)
         if: steps.cache-play.outputs.cache-hit != 'true'
