@@ -187,7 +187,7 @@ struct ConsoleSettingsPage: View {
 
     /// Rendu à l'écran : le même choix pour toutes les consoles (ARMSX2 compris)
     private var renderItem: SettingItem {
-        SettingItem(id: "filter", title: "Rendu", icon: "tv", kind: .choice([
+        SettingItem(id: "render", title: "Rendu", icon: "tv", kind: .choice([
             SettingOption(value: "smooth", label: "Lissé"),
             SettingOption(value: "sharp", label: "Net (pixels francs)"),
             SettingOption(value: "crt", label: "CRT (télé cathodique)")
@@ -214,10 +214,10 @@ struct ConsoleSettingsPage: View {
             if setting.kind == .bool {
                 let binding = Binding(get: { setting.value == PS2Settings.trueValue },
                                       set: { setting.value = $0 ? PS2Settings.trueValue : PS2Settings.falseValue; ps2Revision += 1 })
-                return SettingItem(id: setting.id, title: setting.title, icon: setting.icon, kind: .toggle(binding))
+                return SettingItem(id: "armsx2.\(setting.id)", title: setting.title, icon: setting.icon, kind: .toggle(binding))
             }
             let binding = Binding(get: { setting.value }, set: { setting.value = $0; ps2Revision += 1 })
-            return SettingItem(id: setting.id, title: setting.title, icon: setting.icon, kind: .choice(setting.options, binding))
+            return SettingItem(id: "armsx2.\(setting.id)", title: setting.title, icon: setting.icon, kind: .choice(setting.options, binding))
         }
     }
 

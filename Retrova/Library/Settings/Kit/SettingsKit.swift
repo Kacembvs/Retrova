@@ -151,6 +151,9 @@ struct SettingsPage: View {
             ToolbarItem(placement: .confirmationAction) { Button("OK") { navigator.close() } }
         }
         .onAppear {
+            // Le focus repère les lignes par leur identifiant : deux lignes identiques casseraient la navigation
+            let ids = sections.flatMap { $0.items.map(\.id) }
+            assert(Set(ids).count == ids.count, "Réglages « \(title) » : identifiants de lignes en double")
             if focusID == nil { focusID = focusable.first?.id }
             navigator.register(pageID) { handle($0) }
         }
