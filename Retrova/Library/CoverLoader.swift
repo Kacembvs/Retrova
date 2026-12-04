@@ -1,5 +1,6 @@
 import UIKit
 import CryptoKit
+import ImageIO
 
 /// Jaquettes, de la plus proche à la plus lointaine :
 /// 1. tes propres images, rangées à côté des jeux (downloaded_images, media, images, boxart…) ;
@@ -9,7 +10,12 @@ import CryptoKit
 /// Tout est mis en cache (Library/Caches/Jaquettes) ; les échecs sont mémorisés quelques jours.
 actor CoverLoader {
     static let shared = CoverLoader()
-    private var memory: [String: UIImage] = [:]
+    /// Images décodées en mémoire, limitées à ~160 Mo (iOS vide ce cache tout seul si besoin)
+    private let memory: NSCache<NSString, UIImage> = {
+        let cache = NSCache<NSString, UIImage>()
+        cache.totalCostLimit = 160 * 1024 * 1024
+        return cache
+    }()
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
     /// Images locales par dossier de médias : nom normalisé → fichier
     private var localIndex: [String: [String: URL]] = [:]
@@ -17,42 +23,86 @@ actor CoverLoader {
     private var remoteIndex: [String: [String: [String]]] = [:]
     private var remoteIndexFailed: Set<String> = []
 
-    private let cacheDir: URL = {
+    private nonisolated let cacheDir: URL = {
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Jaquettes", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }()
 
-    func cover(for game: Game) async -> UIImage? {
+    /// Taille d'affichage : petite vignette (listes) ou grande jaquette (fiche, grille)
+    enum Size: Int { case small = 160, medium = 420, large = 720 }
+
+    /// Jaquette prête à afficher : fichier lu, réduit et DÉCODÉ hors du fil principal
+    /// (un PNG décodé au moment du défilement, c'est ce qui fait saccader une liste).
+    func cover(for game: Game, size: Size = .large) async -> UIImage? {
         let key = game.key
-        if let image = memory[key] { return image }
-        if let task = inFlight[key] { return await task.value }
-        let task = Task<UIImage?, Never> { await self.load(game) }
-        inFlight[key] = task
+        let memoryKey = "\(size.rawValue)|" + key
+        if let image = memory.object(forKey: memoryKey as NSString) { return image }
+        if let task = inFlight[memoryKey] { return await task.value }
+        let task = Task<UIImage?, Never> {
+            guard let file = await self.file(for: game) else { return nil }
+            return await Self.offActor { Self.decode(file, maxPixel: CGFloat(size.rawValue)) }
+        }
+        inFlight[memoryKey] = task
         let image = await task.value
-        inFlight[key] = nil
-        if let image {
-            if memory.count > 600 { memory.removeAll(keepingCapacity: true) }
-            memory[key] = image
+        inFlight[memoryKey] = nil
+        if let image, let cg = image.cgImage {
+            memory.setObject(image, forKey: memoryKey as NSString, cost: cg.bytesPerRow * cg.height)
         }
         return image
     }
 
-    private func cacheFile(_ key: String, miss: Bool) -> URL {
+    /// Travail bloquant (disque, iCloud, décodage) exécuté hors de l'acteur et du fil principal
+    private struct Box<T>: @unchecked Sendable { let value: T }
+    private static func offActor<T>(_ work: @escaping () -> T) async -> T {
+        let box = Box(value: work)
+        return await Task.detached(priority: .utility) { Box(value: box.value()) }.value.value
+    }
+
+    /// Lecture et décodage immédiat d'une image, réduite à maxPixel de côté
+    nonisolated static func decode(_ url: URL, maxPixel: CGFloat) -> UIImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return UIImage(cgImage: image)
+    }
+
+    private var fileInFlight: [String: Task<URL?, Never>] = [:]
+
+    /// Fichier de la jaquette dans le cache (téléchargée ou copiée une seule fois)
+    private func file(for game: Game) async -> URL? {
+        let key = game.key
+        if let task = fileInFlight[key] { return await task.value }
+        let task = Task<URL?, Never> { await self.load(game) }
+        fileInFlight[key] = task
+        let url = await task.value
+        fileInFlight[key] = nil
+        return url
+    }
+
+    private nonisolated func cacheFile(_ key: String, miss: Bool) -> URL {
         let digest = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined().prefix(24)
         return cacheDir.appendingPathComponent(String(digest) + (miss ? ".miss" : ".png"))
     }
 
-    private func load(_ game: Game) async -> UIImage? {
+    private func load(_ game: Game) async -> URL? {
         let cacheKey = "v3:" + game.key
         let hit = cacheFile(cacheKey, miss: false)
-        if let data = try? Data(contentsOf: hit), let image = UIImage(data: data) { return image }
+        if FileManager.default.fileExists(atPath: hit.path) { return hit }
 
-        // 1. Images rangées à côté des jeux
-        if let local = localImage(for: game), let image = Self.thumbnail(local) {
-            if let png = image.pngData() { try? png.write(to: hit) }
-            return image
+        // 1. Images rangées à côté des jeux (réduites une fois, hors de l'acteur)
+        if let local = localImage(for: game) {
+            let saved = await Self.offActor { () -> Bool in
+                guard let image = Self.thumbnail(local), let png = image.pngData() else { return false }
+                return (try? png.write(to: hit)) != nil
+            }
+            if saved { return hit }
         }
 
         let miss = cacheFile(cacheKey, miss: true)
@@ -74,10 +124,9 @@ actor CoverLoader {
                 var request = URLRequest(url: url)
                 request.timeoutInterval = 12
                 if let (data, response) = try? await URLSession.shared.data(for: request),
-                   (response as? HTTPURLResponse)?.statusCode == 200,
-                   let image = UIImage(data: data) {
-                    try? data.write(to: hit)
-                    return image
+                   (response as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty,
+                   (try? data.write(to: hit)) != nil {
+                    return hit
                 }
             }
         }
@@ -132,7 +181,7 @@ actor CoverLoader {
     }
 
     /// Réduit l'image (une jaquette n'a pas besoin de 2000 pixels) ; télécharge depuis iCloud si besoin
-    private static func thumbnail(_ url: URL) -> UIImage? {
+    nonisolated private static func thumbnail(_ url: URL) -> UIImage? {
         if CloudFile.isInCloud(url) { try? CloudFile.download(url, cancellation: CloudFile.Cancellation()) }
         guard let data = try? Data(contentsOf: url), let image = UIImage(data: data) else { return nil }
         let maxSide: CGFloat = 600

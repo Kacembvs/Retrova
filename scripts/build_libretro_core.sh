@@ -38,7 +38,10 @@ case "$CORE" in
     make -C "$WORK" -f Makefile.libretro platform=ios-arm64 IOSSDK="$SDK" -j"$JOBS" 2>&1 | tail -n 30
     DYLIB="$(find "$WORK" -maxdepth 1 -name '*libretro*.dylib' | head -n 1)" ;;
   beetle-psx)
-    make -C "$WORK" platform=ios-arm64 HAVE_HW=1 IOSSDK="$SDK" -j"$JOBS" 2>&1 | tail -n 30
+    # Rendu OpenGL ES 3 seulement (pas de Vulkan sur iOS). Certains fichiers utilisent fprintf/stderr
+    # sans inclure stdio.h : invisible sous Linux, bloquant avec le SDK iOS.
+    CFLAGS="-include stdio.h -include stdlib.h" \
+      make -C "$WORK" platform=ios-arm64 HAVE_OPENGL=1 HAVE_VULKAN=0 IOSSDK="$SDK" -j"$JOBS" 2>&1 | tail -n 40
     DYLIB="$(find "$WORK" -maxdepth 1 -name '*libretro*.dylib' | head -n 1)" ;;
   fbneo)
     make -C "$WORK/src/burner/libretro" platform=ios-arm64 IOSSDK="$SDK" -j"$JOBS" 2>&1 | tail -n 30

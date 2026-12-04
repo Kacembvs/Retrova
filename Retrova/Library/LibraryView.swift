@@ -140,6 +140,8 @@ struct HomeView: View {
     @EnvironmentObject private var router: AppRouter
     @ObservedObject private var stats = GameStatsStore.shared
     @AppStorage("retrova.homeConsole") private var currentRaw = Console.dreamcast.rawValue
+    @State private var forward = true
+    @State private var drag: CGFloat = 0
 
     private var consoles: [Console] { consolesWithGames(library) }
 
@@ -148,11 +150,15 @@ struct HomeView: View {
         return list.first { $0.rawValue == currentRaw } ?? list.first ?? .dreamcast
     }
 
+    /// Derniers jeux lancés : lus dans les statistiques (quelques dizaines), pas dans les milliers de jeux
     private var recentGames: [Game] {
-        library.games
-            .filter { stats.stat($0).lastPlayed != nil }
-            .sorted { (stats.stat($0).lastPlayed ?? .distantPast) > (stats.stat($1).lastPlayed ?? .distantPast) }
-            .prefix(12).map { $0 }
+        stats.stats
+            .compactMap { key, stat in stat.lastPlayed.map { (key, $0) } }
+            .sorted { $0.1 > $1.1 }
+            .lazy
+            .compactMap { library.game(forKey: $0.0) }
+            .prefix(12)
+            .map { $0 }
     }
 
     var body: some View {
@@ -210,13 +216,13 @@ struct HomeView: View {
         .onReceive(gamepads.commands) { command in
             guard router.path.isEmpty, !router.modalOpen, library.lastImportMessage == nil else { return }
             let list = consoles
-            guard let index = list.firstIndex(of: current) else {
+            guard list.contains(current) else {
                 if command == .confirm, list.isEmpty { router.showLinker = true }
                 return
             }
             switch command {
-            case .left, .previousTab: withAnimation { currentRaw = list[(index - 1 + list.count) % list.count].rawValue }
-            case .right, .nextTab: withAnimation { currentRaw = list[(index + 1) % list.count].rawValue }
+            case .left, .previousTab: step(-1)
+            case .right, .nextTab: step(1)
             case .confirm, .down: router.path = [current]
             case .options: router.showSettings = true
             default: break
@@ -243,20 +249,47 @@ struct HomeView: View {
         .padding(.horizontal, 20)
     }
 
+    /// Carrousel maison (le TabView « page » de SwiftUI se dessine de travers en tournant l'écran) :
+    /// une seule carte à l'écran, glissée au doigt, aux flèches ou à la manette
     private func carousel(height: CGFloat) -> some View {
-        TabView(selection: Binding(get: { current.rawValue }, set: { currentRaw = $0 })) {
-            ForEach(consoles) { console in
-                Button { router.path = [console] } label: {
-                    SystemCard(console: console, count: library.games(for: console).count)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 12)
-                }
-                .buttonStyle(.plain)
-                .tag(console.rawValue)
-            }
+        ZStack {
+            SystemCard(console: current, count: library.games(for: current).count)
+                .id(current)
+                .transition(.asymmetric(
+                    insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
+                    removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)))
+                .offset(x: drag)
         }
-        .tabViewStyle(.page(indexDisplayMode: .never))
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
         .frame(height: height)
+        .contentShape(Rectangle())
+        .onTapGesture { router.path = [current] }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 15)
+                .onChanged { value in
+                    // Glissement horizontal seulement : le défilement vertical reste à la page
+                    if abs(value.translation.width) > abs(value.translation.height) { drag = value.translation.width * 0.6 }
+                }
+                .onEnded { value in
+                    guard abs(value.translation.width) > abs(value.translation.height) else {
+                        withAnimation { drag = 0 }
+                        return
+                    }
+                    let moved = value.translation.width + value.predictedEndTranslation.width * 0.3
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { drag = 0 }
+                    if moved < -60 { step(1) } else if moved > 60 { step(-1) }
+                }
+        )
+    }
+
+    private func step(_ delta: Int) {
+        let list = consoles
+        guard let index = list.firstIndex(of: current), list.count > 1 else { return }
+        forward = delta > 0
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) {
+            currentRaw = list[(index + delta + list.count) % list.count].rawValue
+        }
     }
 
     private var pageDots: some View {
@@ -264,7 +297,11 @@ struct HomeView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(consoles) { console in
-                        Button { withAnimation { currentRaw = console.rawValue } } label: {
+                        Button {
+                            let list = consoles
+                            forward = (list.firstIndex(of: console) ?? 0) >= (list.firstIndex(of: current) ?? 0)
+                            withAnimation(.spring(response: 0.35, dampingFraction: 0.86)) { currentRaw = console.rawValue }
+                        } label: {
                             Text(console.shortName)
                                 .font(.caption.weight(console == current ? .bold : .medium))
                                 .padding(.horizontal, 12).padding(.vertical, 6)
@@ -445,13 +482,7 @@ struct ConsoleView: View {
     }
 
     private var allGames: [Game] { library.games(for: console) }
-
-    private var uniqueGames: [Game] {
-        var seen = Set<String>()
-        return allGames
-            .filter { seen.insert("\($0.title.lowercased())|\($0.size)").inserted }
-            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
-    }
+    private var uniqueGames: [Game] { library.uniqueGames(for: console) }
 
     private var query: String { search.trimmingCharacters(in: .whitespaces) }
 
@@ -460,8 +491,8 @@ struct ConsoleView: View {
             return uniqueGames.filter { $0.title.localizedCaseInsensitiveContains(query) }.map(Entry.game)
         }
         if scope == .all { return uniqueGames.map(Entry.game) }
-        let contents = FolderNode.contents(of: folder, games: allGames, internalName: "Dans Rétrova")
-        return contents.folders.map(Entry.folder) + contents.games.map(Entry.game)
+        let listing = library.listing(for: console, folder: folder)
+        return listing.folders.map(Entry.folder) + listing.games.map(Entry.game)
     }
 
     private func focusedGame(in list: [Entry]) -> Game? {
@@ -531,6 +562,9 @@ struct ConsoleView: View {
                     Divider()
                     Button { router.importRequest = .init(console: console, folder: true) } label: {
                         Label("Ajouter un dossier de jeux", systemImage: "folder.badge.plus")
+                    }
+                    Button { library.refresh() } label: {
+                        Label("Relire mes dossiers", systemImage: "arrow.clockwise")
                     }
                     Button { router.showSettings = true } label: { Label("Réglages", systemImage: "gearshape") }
                 } label: {
@@ -731,10 +765,8 @@ struct ConsoleView: View {
             searching = false
             search = ""
         } else if scope == .folders, let current = folder {
-            let trail = FolderNode.trail(to: current, games: allGames, internalName: "")
-            withAnimation(.easeOut(duration: 0.18)) {
-                folder = trail.count > 1 ? trail[trail.count - 2].path : nil
-            }
+            let parent = library.parentFolder(of: current, console: console)
+            withAnimation(.easeOut(duration: 0.18)) { folder = parent }
         } else {
             router.path.removeAll()
         }
@@ -772,8 +804,17 @@ struct StatusChips: View {
     let console: Console
     @EnvironmentObject private var library: GameLibrary
     @EnvironmentObject private var router: AppRouter
+    /// Vérifié une fois (accès disque), pas à chaque rafraîchissement de l'écran
+    @State private var biosOK: Bool?
 
     var body: some View {
+        chips
+            .task(id: library.ps1BIOS.joined() + "\(library.hasBIOS)") {
+                biosOK = !Storage.biosFiles(for: console).isEmpty
+            }
+    }
+
+    private var chips: some View {
         HStack(spacing: 6) {
             if console.needsJIT {
                 chip(router.jitEnabled ? "JIT actif" : "Activer le JIT",
@@ -782,12 +823,10 @@ struct StatusChips: View {
                     if router.jitEnabled { router.showJITHelp = true } else { router.enableJIT() }
                 }
             }
-            if !Storage.needsNoBIOS(console) {
-                let _ = library.ps1BIOS
-                let found = Storage.biosFiles(for: console)
-                chip(found.isEmpty ? "BIOS manquant" : "BIOS OK",
-                     icon: found.isEmpty ? "exclamationmark.triangle.fill" : "checkmark.seal.fill",
-                     color: found.isEmpty ? .orange : .green) { router.showBIOSPicker = true }
+            if !Storage.needsNoBIOS(console), let biosOK {
+                chip(biosOK ? "BIOS OK" : "BIOS manquant",
+                     icon: biosOK ? "checkmark.seal.fill" : "exclamationmark.triangle.fill",
+                     color: biosOK ? .green : .orange) { router.showBIOSPicker = true }
             }
             if let core = console.core {
                 Text(core.displayName)
@@ -842,6 +881,7 @@ struct EmptyConsoleCard: View {
 struct Artwork: View {
     let game: Game
     var cornerRadius: CGFloat = 14
+    var size: CoverLoader.Size = .large
     @State private var cover: UIImage?
 
     var body: some View {
@@ -861,7 +901,7 @@ struct Artwork: View {
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
-            .task(id: game.key) { cover = await CoverLoader.shared.cover(for: game) }
+            .task(id: game.key) { cover = await CoverLoader.shared.cover(for: game, size: size) }
     }
 }
 
@@ -874,7 +914,7 @@ struct GameCard: View {
         VStack(alignment: .leading, spacing: 6) {
             Color.clear
                 .aspectRatio(0.78, contentMode: .fit)
-                .overlay { Artwork(game: game) }
+                .overlay { Artwork(game: game, size: .medium) }
                 .overlay(alignment: .bottomLeading) {
                     HStack(spacing: 4) {
                         if showConsole {

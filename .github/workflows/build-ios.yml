@@ -139,7 +139,7 @@ jobs:
           s = open("project.yml").read()
           for name in re.findall(r"framework: (Vendor/[A-Za-z0-9]+\.framework)", s):
               if not os.path.isdir(name):
-                  print("Cœur absent, retiré :", name)
+                  print("::error title=Cœur manquant::" + name + " n a pas été construit, il est retiré de l app")
                   s = re.sub(r"      - framework: " + re.escape(name) + r"\n(        .*\n)*", "", s)
           open("project.yml", "w").write(s)
           PY

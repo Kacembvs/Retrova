@@ -15,7 +15,7 @@ struct RetrovaApp: App {
                 .tint(Theme.accent)
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active { library.refresh() }
+            if phase == .active { library.refreshIfStale() }
         }
     }
 }

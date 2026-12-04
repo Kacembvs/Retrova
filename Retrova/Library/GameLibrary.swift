@@ -377,11 +377,75 @@ final class GameLibrary: ObservableObject {
     private var scanCompletions: [() -> Void] = []
 
     private func publish(_ list: [Game]) {
+        // Rien n'a changé : on ne touche à rien, l'écran ne se recalcule pas
+        guard list != games else { return }
         games = list
         gamesByConsole = Dictionary(grouping: list, by: \.console)
+        uniqueCache.removeAll()
+        listingCache.removeAll()
+        gamesByKey = nil
     }
 
     func games(for console: Console) -> [Game] { gamesByConsole[console] ?? [] }
+
+    // MARK: Listes prêtes à afficher (calculées une fois, gardées jusqu'au prochain changement)
+
+    private var uniqueCache: [Console: [Game]] = [:]
+    private var listingCache: [String: FolderListing] = [:]
+    private var gamesByKey: [String: Game]?
+
+    struct FolderListing {
+        let folders: [FolderNode]
+        let games: [Game]
+    }
+
+    /// Tous les jeux d'une console, triés A→Z, sans les doublons (même titre, même taille)
+    func uniqueGames(for console: Console) -> [Game] {
+        if let cached = uniqueCache[console] { return cached }
+        var seen = Set<String>()
+        let list = games(for: console)
+            .filter { seen.insert("\($0.title.lowercased())|\($0.size)").inserted }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        uniqueCache[console] = list
+        return list
+    }
+
+    /// Contenu d'un dossier (nil = racine de la console)
+    func listing(for console: Console, folder: String?) -> FolderListing {
+        let key = console.rawValue + "|" + (folder ?? "")
+        if let cached = listingCache[key] { return cached }
+        let contents = FolderNode.contents(of: folder, games: games(for: console), internalName: "Dans Rétrova")
+        let listing = FolderListing(folders: contents.folders, games: contents.games)
+        listingCache[key] = listing
+        return listing
+    }
+
+    /// Dossier parent dans le fil d'Ariane (nil = racine)
+    func parentFolder(of path: String, console: Console) -> String? {
+        let trail = FolderNode.trail(to: path, games: games(for: console), internalName: "")
+        return trail.count > 1 ? trail[trail.count - 2].path : nil
+    }
+
+    func game(forKey key: String) -> Game? {
+        if gamesByKey == nil {
+            var map: [String: Game] = [:]
+            for game in games where map[game.key] == nil { map[game.key] = game }
+            gamesByKey = map
+        }
+        return gamesByKey?[key]
+    }
+
+    /// Dernière analyse terminée : évite de tout relire à chaque retour dans l'app
+    private var lastScan: Date?
+
+    /// Retour dans l'app : on ne relit les dossiers que si la dernière analyse date un peu
+    func refreshIfStale() {
+        hasBIOS = Storage.hasBIOS
+        ps1BIOS = Storage.ps1BIOSFiles
+        if scanRunning { return }
+        if let lastScan, Date().timeIntervalSince(lastScan) < 15 * 60 { return }
+        refresh()
+    }
 
     /// Bibliothèque mémorisée : affichée tout de suite au lancement, puis mise à jour en arrière-plan
     nonisolated private static var indexURL: URL {
@@ -417,6 +481,7 @@ final class GameLibrary: ObservableObject {
             if let data = try? JSONEncoder().encode(list) { try? data.write(to: Self.indexURL, options: .atomic) }
             await MainActor.run {
                 self.publish(list)
+                self.lastScan = Date()
                 self.scanRunning = false
                 self.isScanning = false
                 if self.progressText?.hasPrefix("Analyse") == true { self.progressText = nil }

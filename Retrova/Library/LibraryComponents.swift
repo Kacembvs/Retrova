@@ -76,35 +76,6 @@ enum FolderName {
     }
 }
 
-struct FolderCard: View {
-    let node: FolderNode
-    let console: Console
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "folder.fill")
-                .font(.title2)
-                .foregroundStyle(LinearGradient(colors: console.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-                .frame(width: 44, height: 44)
-                .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(node.displayName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                Text("\(node.gameCount) jeu\(node.gameCount > 1 ? "x" : "")")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 0)
-            Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.secondary)
-        }
-        .padding(10)
-        .background(Theme.card, in: RoundedRectangle(cornerRadius: 14))
-    }
-}
-
 // MARK: - Liste de titres
 
 struct GameRow: View {
@@ -147,89 +118,7 @@ struct GameRow: View {
         .padding(.vertical, 7)
         .background(selected ? Theme.accent.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 12))
         .contentShape(Rectangle())
-        .task(id: game.key) { cover = await CoverLoader.shared.cover(for: game) }
-    }
-}
-
-/// Jaquette du jeu choisi dans la liste : sur le côté en paysage, en haut en portrait
-struct CoverPanel: View {
-    let game: Game?
-    var compact = false
-    let onPlay: (Game) -> Void
-    @ObservedObject private var stats = GameStatsStore.shared
-    @State private var cover: UIImage?
-
-    var body: some View {
-        if let game {
-            let stat = stats.stat(game)
-            Group {
-                if compact {
-                    HStack(spacing: 14) {
-                        artwork(game).frame(width: 112, height: 112)
-                        VStack(alignment: .leading, spacing: 6) {
-                            info(game, stat: stat)
-                            playButton(game)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                } else {
-                    VStack(spacing: 16) {
-                        Spacer(minLength: 0)
-                        artwork(game)
-                            .aspectRatio(1, contentMode: .fit)
-                            .frame(maxWidth: 360)
-                            .shadow(color: game.console.colors[0].opacity(0.45), radius: 30)
-                        VStack(spacing: 6) { info(game, stat: stat) }.multilineTextAlignment(.center)
-                        playButton(game)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(18)
-                }
-            }
-            .task(id: game.key) { cover = await CoverLoader.shared.cover(for: game) }
-        }
-    }
-
-    private func artwork(_ game: Game) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 18)
-                .fill(LinearGradient(colors: game.console.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-            if let cover {
-                Image(uiImage: cover).resizable().scaledToFill()
-            } else {
-                ConsoleEmblem(console: game.console, height: 30).opacity(0.5)
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 18))
-        .animation(.easeOut(duration: 0.2), value: cover)
-    }
-
-    @ViewBuilder
-    private func info(_ game: Game, stat: GameStat) -> some View {
-        Text(game.title)
-            .font(compact ? .headline : .title2.weight(.bold))
-            .foregroundStyle(.white)
-            .lineLimit(compact ? 2 : 3)
-        HStack(spacing: 8) {
-            Text(game.format).font(.caption.weight(.bold))
-            if game.size > 0 { Text(ByteCountFormatter.string(fromByteCount: game.size, countStyle: .file)).font(.caption) }
-            if game.inCloud { Label("iCloud", systemImage: "icloud").font(.caption) }
-        }
-        .foregroundStyle(.secondary)
-        if stat.playSeconds > 0 {
-            Text("Joué \(GameStatsStore.format(stat.playSeconds))").font(.caption).foregroundStyle(.secondary)
-        }
-    }
-
-    private func playButton(_ game: Game) -> some View {
-        Button { onPlay(game) } label: {
-            Label(game.inCloud ? "Télécharger et jouer" : "Jouer", systemImage: "play.fill")
-                .font(.headline)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 10)
-                .background(Theme.accent, in: Capsule())
-                .foregroundStyle(.white)
-        }
+        .task(id: game.key) { cover = await CoverLoader.shared.cover(for: game, size: .small) }
     }
 }
 
@@ -314,63 +203,5 @@ struct ConsoleEmblem: View {
                                              startPoint: .topLeading, endPoint: .bottomTrailing))
             .frame(height: height)
         }
-    }
-}
-
-struct ConsoleChip: View {
-    let console: Console
-    let selected: Bool
-    var count = 0
-
-    var body: some View {
-        HStack(spacing: 8) {
-            ConsoleEmblem(console: console, height: 20)
-            if count > 0 {
-                Text("\(count)")
-                    .font(.caption2.weight(.bold))
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Color.black.opacity(0.3), in: Capsule())
-                    .foregroundStyle(.white.opacity(0.9))
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background {
-            if selected {
-                Capsule().fill(LinearGradient(colors: console.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-            } else {
-                Capsule().fill(Theme.card)
-            }
-        }
-        .opacity(console.available || selected ? 1 : 0.45)
-    }
-}
-
-/// Bannière de la console choisie
-struct ConsoleHero: View {
-    let console: Console
-    let count: Int
-
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            RoundedRectangle(cornerRadius: 22)
-                .fill(LinearGradient(colors: console.colors + [Color.black.opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing))
-            Image(systemName: console.symbol)
-                .font(.system(size: 120, weight: .bold))
-                .foregroundStyle(.white.opacity(0.08))
-                .rotationEffect(.degrees(-12))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                .offset(x: 20, y: -10)
-                .clipped()
-            VStack(alignment: .leading, spacing: 6) {
-                ConsoleEmblem(console: console, height: 34)
-                Text("\(console.maker) · \(console.year) · \(count) jeu\(count > 1 ? "x" : "")")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.8))
-            }
-            .padding(18)
-        }
-        .frame(height: 130)
-        .clipShape(RoundedRectangle(cornerRadius: 22))
     }
 }
