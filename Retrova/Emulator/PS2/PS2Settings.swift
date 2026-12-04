@@ -7,8 +7,11 @@ import Foundation
 struct PS2Setting: Identifiable {
     /// Type de la valeur dans PCSX2-iOS.ini (même ordre que `retrova_ps2_set_setting`)
     enum Kind: Int32 { case int = 0, bool = 1, float = 2, string = 3 }
+    /// Section de Réglages › PlayStation 2
+    enum Group { case image, speed }
 
     let id: String
+    var group: Group = .image
     let title: String
     let icon: String
     /// Section et clé de la configuration de PCSX2
@@ -35,6 +38,15 @@ enum PS2Settings {
     static let falseValue = "false"
 
     static let all: [PS2Setting] = [
+        // Vitesse : écrits explicitement (l'app ARMSX2 les écrit depuis son interface, absente ici).
+        // Limiteur : 1 = vitesse de la vraie console (50 Hz PAL, 60 Hz NTSC), 10 = sans limite (valeur d'ARMSX2).
+        PS2Setting(id: "limiter", group: .speed, title: "Vitesse du jeu", icon: "metronome", section: "Framerate", key: "NominalScalar",
+                   kind: .float, options: [
+                    SettingOption(value: "1", label: "Vraie vitesse de la console (conseillé)"),
+                    SettingOption(value: "10", label: "Sans limite")
+                   ], defaultValue: "1"),
+        PS2Setting(id: "syncHost", group: .speed, title: "Caler sur l'écran de l'iPhone", icon: "display", section: "EmuCore/GS",
+                   key: "SyncToHostRefreshRate", kind: .bool, options: [], defaultValue: falseValue),
         PS2Setting(id: "upscale", title: "Définition", icon: "square.resize", section: "EmuCore/GS", key: "upscale_multiplier",
                    kind: .float, options: [
                     SettingOption(value: "1", label: "Native (640 × 448)"),

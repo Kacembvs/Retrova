@@ -78,7 +78,7 @@ struct ConsoleSettingsPage: View {
         if console.core == .armsx2 {
             if let host = armsx2HostSection { list.append(host) }
             if console.core?.isExternal == true { return list + [armsx2Section] }
-            return list + [armsx2GraphicsSection, armsx2IntegratedSection]
+            return list + [armsx2GraphicsSection, armsx2SpeedSection, armsx2IntegratedSection]
         }
         list.append(SettingSection(id: "image", title: "Image",
                                    footer: "CRT : lignes de balayage, masque de phosphores et légère courbure, comme sur une télé d'époque. Définition d'origine de la \(console.name) : \(nativeText).",
@@ -178,8 +178,20 @@ struct ConsoleSettingsPage: View {
 
     /// Image d'ARMSX2 intégré : valeurs d'origine d'ARMSX2 tant que le joueur n'y touche pas
     private var armsx2GraphicsSection: SettingSection {
+        SettingSection(id: "armsx2Graphics", title: "Image",
+                       footer: "Valeurs d'origine d'ARMSX2 tant que tu n'y touches pas. Appliquées tout de suite, même en jeu. Une définition élevée est plus belle mais plus lourde : ×2 convient à la plupart des jeux sur un iPhone récent. Correctifs écran large : vrai 16:9 pour les jeux qui en ont un (à combiner avec le format 16:9).",
+                       items: armsx2Items(.image))
+    }
+
+    private var armsx2SpeedSection: SettingSection {
+        SettingSection(id: "armsx2Speed", title: "Vitesse",
+                       footer: "Vraie vitesse : 50 images/s pour un jeu PAL (européen), 60 pour un jeu NTSC, comme sur la console. « Caler sur l'écran » accélère les jeux PAL d'environ 20 % pour suivre l'écran : laisse-le désactivé pour la vitesse d'origine. Pour vérifier : Réglages › Affichage en jeu › Afficher les statistiques, puis regarde « vitesse … % » en jeu (100 % = vitesse réelle).",
+                       items: armsx2Items(.speed))
+    }
+
+    private func armsx2Items(_ group: PS2Setting.Group) -> [SettingItem] {
         _ = ps2Revision
-        let items = PS2Settings.all.map { setting -> SettingItem in
+        return PS2Settings.all.filter { $0.group == group }.map { setting -> SettingItem in
             if setting.kind == .bool {
                 let binding = Binding(get: { setting.value == PS2Settings.trueValue },
                                       set: { setting.value = $0 ? PS2Settings.trueValue : PS2Settings.falseValue; ps2Revision += 1 })
@@ -188,9 +200,6 @@ struct ConsoleSettingsPage: View {
             let binding = Binding(get: { setting.value }, set: { setting.value = $0; ps2Revision += 1 })
             return SettingItem(id: setting.id, title: setting.title, icon: setting.icon, kind: .choice(setting.options, binding))
         }
-        return SettingSection(id: "armsx2Graphics", title: "Image",
-                              footer: "Valeurs d'origine d'ARMSX2 tant que tu n'y touches pas. Appliquées tout de suite, même en jeu. Une définition élevée est plus belle mais plus lourde : ×2 convient à la plupart des jeux sur un iPhone récent. Correctifs écran large : vrai 16:9 pour les jeux qui en ont un (à combiner avec le format 16:9).",
-                              items: items)
     }
 
     /// PS2 intégrée : le BIOS est indispensable ; les réglages d'ARMSX2 sont dans son fichier de configuration
