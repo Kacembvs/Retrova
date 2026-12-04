@@ -26,6 +26,7 @@ struct SettingsView: View {
     @AppStorage(SettingKey.controlsOpacity) private var opacity = 0.85
     @AppStorage(SettingKey.controlsScale) private var scale = 1.0
     @AppStorage(SettingKey.haptics) private var haptics = true
+    @AppStorage(InterfacePreference.focusFeedback) private var focusFeedback = true
     @AppStorage(CHDConverter.autoConvertKey) private var autoCHD = true
     @AppStorage(SettingKey.showFPS) private var showFPS = false
     @AppStorage(GameLibrary.copyImportsKey) private var copyImports = false
@@ -134,6 +135,14 @@ struct SettingsView: View {
                     Text("Contrôles tactiles")
                 } footer: {
                     Text("Tes propres logos de consoles : dépose psx.png, snes.png… dans Fichiers › Rétrova › Thèmes › logos.")
+                }
+
+                Section {
+                    Toggle("Son et vibration au déplacement", isOn: $focusFeedback)
+                } header: {
+                    Text("Navigation dans l'app")
+                } footer: {
+                    Text("Manette : A valider, B retour, X favori, Y liste ou grille, L1 / R1 changer de console, bouton Home (ou Select + Start) menu.")
                 }
 
                 Section("À propos") {
@@ -452,7 +461,7 @@ struct SourceRow: View {
             HStack(spacing: 12) {
                 Image(systemName: source.isFile ? "doc.fill" : (source.console == nil ? "rectangle.stack.fill" : "folder.fill"))
                     .font(.title3)
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(DS.Palette.accent)
                     .frame(width: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(source.name).font(.headline)

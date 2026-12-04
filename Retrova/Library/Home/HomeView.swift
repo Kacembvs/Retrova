@@ -1,0 +1,251 @@
+import SwiftUI
+
+/// Accueil : une grande carte par console (seulement celles qui ont des jeux), façon PS5 / ES-DE
+struct HomeView: View {
+    @ObservedObject var model: HomeViewModel
+    @EnvironmentObject private var library: GameLibrary
+    @EnvironmentObject private var gamepads: GamepadManager
+    @EnvironmentObject private var router: AppRouter
+    @ObservedObject private var stats = GameStatsStore.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var drag: CGFloat = 0
+
+    /// Part du glissement suivie par la carte, et distance qui fait changer de console
+    private static let dragFollow: CGFloat = 0.6
+    private static let swipeThreshold: CGFloat = 60
+    /// Part de l'élan du doigt prise en compte pour décider du changement de console
+    private static let swipeMomentum: CGFloat = 0.3
+    /// Hauteur du carrousel : part de l'écran selon l'orientation, avec un minimum
+    private static let carouselRatioPortrait: CGFloat = 0.44
+    private static let carouselRatioLandscape: CGFloat = 0.58
+    private static let carouselMinHeight: CGFloat = 220
+
+    var body: some View {
+        GeometryReader { geo in
+            let landscape = geo.size.width > geo.size.height
+            ZStack {
+                ConsoleBackdrop(console: model.consoles.isEmpty ? nil : model.current)
+                VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+                    topBar
+                    if model.consoles.isEmpty {
+                        Spacer()
+                        emptyState
+                        Spacer()
+                    } else {
+                        ScrollView(showsIndicators: false) {
+                            VStack(alignment: .leading, spacing: DS.Spacing.md) {
+                                carousel(height: landscape
+                                         ? max(Self.carouselMinHeight, geo.size.height * Self.carouselRatioLandscape)
+                                         : geo.size.height * Self.carouselRatioPortrait)
+                                consolePills
+                                if let text = library.progressText {
+                                    Text(text).font(.caption.weight(.semibold)).foregroundStyle(DS.Palette.accent)
+                                        .lineLimit(1).padding(.horizontal, DS.Spacing.lg)
+                                }
+                                recentShelf
+                            }
+                            .padding(.bottom, DS.Spacing.xxl * 2)
+                        }
+                    }
+                }
+                .padding(.top, DS.Spacing.xs)
+                if gamepads.connectedName != nil && !model.consoles.isEmpty {
+                    ControllerHintBar(hints: [.init(button: "A", label: "Ouvrir"),
+                                              .init(button: "L1 R1", label: "Console"),
+                                              .init(button: "☰", label: "Réglages")])
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, DS.Spacing.xs)
+                }
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+
+    // MARK: En-tête
+
+    private var topBar: some View {
+        HStack(spacing: DS.Spacing.sm - 2) {
+            Text("Rétrova")
+                .font(.system(.largeTitle, design: .rounded).weight(.heavy))
+                .foregroundStyle(DS.Palette.brandGradient)
+                .accessibilityAddTraits(.isHeader)
+            if let pad = gamepads.connectedName {
+                StatusChip(title: pad, icon: "gamecontroller.fill")
+            }
+            Spacer()
+            AddMenu(console: model.current)
+            RoundIconButton(icon: "gearshape.fill", label: "Réglages") { router.showSettings = true }
+        }
+        .padding(.horizontal, DS.Spacing.lg)
+    }
+
+    // MARK: Carrousel
+
+    /// Carrousel maison : une carte à l'écran, glissée au doigt, aux pastilles ou à la manette
+    private func carousel(height: CGFloat) -> some View {
+        let forward = model.movingForward
+        let transition: AnyTransition = reduceMotion ? .opacity : .asymmetric(
+            insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
+            removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity))
+        return ZStack {
+            SystemCard(console: model.current, count: library.games(for: model.current).count)
+                .id(model.current)
+                .transition(transition)
+                .offset(x: drag)
+        }
+        .animation(DS.Motion.resolve(DS.Motion.carousel, reduceMotion: reduceMotion), value: model.currentRaw)
+        .padding(.horizontal, DS.Spacing.lg)
+        .padding(.vertical, DS.Spacing.sm - 2)
+        .frame(height: height)
+        .contentShape(Rectangle())
+        .onTapGesture { model.openCurrent() }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: DS.Spacing.md)
+                .onChanged { value in
+                    // Glissement horizontal seulement : le défilement vertical reste à la page
+                    if abs(value.translation.width) > abs(value.translation.height) {
+                        drag = value.translation.width * Self.dragFollow
+                    }
+                }
+                .onEnded { value in
+                    withAnimation(DS.Motion.resolve(DS.Motion.carousel, reduceMotion: reduceMotion)) { drag = 0 }
+                    guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                    let moved = value.translation.width + value.predictedEndTranslation.width * Self.swipeMomentum
+                    if moved < -Self.swipeThreshold { model.step(1) } else if moved > Self.swipeThreshold { model.step(-1) }
+                }
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(model.current.name), \(library.games(for: model.current).count) jeux")
+        .accessibilityHint("Touche deux fois pour ouvrir. Balaye vers le haut ou le bas pour changer de console.")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: model.step(1)
+            case .decrement: model.step(-1)
+            @unknown default: break
+            }
+        }
+    }
+
+    private var consolePills: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: DS.Spacing.xs) {
+                    ForEach(model.consoles) { console in
+                        let selected = console == model.current
+                        Button { model.select(console) } label: {
+                            Text(console.shortName)
+                                .font(.caption.weight(selected ? .bold : .medium))
+                                .padding(.horizontal, DS.Spacing.sm)
+                                .padding(.vertical, DS.Spacing.xs - 2)
+                                .frame(minHeight: DS.Size.touchTarget - DS.Spacing.sm)
+                                .background(selected ? DS.Palette.surfaceRaised : DS.Palette.surface, in: Capsule())
+                                .foregroundStyle(selected ? DS.Palette.textPrimary : DS.Palette.textSecondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(console.name)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                        .id(console.rawValue)
+                    }
+                }
+                .padding(.horizontal, DS.Spacing.lg)
+            }
+            .onChange(of: model.currentRaw) { raw in
+                withAnimation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion)) {
+                    proxy.scrollTo(raw, anchor: .center)
+                }
+            }
+        }
+    }
+
+    // MARK: Reprendre
+
+    @ViewBuilder
+    private var recentShelf: some View {
+        let recent = model.recentGames
+        if !recent.isEmpty {
+            Text("Reprendre")
+                .font(.title3.weight(.bold))
+                .padding(.horizontal, DS.Spacing.lg)
+                .accessibilityAddTraits(.isHeader)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: DS.Spacing.sm) {
+                    ForEach(recent) { game in
+                        Button { router.launch(game) } label: {
+                            GameTile(game: game, stat: stats.stat(game), showConsole: true)
+                                .frame(width: DS.Size.shelfTileWidth)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, DS.Spacing.lg)
+            }
+        }
+    }
+
+    // MARK: Bibliothèque vide
+
+    @ViewBuilder
+    private var emptyState: some View {
+        if library.isScanning {
+            VStack(spacing: DS.Spacing.sm) {
+                ProgressView()
+                Text(library.progressText ?? "Analyse de tes dossiers…")
+                    .font(.subheadline)
+                    .foregroundStyle(DS.Palette.textSecondary)
+            }
+            .frame(maxWidth: .infinity)
+        } else {
+            MessageCard(title: "Bienvenue dans Rétrova",
+                        message: "Indique où sont tes jeux (iCloud Drive, Sur mon iPhone, clé USB…). Rétrova reconnaît chaque console et lit les jeux là où ils sont, sans rien copier.") {
+                Image(systemName: "sparkles.tv").font(.system(.largeTitle)).foregroundStyle(DS.Palette.accent)
+            } actions: {
+                PrimaryButton(title: "Choisir mon dossier de jeux", icon: "folder.badge.plus") { router.showLinker = true }
+                Button { router.showBIOSPicker = true } label: {
+                    Label("Ajouter mon dossier BIOS", systemImage: "cpu").font(.subheadline.weight(.semibold))
+                }
+            }
+        }
+    }
+}
+
+/// Grande carte d'une console dans le carrousel
+struct SystemCard: View {
+    let console: Console
+    let count: Int
+    /// Grand pictogramme décoratif en filigrane
+    private static let watermarkSize: CGFloat = 200
+    private static let watermarkAngle: Double = -14
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: DS.Radius.hero)
+            .fill(LinearGradient(colors: console.colors + [Color.black.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay(alignment: .topTrailing) {
+                Image(systemName: console.symbol)
+                    .font(.system(size: Self.watermarkSize, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.07))
+                    .rotationEffect(.degrees(Self.watermarkAngle))
+                    .offset(x: DS.Spacing.xxl + DS.Spacing.xs, y: -DS.Spacing.sm)
+                    .accessibilityHidden(true)
+            }
+            .overlay(alignment: .bottomLeading) {
+                VStack(alignment: .leading, spacing: DS.Spacing.sm - 2) {
+                    ConsoleEmblem(console: console, height: DS.Size.emblemLarge)
+                    Text("\(console.maker) · \(console.year)")
+                        .font(.headline)
+                        .foregroundStyle(.white.opacity(0.8))
+                    HStack(spacing: DS.Spacing.sm) {
+                        Label("\(count) jeu\(count > 1 ? "x" : "")", systemImage: "square.stack.fill")
+                        if let core = console.core { Label(core.displayName, systemImage: "cpu") }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .lineLimit(1)
+                }
+                .padding(DS.Spacing.xl + 2)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: DS.Radius.hero))
+            .overlay(RoundedRectangle(cornerRadius: DS.Radius.hero).stroke(DS.Palette.stroke, lineWidth: 1))
+            .shadow(color: console.primaryColor.opacity(DS.Elevation.glowOpacity), radius: DS.Elevation.glowRadius, y: DS.Elevation.glowOffset)
+    }
+}

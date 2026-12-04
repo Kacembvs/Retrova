@@ -1,0 +1,316 @@
+import SwiftUI
+
+/// Page d'une console, façon ES-DE : liste + détails du jeu (ou grille de jaquettes), dossiers,
+/// recherche. Toute la logique est dans `ConsoleBrowserViewModel`.
+struct ConsoleBrowserView: View {
+    @ObservedObject var model: ConsoleBrowserViewModel
+    @EnvironmentObject private var library: GameLibrary
+    @EnvironmentObject private var gamepads: GamepadManager
+    @EnvironmentObject private var router: AppRouter
+    @ObservedObject private var stats = GameStatsStore.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// Part de la largeur occupée par la liste en paysage, et du haut de l'écran par les détails en portrait
+    private static let landscapeListRatio: CGFloat = 0.5
+    private static let portraitDetailRatio: CGFloat = 0.3
+
+    private var console: Console { model.console }
+
+    var body: some View {
+        let list = model.entries
+        return GeometryReader { geo in
+            let landscape = geo.size.width > geo.size.height
+            ZStack {
+                ConsoleBackdrop(console: console)
+                VStack(spacing: 0) {
+                    header
+                    content(list, size: geo.size, landscape: landscape)
+                }
+                if gamepads.connectedName != nil {
+                    ControllerHintBar(hints: hints)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, DS.Spacing.xs)
+                }
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: model.folder)
+        .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: model.layout)
+    }
+
+    private var hints: [ControllerHintBar.Hint] {
+        [.init(button: "A", label: "Jouer"), .init(button: "B", label: "Retour"),
+         .init(button: "X", label: "Favori"), .init(button: "Y", label: model.layout == .list ? "Grille" : "Liste"),
+         .init(button: "L1 R1", label: "Console")]
+    }
+
+    // MARK: Contenu
+
+    @ViewBuilder
+    private func content(_ list: [ConsoleBrowserViewModel.Entry], size: CGSize, landscape: Bool) -> some View {
+        if model.allGames.isEmpty {
+            Spacer()
+            MessageCard(title: "Aucun jeu \(console.name) pour l'instant",
+                        message: "Choisis le dossier où sont tes jeux : Rétrova les lit là où ils sont, sans copie.") {
+                ConsoleEmblem(console: console, height: DS.Size.emblemMedium)
+            } actions: {
+                PrimaryButton(title: "Choisir mon dossier \(console.name)", icon: "folder.badge.plus") {
+                    router.importRequest = .init(console: console, folder: true)
+                }
+            }
+            Spacer()
+        } else if list.isEmpty {
+            Spacer()
+            Text("Aucun jeu ne correspond").foregroundStyle(DS.Palette.textSecondary).frame(maxWidth: .infinity)
+            Spacer()
+        } else if model.layout == .list {
+            let detail = DetailPanel(game: model.focusedGame(in: list), console: console, landscape: landscape) { router.launch($0) }
+            if landscape {
+                HStack(spacing: 0) {
+                    gameList(list).frame(width: size.width * Self.landscapeListRatio)
+                    detail.frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            } else {
+                detail
+                    .frame(height: min(DS.Size.detailPanelMaxHeight, size.height * Self.portraitDetailRatio))
+                    .clipped()
+                Divider().overlay(DS.Palette.stroke)
+                gameList(list)
+            }
+        } else {
+            gameGrid(list, width: size.width)
+        }
+    }
+
+    // MARK: En-tête
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.sm - 2) {
+            HStack(spacing: DS.Spacing.sm - 2) {
+                RoundIconButton(icon: "chevron.left", label: "Retour") { model.goBack() }
+                ConsoleEmblem(console: console, height: DS.Size.emblemSmall)
+                    .accessibilityLabel(console.name)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                RoundIconButton(icon: "magnifyingglass", label: "Rechercher") { model.toggleSearch() }
+                RoundIconButton(icon: model.layout == .list ? "square.grid.2x2.fill" : "list.bullet",
+                                label: model.layout == .list ? "Afficher en grille" : "Afficher en liste") { model.toggleLayout() }
+                optionsMenu
+            }
+            HStack(spacing: DS.Spacing.xs) {
+                ConsoleStatusChips(console: console)
+                Spacer()
+                if library.isScanning || library.isImporting { ProgressView().controlSize(.small) }
+                Text(GameAccessibility.count(model.uniqueGames.count))
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(DS.Palette.textSecondary)
+            }
+            if model.searching { searchField }
+            if model.showsBreadcrumb { breadcrumb }
+            if let text = library.progressText {
+                Text(text).font(.caption.weight(.semibold)).foregroundStyle(DS.Palette.accent).lineLimit(1)
+            }
+        }
+        .padding(.horizontal, DS.Spacing.md)
+        .padding(.top, DS.Spacing.xs - 2)
+        .padding(.bottom, DS.Spacing.xs)
+    }
+
+    private var optionsMenu: some View {
+        Menu {
+            Picker("Affichage", selection: $model.scope) {
+                Label("Par dossiers", systemImage: "folder").tag(LibraryScope.folders)
+                Label("Tous les jeux (A→Z)", systemImage: "textformat").tag(LibraryScope.all)
+            }
+            Divider()
+            Button { router.importRequest = .init(console: console, folder: true) } label: {
+                Label("Ajouter un dossier de jeux", systemImage: "folder.badge.plus")
+            }
+            Button { library.refresh() } label: { Label("Relire mes dossiers", systemImage: "arrow.clockwise") }
+            Button { router.showSettings = true } label: { Label("Réglages", systemImage: "gearshape") }
+        } label: {
+            RoundMenuLabel(icon: "ellipsis")
+        }
+        .accessibilityLabel("Options")
+    }
+
+    private var searchField: some View {
+        HStack {
+            Image(systemName: "magnifyingglass").foregroundStyle(DS.Palette.textSecondary)
+            TextField("Rechercher un jeu \(console.name)", text: $model.search)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            if !model.search.isEmpty {
+                Button { model.search = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(DS.Palette.textSecondary)
+                }
+                .accessibilityLabel("Effacer la recherche")
+            }
+        }
+        .padding(DS.Spacing.sm - 2)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.medium - 2))
+    }
+
+    private var breadcrumb: some View {
+        let trail = model.trail
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: DS.Spacing.xs - 2) {
+                Button { model.enter(nil) } label: { Image(systemName: "house.fill") }
+                    .accessibilityLabel("Racine \(console.name)")
+                ForEach(trail, id: \.path) { node in
+                    let current = node.path == model.folder
+                    Image(systemName: "chevron.right").font(.caption2).foregroundStyle(DS.Palette.textSecondary)
+                        .accessibilityHidden(true)
+                    Button { model.enter(node.path) } label: {
+                        Text(node.displayName).fontWeight(current ? .bold : .regular)
+                    }
+                    .foregroundStyle(current ? DS.Palette.textPrimary : DS.Palette.accent)
+                }
+            }
+            .font(.subheadline)
+        }
+    }
+
+    // MARK: Liste et grille
+
+    private func gameList(_ list: [ConsoleBrowserViewModel.Entry]) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { index, entry in
+                        Group {
+                            switch entry {
+                            case .folder(let node): FolderRow(node: node, console: console, focused: index == model.focus)
+                            case .game(let game): GameRow(game: game, stat: stats.stat(game), focused: index == model.focus)
+                            }
+                        }
+                        .id(entry.id)
+                        .onTapGesture { model.tap(index, in: list) }
+                        .contextMenu { EntryMenu(entry: entry, model: model) }
+                    }
+                }
+                .padding(.horizontal, DS.Spacing.sm - 2)
+                .padding(.top, DS.Spacing.xs - 2)
+                .padding(.bottom, DS.Spacing.xxl * 2)
+            }
+            .onAppear { scroll(proxy, to: model.focus, in: list, animated: false) }
+            .onChange(of: model.focus) { scroll(proxy, to: $0, in: list, animated: true) }
+        }
+    }
+
+    private func gameGrid(_ list: [ConsoleBrowserViewModel.Entry], width: CGFloat) -> some View {
+        let columns = max(2, Int((width - DS.Spacing.xl) / DS.Size.gridTileWidth))
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: DS.Spacing.md - 2), count: columns),
+                          alignment: .leading, spacing: DS.Spacing.lg - 2) {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { index, entry in
+                        let focused = index == model.focus
+                        Group {
+                            switch entry {
+                            case .folder(let node): FolderTile(node: node, console: console)
+                            case .game(let game): GameTile(game: game, stat: stats.stat(game))
+                            }
+                        }
+                        .padding(DS.Spacing.xxs)
+                        .focusHighlight(focused, cornerRadius: DS.Radius.medium + 2)
+                        .scaleEffect(focused && !reduceMotion ? DS.Focus.scale : 1)
+                        .animation(DS.Motion.resolve(DS.Motion.focus, reduceMotion: reduceMotion), value: focused)
+                        .id(entry.id)
+                        .onTapGesture { model.tap(index, in: list) }
+                        .contextMenu { EntryMenu(entry: entry, model: model) }
+                    }
+                }
+                .padding(.horizontal, DS.Spacing.sm)
+                .padding(.top, DS.Spacing.xs - 2)
+                .padding(.bottom, DS.Spacing.xxl * 2)
+            }
+            .onAppear {
+                model.gridColumns = columns
+                scroll(proxy, to: model.focus, in: list, animated: false)
+            }
+            .onChange(of: columns) { model.gridColumns = $0 }
+            .onChange(of: model.focus) { scroll(proxy, to: $0, in: list, animated: true) }
+        }
+    }
+
+    private func scroll(_ proxy: ScrollViewProxy, to index: Int, in list: [ConsoleBrowserViewModel.Entry], animated: Bool) {
+        guard index < list.count else { return }
+        if animated {
+            withAnimation(DS.Motion.resolve(DS.Motion.focus, reduceMotion: reduceMotion)) { proxy.scrollTo(list[index].id, anchor: .center) }
+        } else {
+            proxy.scrollTo(list[index].id, anchor: .center)
+        }
+    }
+}
+
+/// Appui long sur un jeu ou un dossier
+private struct EntryMenu: View {
+    let entry: ConsoleBrowserViewModel.Entry
+    @ObservedObject var model: ConsoleBrowserViewModel
+    @EnvironmentObject private var library: GameLibrary
+    @EnvironmentObject private var router: AppRouter
+
+    var body: some View {
+        switch entry {
+        case .folder(let node):
+            Button { library.setHidden(true, folder: URL(fileURLWithPath: node.path)) } label: {
+                Label("Masquer ce dossier", systemImage: "eye.slash")
+            }
+        case .game(let game):
+            Button { router.launch(game) } label: { Label("Jouer", systemImage: "play.fill") }
+            Button { model.toggleFavorite(game) } label: {
+                Label(model.isFavorite(game) ? "Retirer des favoris" : "Ajouter aux favoris",
+                      systemImage: model.isFavorite(game) ? "star.slash" : "star")
+            }
+            if game.isLinked {
+                if game.inCloud {
+                    Button { Task { _ = await library.prepareForLaunch(game) } } label: {
+                        Label("Télécharger sur l'iPhone", systemImage: "icloud.and.arrow.down")
+                    }
+                } else if library.canFreeSpace(game) {
+                    Button { library.freeSpace(game) } label: {
+                        Label("Libérer l'espace (garder dans iCloud)", systemImage: "icloud.and.arrow.up")
+                    }
+                }
+                if game.console.chdConvertible.contains(game.url.pathExtension.lowercased()) {
+                    Button { library.convertLinkedToCHD([game]) } label: {
+                        Label("Convertir en CHD (remplace l'original)", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                }
+            } else {
+                Button(role: .destructive) { library.delete(game) } label: { Label("Supprimer", systemImage: "trash") }
+            }
+        }
+    }
+}
+
+/// BIOS / JIT / moteur de la console, en pastilles
+struct ConsoleStatusChips: View {
+    let console: Console
+    @EnvironmentObject private var library: GameLibrary
+    @EnvironmentObject private var router: AppRouter
+    /// Vérifié une fois (accès disque), pas à chaque rafraîchissement de l'écran
+    @State private var biosOK: Bool?
+
+    var body: some View {
+        HStack(spacing: DS.Spacing.xs - 2) {
+            if console.needsJIT {
+                StatusChip(title: router.jitEnabled ? "JIT actif" : "Activer le JIT",
+                           icon: router.jitEnabled ? "bolt.fill" : "bolt.slash.fill",
+                           tone: router.jitEnabled ? .success : .warning) {
+                    if router.jitEnabled { router.showJITHelp = true } else { router.enableJIT() }
+                }
+            }
+            if !Storage.needsNoBIOS(console), let biosOK {
+                StatusChip(title: biosOK ? "BIOS OK" : "BIOS manquant",
+                           icon: biosOK ? "checkmark.seal.fill" : "exclamationmark.triangle.fill",
+                           tone: biosOK ? .success : .warning) { router.showBIOSPicker = true }
+            }
+            if let core = console.core { StatusChip(title: core.displayName) }
+        }
+        .task(id: library.biosRevision) {
+            biosOK = !Storage.biosFiles(for: console).isEmpty
+        }
+    }
+}

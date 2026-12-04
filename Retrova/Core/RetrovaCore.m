@@ -1390,6 +1390,12 @@ static bool environment(unsigned cmd, void *data)
         frameCount++;
         self.statFrames++;
     }
+    // Première image produite : signal « cœur prêt », hors de la boucle de retro_run
+    if (ran > 0 && self.onFirstFrame && gFrameW > 0) {
+        void (^firstFrame)(void) = self.onFirstFrame;
+        self.onFirstFrame = nil;
+        firstFrame();
+    }
     if (self.frameAccumulator > frameTime * 2) self.frameAccumulator = 0; // trop de retard : on lâche
     runTime = runTime * 299.0 / 300.0 + (CACurrentMediaTime() - t0);
     if (self.statStart == 0) self.statStart = t0;

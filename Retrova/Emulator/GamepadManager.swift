@@ -10,6 +10,7 @@ enum NavCommand {
     case previousTab  // L1
     case nextTab      // R1
     case alternate    // Y / Triangle : changer d'affichage
+    case secondary    // X / Carré : action secondaire (favori)
     case options      // Menu / Start : réglages
 }
 
@@ -21,6 +22,17 @@ final class GamepadManager: ObservableObject {
     var playing: Console?
     /// Commandes de navigation (hors jeu)
     let commands = PassthroughSubject<NavCommand, Never>()
+
+    /// Seuils et cadences de la manette, réglés une fois pour toute l'app
+    private enum Tuning {
+        /// Inclinaison du stick qui compte comme une direction dans les menus
+        static let menuStickThreshold: Float = 0.55
+        /// Inclinaison du stick recopiée sur la croix en jeu (consoles sans stick analogique)
+        static let gameStickThreshold: Float = 0.5
+        /// Direction maintenue : délai avant la répétition, puis intervalle entre deux pas
+        static let repeatDelay: TimeInterval = 0.38
+        static let repeatInterval: TimeInterval = 0.085
+    }
 
     private var held: [NavCommand: Bool] = [:]
     private var repeatTimer: Timer?
@@ -77,10 +89,11 @@ final class GamepadManager: ObservableObject {
         // Stick gauche = croix aussi, pour toutes les consoles sans vrai stick analogique
         let x = g.leftThumbstick.xAxis.value, y = g.leftThumbstick.yAxis.value
         let stick = console.stickDrivesDpad
-        RetrovaSetButton(0, .up, g.dpad.up.isPressed || (stick && y > 0.5))
-        RetrovaSetButton(0, .down, g.dpad.down.isPressed || (stick && y < -0.5))
-        RetrovaSetButton(0, .left, g.dpad.left.isPressed || (stick && x < -0.5))
-        RetrovaSetButton(0, .right, g.dpad.right.isPressed || (stick && x > 0.5))
+        let t = Tuning.gameStickThreshold
+        RetrovaSetButton(0, .up, g.dpad.up.isPressed || (stick && y > t))
+        RetrovaSetButton(0, .down, g.dpad.down.isPressed || (stick && y < -t))
+        RetrovaSetButton(0, .left, g.dpad.left.isPressed || (stick && x < -t))
+        RetrovaSetButton(0, .right, g.dpad.right.isPressed || (stick && x > t))
         RetrovaSetButton(0, .triggerL, g.leftTrigger.isPressed)
         RetrovaSetButton(0, .triggerR, g.rightTrigger.isPressed)
         RetrovaSetTrigger(0, false, g.leftTrigger.value)
@@ -94,16 +107,18 @@ final class GamepadManager: ObservableObject {
 
     private func navigate(_ g: GCExtendedGamepad) {
         let x = g.leftThumbstick.xAxis.value, y = g.leftThumbstick.yAxis.value
+        let t = Tuning.menuStickThreshold
         let state: [NavCommand: Bool] = [
-            .up: g.dpad.up.isPressed || y > 0.55,
-            .down: g.dpad.down.isPressed || y < -0.55,
-            .left: g.dpad.left.isPressed || x < -0.55,
-            .right: g.dpad.right.isPressed || x > 0.55,
+            .up: g.dpad.up.isPressed || y > t,
+            .down: g.dpad.down.isPressed || y < -t,
+            .left: g.dpad.left.isPressed || x < -t,
+            .right: g.dpad.right.isPressed || x > t,
             .confirm: g.buttonA.isPressed,
             .back: g.buttonB.isPressed,
             .previousTab: g.leftShoulder.isPressed,
             .nextTab: g.rightShoulder.isPressed,
             .alternate: g.buttonY.isPressed,
+            .secondary: g.buttonX.isPressed,
             .options: g.buttonMenu.isPressed
         ]
         for (command, pressed) in state {
@@ -128,9 +143,9 @@ final class GamepadManager: ObservableObject {
         stopRepeat()
         repeating = command
         DispatchQueue.main.async {
-            self.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.38, repeats: false) { [weak self] _ in
+            self.repeatTimer = Timer.scheduledTimer(withTimeInterval: Tuning.repeatDelay, repeats: false) { [weak self] _ in
                 guard let self, self.repeating == command else { return }
-                self.repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.085, repeats: true) { [weak self] _ in
+                self.repeatTimer = Timer.scheduledTimer(withTimeInterval: Tuning.repeatInterval, repeats: true) { [weak self] _ in
                     guard let self, self.repeating == command, self.held[command] == true else { self?.stopRepeat(); return }
                     self.commands.send(command)
                 }

@@ -190,38 +190,6 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    var colors: [Color] {
-        switch self {
-        case .dreamcast: return [Color(red: 0.95, green: 0.45, blue: 0.10), Color(red: 0.80, green: 0.15, blue: 0.20)]
-        case .ps1: return [Color(white: 0.55), Color(white: 0.30)]
-        case .ps2: return [Color(red: 0.10, green: 0.20, blue: 0.60), Color(red: 0.05, green: 0.08, blue: 0.30)]
-        case .snes: return [Color(red: 0.55, green: 0.50, blue: 0.80), Color(red: 0.30, green: 0.25, blue: 0.55)]
-        case .megadrive: return [Color(red: 0.15, green: 0.15, blue: 0.18), Color(red: 0.75, green: 0.10, blue: 0.12)]
-        case .mastersystem: return [Color(red: 0.75, green: 0.12, blue: 0.12), Color(red: 0.12, green: 0.12, blue: 0.14)]
-        case .gamegear: return [Color(red: 0.20, green: 0.20, blue: 0.24), Color(red: 0.10, green: 0.35, blue: 0.70)]
-        case .gba: return [Color(red: 0.40, green: 0.25, blue: 0.75), Color(red: 0.20, green: 0.10, blue: 0.45)]
-        case .gbc: return [Color(red: 0.85, green: 0.20, blue: 0.45), Color(red: 0.25, green: 0.55, blue: 0.85)]
-        case .gb: return [Color(red: 0.55, green: 0.65, blue: 0.25), Color(red: 0.25, green: 0.35, blue: 0.15)]
-        case .neogeo: return [Color(red: 0.85, green: 0.70, blue: 0.20), Color(red: 0.15, green: 0.12, blue: 0.10)]
-        case .cps1: return [Color(red: 0.20, green: 0.45, blue: 0.90), Color(red: 0.08, green: 0.12, blue: 0.35)]
-        case .cps2: return [Color(red: 0.10, green: 0.65, blue: 0.55), Color(red: 0.05, green: 0.20, blue: 0.25)]
-        case .cps3: return [Color(red: 0.90, green: 0.35, blue: 0.15), Color(red: 0.30, green: 0.08, blue: 0.08)]
-        case .naomi: return [Color(red: 0.15, green: 0.55, blue: 0.95), Color(red: 0.85, green: 0.45, blue: 0.10)]
-        case .arcade: return [Color(red: 0.60, green: 0.20, blue: 0.80), Color(red: 0.10, green: 0.05, blue: 0.25)]
-        case .n64: return [Color(red: 0.15, green: 0.55, blue: 0.25), Color(red: 0.70, green: 0.15, blue: 0.15)]
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .dreamcast: return "circle.hexagongrid.fill"
-        case .ps1, .ps2: return "opticaldisc.fill"
-        case .snes, .megadrive, .mastersystem, .n64: return "gamecontroller.fill"
-        case .gba, .gbc, .gb, .gamegear: return "rectangle.portrait.fill"
-        case .neogeo, .cps1, .cps2, .cps3, .naomi, .arcade: return "arcade.stick"
-        }
-    }
-
     /// Stick gauche de la manette recopié sur la croix (consoles sans stick analogique utile)
     var stickDrivesDpad: Bool { self != .dreamcast && self != .ps2 && self != .n64 }
 }
@@ -351,6 +319,8 @@ final class GameLibrary: ObservableObject {
     @Published private(set) var games: [Game] = []
     @Published private(set) var hasBIOS = false
     @Published private(set) var ps1BIOS: [String] = []
+    /// Change à chaque relecture des BIOS : les pastilles « BIOS OK » se mettent à jour
+    @Published private(set) var biosRevision = 0
     @Published var lastImportMessage: String?
 
     /// Sources de jeux liées (accès ouvert), jamais copiées
@@ -394,6 +364,9 @@ final class GameLibrary: ObservableObject {
     }
 
     func games(for console: Console) -> [Game] { gamesByConsole[console] ?? [] }
+
+    /// Consoles affichées : seulement celles qui ont des jeux, chacune séparément, dans l'ordre de `Console`
+    var consolesWithGames: [Console] { Console.allCases.filter { !games(for: $0).isEmpty } }
 
     // MARK: Listes prêtes à afficher (calculées une fois, gardées jusqu'au prochain changement)
 
@@ -444,13 +417,16 @@ final class GameLibrary: ObservableObject {
 
     /// Dernière analyse terminée : évite de tout relire à chaque retour dans l'app
     private var lastScan: Date?
+    /// Délai minimal entre deux analyses automatiques (au retour dans l'app)
+    static let automaticRescanInterval: TimeInterval = 15 * 60
 
     /// Retour dans l'app : on ne relit les dossiers que si la dernière analyse date un peu
     func refreshIfStale() {
         hasBIOS = Storage.hasBIOS
         ps1BIOS = Storage.ps1BIOSFiles
+        biosRevision += 1
         if scanRunning { return }
-        if let lastScan, Date().timeIntervalSince(lastScan) < 15 * 60 { return }
+        if let lastScan, Date().timeIntervalSince(lastScan) < Self.automaticRescanInterval { return }
         refresh()
     }
 
@@ -470,6 +446,7 @@ final class GameLibrary: ObservableObject {
     func refresh(then completion: (() -> Void)? = nil) {
         hasBIOS = Storage.hasBIOS
         ps1BIOS = Storage.ps1BIOSFiles
+        biosRevision += 1
         if let completion { scanCompletions.append(completion) }
         if scanRunning { scanPending = true; return }
         scanRunning = true

@@ -48,7 +48,7 @@ private struct Step: View {
             Text("\(number)")
                 .font(.caption.weight(.bold))
                 .frame(width: 24, height: 24)
-                .background(Theme.accent, in: Circle())
+                .background(DS.Palette.accent, in: Circle())
                 .foregroundStyle(.white)
             Text(text).font(.subheadline)
         }

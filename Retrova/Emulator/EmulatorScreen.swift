@@ -8,10 +8,23 @@ final class EmulatorSession: ObservableObject {
     @Published var toast: String?
     /// État à recharger juste après un redémarrage (« Relancer en gardant ma partie »)
     var pendingState: String?
+    /// Durée d'affichage d'un message en jeu
+    static let toastDuration: TimeInterval = 1.8
+
+    /// Message bref en haut de l'écran (état sauvegardé, vitesse…)
+    func show(_ text: String) {
+        withAnimation { toast = text }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.toastDuration) { [weak self] in
+            guard self?.toast == text else { return }
+            withAnimation { self?.toast = nil }
+        }
+    }
 }
 
 struct EmulatorScreen: View {
     let game: Game
+    /// Délai sans toucher l'écran avant de masquer la barre du haut
+    private static let hudAutoHideDelay: TimeInterval = 3
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var gamepads: GamepadManager
     @StateObject private var session = EmulatorSession()
@@ -91,7 +104,7 @@ struct EmulatorScreen: View {
                             if speed > 1 { Text("×\(speed)") }
                         }
                         .font(.subheadline.weight(.bold))
-                        .foregroundStyle(speed > 1 ? Theme.accent : .white)
+                        .foregroundStyle(speed > 1 ? DS.Palette.accent : .white)
                         .frame(minWidth: 54, minHeight: 30)
                         .padding(.horizontal, speed > 1 ? 6 : 0)
                         .background(.ultraThinMaterial, in: Capsule())
@@ -247,7 +260,7 @@ struct EmulatorScreen: View {
             }
         }
         hideTask = task
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: task)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.hudAutoHideDelay, execute: task)
     }
 
     private func cycleSpeed() {
@@ -257,12 +270,7 @@ struct EmulatorScreen: View {
         flash(speed == 1 ? "Vitesse normale" : "Avance rapide ×\(speed)")
     }
 
-    private func flash(_ text: String) {
-        withAnimation { session.toast = text }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
-            withAnimation { session.toast = nil }
-        }
-    }
+    private func flash(_ text: String) { session.show(text) }
 
     private func quit() {
         if session.started {
@@ -286,20 +294,17 @@ struct EmulatorContainer: UIViewControllerRepresentable {
         vc.onError = { message in
             DispatchQueue.main.async { session.error = message }
         }
-        vc.onStarted = { [weak vc] in
-            DispatchQueue.main.async {
-                session.started = true
-                // Relance « en gardant ma partie » : on recharge l'état mis de côté
-                if let path = session.pendingState {
-                    session.pendingState = nil
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                        if vc?.loadState(fromPath: path) == true {
-                            withAnimation { session.toast = "Partie reprise avec les nouveaux réglages" }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { withAnimation { session.toast = nil } }
-                        }
-                        try? FileManager.default.removeItem(atPath: path)
-                    }
-                }
+        vc.onStarted = {
+            DispatchQueue.main.async { session.started = true }
+        }
+        // Relance « en gardant ma partie » : l'état mis de côté est rechargé dès que le cœur a
+        // produit sa première image (signal réel « cœur prêt », pas un délai deviné)
+        if let path = session.pendingState {
+            session.pendingState = nil
+            vc.onFirstFrame = { [weak vc] in
+                let restored = vc?.loadState(fromPath: path) == true
+                try? FileManager.default.removeItem(atPath: path)
+                if restored { session.show("Partie reprise avec les nouveaux réglages") }
             }
         }
         session.controller = vc

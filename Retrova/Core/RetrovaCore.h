@@ -51,6 +51,9 @@ NSString *RetrovaCoreLogPath(void);
 
 @property (nonatomic, copy, nullable) void (^onError)(NSString *message);
 @property (nonatomic, copy, nullable) void (^onStarted)(void);
+/// Appelé une seule fois, sur le fil principal, quand le cœur a produit sa première image :
+/// c'est le moment sûr pour recharger un état (relance « en gardant ma partie »).
+@property (nonatomic, copy, nullable) void (^onFirstFrame)(void);
 @property (nonatomic, readonly) BOOL running;
 /// Vitesse d'émulation : 1 = normale, 2 ou 3 = avance rapide (son coupé)
 @property (nonatomic) NSInteger speed;

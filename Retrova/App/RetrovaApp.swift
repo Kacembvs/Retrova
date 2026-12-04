@@ -8,22 +8,14 @@ struct RetrovaApp: App {
 
     var body: some Scene {
         WindowGroup {
-            LibraryView()
+            LibraryView(library: library)
                 .environmentObject(library)
                 .environmentObject(gamepads)
                 .preferredColorScheme(.dark)
-                .tint(Theme.accent)
+                .tint(DS.Palette.accent)
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active { library.refreshIfStale() }
         }
     }
-}
-
-enum Theme {
-    static let accent = Color(red: 1.0, green: 0.48, blue: 0.16)
-    static let background = LinearGradient(
-        colors: [Color(red: 0.06, green: 0.06, blue: 0.10), Color(red: 0.02, green: 0.02, blue: 0.04)],
-        startPoint: .top, endPoint: .bottom)
-    static let card = Color.white.opacity(0.06)
 }

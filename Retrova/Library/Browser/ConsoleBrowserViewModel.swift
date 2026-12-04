@@ -1,0 +1,168 @@
+import SwiftUI
+
+/// Affichage des jeux : liste de titres avec la jaquette à côté (façon ES-DE), ou grille de jaquettes
+enum LibraryLayout: String { case list, grid }
+/// Parcours : par dossiers (ton rangement) ou tous les jeux d'un coup
+enum LibraryScope: String { case folders, all }
+
+/// Page d'une console : ce qui est listé, l'élément ciblé et les actions.
+/// La vue ne fait qu'afficher ; toute la logique (dossiers, recherche, focus, manette) est ici.
+@MainActor
+final class ConsoleBrowserViewModel: ObservableObject {
+    /// Une entrée de la liste : un dossier ou un jeu
+    enum Entry: Identifiable {
+        case folder(FolderNode), game(Game)
+        var id: String {
+            switch self {
+            case .folder(let node): return "d:" + node.path
+            case .game(let game): return "g:" + game.id
+            }
+        }
+    }
+
+    let console: Console
+    let library: GameLibrary
+    weak var router: AppRouter?
+    private let stats = GameStatsStore.shared
+
+    @Published private(set) var folder: String?
+    @Published private(set) var focus = 0
+    @Published var search = "" { didSet { if search != oldValue { focus = 0 } } }
+    @Published var searching = false
+    /// Colonnes de la grille, données par la vue selon la largeur de l'écran
+    var gridColumns = 3
+
+    @Published var layout: LibraryLayout {
+        didSet { UserDefaults.standard.set(layout.rawValue, forKey: InterfacePreference.layout) }
+    }
+    @Published var scope: LibraryScope {
+        didSet {
+            UserDefaults.standard.set(scope.rawValue, forKey: InterfacePreference.scope)
+            focus = 0
+        }
+    }
+
+    /// Focus mémorisé par dossier : en revenant d'un dossier, on retrouve l'élément d'où l'on vient
+    private var focusByFolder: [String: Int] = [:]
+
+    init(console: Console, library: GameLibrary) {
+        self.console = console
+        self.library = library
+        layout = LibraryLayout(rawValue: UserDefaults.standard.string(forKey: InterfacePreference.layout) ?? "") ?? .list
+        scope = LibraryScope(rawValue: UserDefaults.standard.string(forKey: InterfacePreference.scope) ?? "") ?? .folders
+    }
+
+    // MARK: Données
+
+    var allGames: [Game] { library.games(for: console) }
+    var uniqueGames: [Game] { library.uniqueGames(for: console) }
+    var query: String { search.trimmingCharacters(in: .whitespaces) }
+    var showsBreadcrumb: Bool { scope == .folders && query.isEmpty && folder != nil }
+
+    var entries: [Entry] {
+        if !query.isEmpty {
+            return uniqueGames.filter { $0.title.localizedCaseInsensitiveContains(query) }.map(Entry.game)
+        }
+        if scope == .all { return uniqueGames.map(Entry.game) }
+        let listing = library.listing(for: console, folder: folder)
+        return listing.folders.map(Entry.folder) + listing.games.map(Entry.game)
+    }
+
+    func focusedGame(in list: [Entry]) -> Game? {
+        guard !list.isEmpty, case .game(let game) = list[min(focus, list.count - 1)] else { return nil }
+        return game
+    }
+
+    var trail: [FolderNode] {
+        guard let folder else { return [] }
+        return FolderNode.trail(to: folder, games: allGames, internalName: "Dans Rétrova")
+    }
+
+    func isFavorite(_ game: Game) -> Bool { stats.stat(game).favorite }
+
+    // MARK: Actions
+
+    func setFocus(_ index: Int) {
+        guard index != focus else { return }
+        focus = index
+        FocusFeedback.shared.moved()
+    }
+
+    /// Toucher : un premier toucher choisit, un second lance (comme sur une console) ; un dossier s'ouvre tout de suite
+    func tap(_ index: Int, in list: [Entry]) {
+        guard index < list.count else { return }
+        if case .folder = list[index] { focus = index; activate(list[index]); return }
+        if focus == index { activate(list[index]) } else { setFocus(index) }
+    }
+
+    func activate(_ entry: Entry) {
+        switch entry {
+        case .folder(let node): enter(node.path)
+        case .game(let game): router?.launch(game)
+        }
+    }
+
+    func enter(_ path: String?) {
+        focusByFolder[folder ?? ""] = focus
+        folder = path
+        focus = focusByFolder[path ?? ""] ?? 0
+        FocusFeedback.shared.confirmed()
+    }
+
+    func toggleLayout() { layout = layout == .list ? .grid : .list }
+
+    func toggleSearch() {
+        searching.toggle()
+        if !searching { search = "" }
+    }
+
+    /// Retour : ferme la recherche, remonte d'un dossier, ou revient à l'accueil
+    func goBack() {
+        if searching {
+            toggleSearch()
+        } else if scope == .folders, let current = folder {
+            // On revient sur le dossier d'où l'on sort
+            let parent = library.parentFolder(of: current, console: console)
+            focusByFolder[current] = focus
+            folder = parent
+            let list = entries
+            focus = list.firstIndex { if case .folder(let node) = $0 { return node.path == current } else { return false } }
+                ?? focusByFolder[parent ?? ""] ?? 0
+        } else {
+            router?.goHome()
+        }
+    }
+
+    func toggleFavorite(_ game: Game) {
+        stats.toggleFavorite(game)
+        FocusFeedback.shared.confirmed()
+        objectWillChange.send()
+    }
+
+    /// L1 / R1 : console précédente ou suivante, sans repasser par l'accueil
+    func switchConsole(forward: Bool) {
+        let list = library.consolesWithGames
+        guard let index = list.firstIndex(of: console), list.count > 1 else { return }
+        let next = list[(index + (forward ? 1 : -1) + list.count) % list.count]
+        router?.home.remember(next)
+        router?.open(next)
+    }
+
+    func handle(_ command: NavCommand) {
+        let list = entries
+        let grid = FocusGrid(count: list.count, columns: layout == .grid ? gridColumns : 1)
+        if let target = grid.move(from: focus, command) {
+            setFocus(target)
+            return
+        }
+        switch command {
+        case .confirm: if focus < list.count { activate(list[focus]) }
+        case .back: goBack()
+        case .previousTab, .nextTab: switchConsole(forward: command == .nextTab)
+        case .alternate: toggleLayout()
+        case .secondary: if let game = focusedGame(in: list) { toggleFavorite(game) }
+        case .options: router?.showSettings = true
+        case .up, .down, .left, .right: break
+        }
+    }
+}

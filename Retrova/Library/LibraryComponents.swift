@@ -76,52 +76,6 @@ enum FolderName {
     }
 }
 
-// MARK: - Liste de titres
-
-struct GameRow: View {
-    let game: Game
-    var stat = GameStat()
-    var selected = false
-    @State private var cover: UIImage?
-
-    var body: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(LinearGradient(colors: game.console.colors, startPoint: .topLeading, endPoint: .bottomTrailing))
-                if let cover {
-                    Image(uiImage: cover).resizable().scaledToFill()
-                } else {
-                    Image(systemName: game.console.symbol).font(.caption).foregroundStyle(.white.opacity(0.3))
-                }
-            }
-            .frame(width: 42, height: 42)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(game.title)
-                    .font(.subheadline.weight(selected ? .bold : .medium))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                HStack(spacing: 6) {
-                    Text(game.format).font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-                    if game.inCloud { Image(systemName: "icloud").font(.caption2).foregroundStyle(.secondary) }
-                    if stat.playSeconds > 0 {
-                        Text(GameStatsStore.format(stat.playSeconds)).font(.caption2).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            Spacer(minLength: 0)
-            if stat.favorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow) }
-            if selected { Image(systemName: "play.circle.fill").font(.title3).foregroundStyle(Theme.accent) }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background(selected ? Theme.accent.opacity(0.18) : Color.clear, in: RoundedRectangle(cornerRadius: 12))
-        .contentShape(Rectangle())
-        .task(id: game.key) { cover = await CoverLoader.shared.cover(for: game, size: .small) }
-    }
-}
-
 // MARK: - Consoles : emblèmes et bannière
 
 extension Console {

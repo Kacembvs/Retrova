@@ -1,0 +1,46 @@
+import SwiftUI
+
+/// Identité visuelle de chaque console : sa palette (deux tons, du plus clair au plus sombre) et son
+/// pictogramme. Fait partie du système de design : aucune autre vue ne définit de couleur de console.
+extension Console {
+    /// Palette de la console : [ton principal, ton secondaire]
+    var colors: [Color] {
+        switch self {
+        case .dreamcast: return [Color(red: 0.95, green: 0.45, blue: 0.10), Color(red: 0.80, green: 0.15, blue: 0.20)]
+        case .ps1: return [Color(white: 0.55), Color(white: 0.30)]
+        case .ps2: return [Color(red: 0.10, green: 0.20, blue: 0.60), Color(red: 0.05, green: 0.08, blue: 0.30)]
+        case .snes: return [Color(red: 0.55, green: 0.50, blue: 0.80), Color(red: 0.30, green: 0.25, blue: 0.55)]
+        case .megadrive: return [Color(red: 0.15, green: 0.15, blue: 0.18), Color(red: 0.75, green: 0.10, blue: 0.12)]
+        case .mastersystem: return [Color(red: 0.75, green: 0.12, blue: 0.12), Color(red: 0.12, green: 0.12, blue: 0.14)]
+        case .gamegear: return [Color(red: 0.20, green: 0.20, blue: 0.24), Color(red: 0.10, green: 0.35, blue: 0.70)]
+        case .gba: return [Color(red: 0.40, green: 0.25, blue: 0.75), Color(red: 0.20, green: 0.10, blue: 0.45)]
+        case .gbc: return [Color(red: 0.85, green: 0.20, blue: 0.45), Color(red: 0.25, green: 0.55, blue: 0.85)]
+        case .gb: return [Color(red: 0.55, green: 0.65, blue: 0.25), Color(red: 0.25, green: 0.35, blue: 0.15)]
+        case .neogeo: return [Color(red: 0.85, green: 0.70, blue: 0.20), Color(red: 0.15, green: 0.12, blue: 0.10)]
+        case .cps1: return [Color(red: 0.20, green: 0.45, blue: 0.90), Color(red: 0.08, green: 0.12, blue: 0.35)]
+        case .cps2: return [Color(red: 0.10, green: 0.65, blue: 0.55), Color(red: 0.05, green: 0.20, blue: 0.25)]
+        case .cps3: return [Color(red: 0.90, green: 0.35, blue: 0.15), Color(red: 0.30, green: 0.08, blue: 0.08)]
+        case .naomi: return [Color(red: 0.15, green: 0.55, blue: 0.95), Color(red: 0.85, green: 0.45, blue: 0.10)]
+        case .arcade: return [Color(red: 0.60, green: 0.20, blue: 0.80), Color(red: 0.10, green: 0.05, blue: 0.25)]
+        case .n64: return [Color(red: 0.15, green: 0.55, blue: 0.25), Color(red: 0.70, green: 0.15, blue: 0.15)]
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .dreamcast: return "circle.hexagongrid.fill"
+        case .ps1, .ps2: return "opticaldisc.fill"
+        case .snes, .megadrive, .mastersystem, .n64: return "gamecontroller.fill"
+        case .gba, .gbc, .gb, .gamegear: return "rectangle.portrait.fill"
+        case .neogeo, .cps1, .cps2, .cps3, .naomi, .arcade: return "arcade.stick"
+        }
+    }
+
+    /// Ton principal de la console (lueurs, focus de la page console)
+    var primaryColor: Color { colors[0] }
+
+    /// Dégradé de la console (cartes, vignettes sans jaquette)
+    var gradient: LinearGradient {
+        LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+}
