@@ -30,6 +30,7 @@ struct EmulatorScreen: View {
     @StateObject private var session = EmulatorSession()
     @State private var showMenu = false
     @State private var pauseFocus = 0
+    @State private var menuMode: PauseMenuMode = .pause
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showControls = true
     @State private var slotsMode: StateSlotsView.Mode?
@@ -42,7 +43,6 @@ struct EmulatorScreen: View {
     /// Change à chaque relance : SwiftUI recrée alors l'émulateur avec les réglages du moment
     @State private var runID = 0
     @State private var settingsSnapshot: [String: String] = [:]
-    @State private var askRelaunch = false
     @AppStorage("retrova.showFPS") private var showFPS = false
     @EnvironmentObject private var library: GameLibrary
     private let statsTimer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
@@ -135,12 +135,12 @@ struct EmulatorScreen: View {
         .persistentSystemOverlays(.hidden)
         .overlay {
             if showMenu {
-                PauseMenuView(game: game, touchVisible: showControls, focus: $pauseFocus) { perform($0) }
+                PauseMenuView(game: game, mode: menuMode, touchVisible: showControls, focus: $pauseFocus) { perform($0) }
             }
         }
         .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: showMenu)
         // Menu ouvert : la manette pilote le menu au lieu du jeu
-        .onChange(of: showMenu) { open in gamepads.playing = open ? nil : game.console }
+        .onChange(of: overlayOpen) { open in gamepads.playing = open ? nil : game.console }
         .sheet(item: Binding(get: { slotsMode.map { SlotsRequest(mode: $0) } },
                              set: { if $0 == nil { slotsMode = nil } })) { request in
             StateSlotsView(game: game, mode: request.mode) { slot in
@@ -157,7 +157,10 @@ struct EmulatorScreen: View {
         .sheet(isPresented: $showSettings, onDismiss: {
             // Un réglage a changé : on propose de relancer pour l'appliquer tout de suite
             if Self.settingsValues() != settingsSnapshot {
-                askRelaunch = true
+                // Réglages modifiés : même menu, pilotable à la manette, avec les choix de relance
+                menuMode = .applySettings
+                pauseFocus = 0
+                showMenu = true
             } else {
                 session.controller?.resumeEmulation()
                 revealHUD()
@@ -173,13 +176,6 @@ struct EmulatorScreen: View {
             }
             .environmentObject(library)
         }
-        .alert("Appliquer les nouveaux réglages ?", isPresented: $askRelaunch) {
-            Button("Relancer en gardant ma partie") { relaunch(keepProgress: true) }
-            Button("Relancer depuis le début") { relaunch(keepProgress: false) }
-            Button("Plus tard", role: .cancel) { session.controller?.resumeEmulation(); revealHUD() }
-        } message: {
-            Text("Le jeu redémarre quelques secondes avec les réglages choisis. « En gardant ma partie » te remet exactement où tu en étais.")
-        }
         .alert("Oups", isPresented: Binding(get: { session.error != nil }, set: { if !$0 { session.error = nil } })) {
             Button("Retour") { quit() }
         } message: {
@@ -189,8 +185,12 @@ struct EmulatorScreen: View {
 
     // MARK: Menu pause
 
+    /// Une fenêtre couvre le jeu : la manette pilote l'interface, plus le jeu
+    private var overlayOpen: Bool { showMenu || showSettings || slotsMode != nil }
+
     private func openMenu() {
         session.controller?.pauseEmulation()
+        menuMode = .pause
         pauseFocus = 0
         showMenu = true
     }
@@ -203,18 +203,23 @@ struct EmulatorScreen: View {
 
     /// Manette : Home ouvre le menu ; menu ouvert, haut / bas / A / B le pilotent
     private func handle(_ command: NavCommand) {
+        // Fenêtre de réglages ou d'états : B la referme
+        if showSettings || slotsMode != nil {
+            if command == .back { showSettings = false; slotsMode = nil }
+            return
+        }
         guard showMenu else {
             if command == .options { openMenu() }
             return
         }
-        guard !showSettings, slotsMode == nil, !askRelaunch else { return }
-        let grid = FocusGrid(count: PauseAction.allCases.count, columns: 1)
+        let actions = menuMode.actions
+        let grid = FocusGrid(count: actions.count, columns: 1)
         if let target = grid.move(from: pauseFocus, command), [.up, .down].contains(command) {
             if target != pauseFocus { pauseFocus = target; FocusFeedback.shared.moved() }
             return
         }
         switch command {
-        case .confirm: perform(PauseAction.allCases[pauseFocus])
+        case .confirm: if pauseFocus < actions.count { perform(actions[pauseFocus]) }
         case .back, .options: closeMenu()
         default: break
         }

@@ -1,14 +1,28 @@
 import SwiftUI
 
+/// Raison de l'ouverture du menu : pause du joueur, ou réglages modifiés à appliquer
+enum PauseMenuMode {
+    case pause, applySettings
+
+    var heading: String { self == .pause ? "PAUSE" : "NOUVEAUX RÉGLAGES" }
+
+    var actions: [PauseAction] {
+        switch self {
+        case .pause: return PauseAction.allCases
+        case .applySettings: return [.relaunchKeep, .relaunchFresh, .resume]
+        }
+    }
+}
+
 /// Actions du menu pause, dans l'ordre d'affichage
 enum PauseAction: CaseIterable, Identifiable {
     case resume, saveState, loadState, settings, relaunchKeep, relaunchFresh, toggleTouch, quit
 
     var id: Self { self }
 
-    func title(console: Console, touchVisible: Bool) -> String {
+    func title(console: Console, touchVisible: Bool, mode: PauseMenuMode = .pause) -> String {
         switch self {
-        case .resume: return "Reprendre"
+        case .resume: return mode == .applySettings ? "Plus tard (garder les réglages actuels)" : "Reprendre"
         case .saveState: return "Sauvegarder l'état"
         case .loadState: return "Charger un état"
         case .settings: return "Réglages \(console.shortName)"
@@ -39,6 +53,7 @@ enum PauseAction: CaseIterable, Identifiable {
 /// Pilotable au doigt et à la manette (haut / bas, A valider, B reprendre).
 struct PauseMenuView: View {
     let game: Game
+    var mode: PauseMenuMode = .pause
     let touchVisible: Bool
     @Binding var focus: Int
     let onSelect: (PauseAction) -> Void
@@ -49,7 +64,7 @@ struct PauseMenuView: View {
     private static let coverWidthLandscape: CGFloat = 200
     private static let coverWidthPortrait: CGFloat = 120
 
-    private var actions: [PauseAction] { PauseAction.allCases }
+    private var actions: [PauseAction] { mode.actions }
 
     var body: some View {
         GeometryReader { geo in
@@ -86,7 +101,7 @@ struct PauseMenuView: View {
                 .shadow(color: game.console.primaryColor.opacity(DS.Elevation.glowOpacity),
                         radius: DS.Elevation.glowRadius, y: DS.Elevation.glowOffset)
             VStack(alignment: centered ? .center : .leading, spacing: DS.Spacing.xs) {
-                Text("PAUSE").font(.caption.weight(.heavy)).tracking(2).foregroundStyle(DS.Palette.accent)
+                Text(mode.heading).font(.caption.weight(.heavy)).tracking(2).foregroundStyle(DS.Palette.accent)
                 Text(game.title).font(.title2.weight(.bold)).foregroundStyle(DS.Palette.textPrimary)
                     .multilineTextAlignment(centered ? .center : .leading).lineLimit(3)
                 ConsoleEmblem(console: game.console, height: DS.Size.emblemSmall)
@@ -115,6 +130,8 @@ struct PauseMenuView: View {
                     }
                 }
                 .padding(.vertical, DS.Spacing.lg)
+                // Marge intérieure : le contour et l'agrandissement de la ligne ciblée ne sont pas rognés
+                .padding(.horizontal, DS.Spacing.sm)
             }
             .onChange(of: focus) { value in
                 guard value < actions.count else { return }
@@ -132,7 +149,7 @@ struct PauseMenuView: View {
                 .font(.headline)
                 .frame(width: DS.Size.touchTarget - DS.Spacing.sm)
                 .foregroundStyle(focused ? DS.Palette.accent : tint)
-            Text(action.title(console: game.console, touchVisible: touchVisible))
+            Text(action.title(console: game.console, touchVisible: touchVisible, mode: mode))
                 .font(.headline.weight(focused ? .bold : .medium))
                 .foregroundStyle(tint)
                 .lineLimit(1)

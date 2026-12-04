@@ -1,0 +1,165 @@
+import Foundation
+
+/// Ajout de jeux et de BIOS, conversion CHD, suppression
+extension GameLibrary {
+    /// Convertit en .chd les jeux déjà présents (.cue/.gdi/.iso rangés dans leur dossier).
+    func convertExistingToCHD() {
+        isImporting = true
+        Task.detached(priority: .userInitiated) {
+            let fm = FileManager.default
+            var result = CHDConverter.Result()
+            let report: (String) -> Void = { text in Task { @MainActor in self.progressText = text.isEmpty ? nil : text } }
+            for console in Console.allCases where console.available {
+            let root = console.gamesDir
+            let folders = ((try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey])) ?? [])
+                .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+            for folder in folders {
+                let r = CHDConverter.convertFolder(folder, console: console, progress: report)
+                result.converted += r.converted
+                result.savedBytes += r.savedBytes
+                result.errors += r.errors
+            }
+            // .cue/.gdi/.iso posés directement à la racine
+            let loose = ((try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [])
+                .filter { console.chdConvertible.contains($0.pathExtension.lowercased()) && DiscSheet.missingFiles(for: $0).isEmpty }
+            for sheet in loose {
+                let name = sheet.deletingPathExtension().lastPathComponent
+                let output = root.appendingPathComponent(name + ".chd")
+                let refs = DiscSheet.referencedFiles(in: sheet).map { sheet.deletingLastPathComponent().appendingPathComponent($0) }
+                let before = ([sheet] + refs).reduce(Int64(0)) { $0 + ((try? fm.attributesOfItem(atPath: $1.path)[.size] as? Int64) ?? 0) }
+                if let error = CHDConverter.convert(sheet, to: output, onProgress: { c, _ in report("Conversion CHD — \(name) : \(Int(c * 100)) %") }) {
+                    result.errors.append("\(sheet.lastPathComponent) : \(error)")
+                } else {
+                    result.converted += 1
+                    let after = (try? fm.attributesOfItem(atPath: output.path)[.size] as? Int64) ?? 0
+                    result.savedBytes += before - after
+                    ([sheet] + refs).forEach { try? fm.removeItem(at: $0) }
+                }
+            }
+            }
+            report("")
+            let saved = ByteCountFormatter.string(fromByteCount: max(0, result.savedBytes), countStyle: .file)
+            var message = result.converted == 0 ? "Aucun jeu à convertir (les .cdi ne sont pas convertibles)." : "\(result.converted) jeu\(result.converted > 1 ? "x" : "") converti\(result.converted > 1 ? "s" : "") en CHD, \(saved) gagnés."
+            if !result.errors.isEmpty { message += "\n\n" + result.errors.joined(separator: "\n") }
+            await MainActor.run {
+                self.isImporting = false
+                self.lastImportMessage = message
+                self.refresh()
+            }
+        }
+    }
+
+    /// Conversion en .chd des jeux d'un dossier lié (iCloud…), un par un et proprement :
+    /// téléchargement, conversion dans un dossier de travail, vérification complète du .chd,
+    /// puis le .chd remplace l'original dans le dossier (l'original part dans « Supprimés récemment »).
+    func convertLinkedToCHD(_ selection: [Game]? = nil) {
+        let candidates = (selection ?? games.filter { $0.isLinked })
+            .filter { $0.isLinked && $0.console.chdConvertible.contains($0.url.pathExtension.lowercased()) }
+        guard !candidates.isEmpty else {
+            lastImportMessage = "Aucun jeu à convertir dans tes dossiers liés (.cue, .gdi ou .iso)."
+            return
+        }
+        isImporting = true
+        Task.detached(priority: .userInitiated) {
+            let report: @Sendable (String) -> Void = { text in Task { @MainActor in self.progressText = text.isEmpty ? nil : text } }
+            var converted: [(old: Game, new: URL)] = []
+            var errors: [String] = []
+            var saved: Int64 = 0
+            for (index, game) in candidates.enumerated() {
+                let prefix = candidates.count > 1 ? "[\(index + 1)/\(candidates.count)] " : ""
+                switch CHDConverter.convertInPlace(game, progress: { report(prefix + $0) }) {
+                case .success(let (chd, gained)):
+                    converted.append((game, chd))
+                    saved += gained
+                case .failure(let error):
+                    errors.append("\(game.fileName) : \(error.localizedDescription)")
+                }
+            }
+            report("")
+            let savedText = ByteCountFormatter.string(fromByteCount: max(0, saved), countStyle: .file)
+            var message = converted.isEmpty ? "Aucun jeu converti."
+                : "\(converted.count) jeu\(converted.count > 1 ? "x" : "") converti\(converted.count > 1 ? "s" : "") en CHD dans ton dossier, \(savedText) gagnés.\nLes originaux sont dans « Supprimés récemment » d'iCloud pendant 30 jours."
+            if !errors.isEmpty { message += "\n\n" + errors.joined(separator: "\n") }
+            await MainActor.run {
+                for (old, chd) in converted {
+                    let renamed = Game(url: chd, console: old.console, consoleRoot: old.consoleRoot)
+                    GameStatsStore.shared.rename(from: old.key, to: renamed.key)
+                    Storage.renameStates(from: old.fileName, to: renamed.fileName)
+                }
+                self.isImporting = false
+                self.lastImportMessage = message
+                self.refresh()
+            }
+        }
+    }
+
+    /// Dossier (ou fichiers) de BIOS : chaque BIOS est reconnu et rangé pour sa console
+    func importBIOS(_ urls: [URL]) {
+        isImporting = true
+        Task.detached(priority: .userInitiated) {
+            let message = BIOSScanner.run(urls) { text in
+                Task { @MainActor in self.progressText = text.isEmpty ? nil : text }
+            }
+            await MainActor.run {
+                self.isImporting = false
+                self.lastImportMessage = message
+                self.refresh()
+            }
+        }
+    }
+
+    static let copyImportsKey = "retrova.copyImports"
+
+    /// Ajout de jeux : par défaut, Rétrova pointe vers les fichiers là où ils sont (aucune copie).
+    /// Les BIOS, eux, sont rangés dans l'app (quelques centaines de Ko).
+    func importFiles(_ urls: [URL], console: Console = .dreamcast) {
+        if !UserDefaults.standard.bool(forKey: Self.copyImportsKey) {
+            let bios = urls.filter { url in
+                let started = url.startAccessingSecurityScopedResource()
+                defer { if started { url.stopAccessingSecurityScopedResource() } }
+                return Storage.isBIOSFile(url, console: console)
+            }
+            if !bios.isEmpty { importBIOS(bios) }
+            let games = urls.filter { !bios.contains($0) }
+            guard !games.isEmpty else { return }
+            if games.count == 1 {
+                link(games[0], console: console)
+            } else {
+                games.forEach { link($0, console: console, quiet: true) }
+                lastImportMessage = "\(games.count) éléments ajoutés à \(console.name), sans copie. Ils restent où ils sont."
+            }
+            return
+        }
+        isImporting = true
+        Task.detached(priority: .userInitiated) {
+            let message = GameImporter.run(urls, console: console) { text in
+                Task { @MainActor in self.progressText = text.isEmpty ? nil : text }
+            }
+            await MainActor.run {
+                self.isImporting = false
+                self.lastImportMessage = message
+                self.refresh()
+            }
+        }
+    }
+
+    func delete(_ game: Game) {
+        guard !game.isLinked else { return } // un jeu d'un dossier lié se gère dans Fichiers
+        let root = game.console.gamesDir.standardizedFileURL.pathComponents
+        let parts = game.url.standardizedFileURL.pathComponents
+        if parts.count > root.count + 1, Array(parts.prefix(root.count)) == root {
+            // Jeu dans son propre dossier (zip/7z extrait, .cue + .bin) : on supprime tout le dossier de premier niveau
+            let top = game.console.gamesDir.appendingPathComponent(parts[root.count], isDirectory: true)
+            try? FileManager.default.removeItem(at: top)
+        } else {
+            try? FileManager.default.removeItem(at: game.url)
+        }
+        refresh()
+    }
+
+    nonisolated static func containsGame(_ folder: URL, console: Console) -> Bool {
+        guard let e = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil) else { return false }
+        for case let url as URL in e where console.extensions.contains(url.pathExtension.lowercased()) { return true }
+        return false
+    }
+}
