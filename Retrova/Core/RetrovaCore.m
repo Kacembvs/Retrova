@@ -343,6 +343,88 @@ static void *exceptionThread(void *arg)
     return NULL;
 }
 
+
+#pragma mark - Chien de garde : pile de chaque fil quand une image du cœur ne se termine pas
+
+static _Atomic double gRunStartedAt = 0;   // 0 = pas de retro_run en cours
+static _Atomic int gRunDumped = 0;
+
+static void logAddress(const char *prefix, uintptr_t addr)
+{
+    Dl_info info;
+    if (addr && dladdr((void *)addr, &info) && info.dli_fname) {
+        const char *image = strrchr(info.dli_fname, '/');
+        image = image ? image + 1 : info.dli_fname;
+        if (info.dli_sname)
+            retrovaLog("%s%s  %s + %lu", prefix, image, info.dli_sname, (unsigned long)(addr - (uintptr_t)info.dli_saddr));
+        else
+            retrovaLog("%s%s + 0x%lx", prefix, image, (unsigned long)(addr - (uintptr_t)info.dli_fbase));
+    } else {
+        retrovaLog("%s0x%lx (code JIT ?)", prefix, (unsigned long)addr);
+    }
+}
+
+static void dumpAllThreads(void)
+{
+    thread_act_array_t threads;
+    mach_msg_type_number_t count = 0;
+    if (task_threads(mach_task_self(), &threads, &count) != KERN_SUCCESS) return;
+    thread_t me = mach_thread_self();
+    retrovaLog("=== Image bloquée depuis plus de 6 s : état des %u fils ===", count);
+    for (mach_msg_type_number_t i = 0; i < count; i++) {
+        if (threads[i] == me) continue;
+        char name[64] = "";
+        pthread_t pt = pthread_from_mach_thread_np(threads[i]);
+        if (pt) pthread_getname_np(pt, name, sizeof(name));
+        arm_thread_state64_t st;
+        mach_msg_type_number_t n = ARM_THREAD_STATE64_COUNT;
+        if (thread_get_state(threads[i], ARM_THREAD_STATE64, (thread_state_t)&st, &n) != KERN_SUCCESS) continue;
+        uintptr_t pc = (uintptr_t)arm_thread_state64_get_pc(st);
+        uintptr_t lr = (uintptr_t)arm_thread_state64_get_lr(st);
+        uintptr_t fp = (uintptr_t)arm_thread_state64_get_fp(st);
+        retrovaLog("-- fil %u « %s »", i, name);
+        logAddress("   pc ", pc);
+        logAddress("   lr ", lr);
+        // Remontée de la pile par les pointeurs de cadre (lecture protégée)
+        for (int depth = 0; depth < 14 && fp; depth++) {
+            uintptr_t frame[2] = {0, 0};
+            vm_size_t got = 0;
+            if (vm_read_overwrite(mach_task_self(), fp, sizeof(frame), (vm_address_t)frame, &got) != KERN_SUCCESS) break;
+            if (!frame[1]) break;
+            logAddress("      ", frame[1]);
+            if (frame[0] <= fp) break;
+            fp = frame[0];
+        }
+    }
+    for (mach_msg_type_number_t i = 0; i < count; i++) mach_port_deallocate(mach_task_self(), threads[i]);
+    vm_deallocate(mach_task_self(), (vm_address_t)threads, count * sizeof(thread_t));
+    mach_port_deallocate(mach_task_self(), me);
+    retrovaLog("=== fin de l'état des fils ===");
+}
+
+static void *runWatchdog(void *arg)
+{
+    pthread_setname_np("Retrova chien de garde");
+    for (;;) {
+        sleep(1);
+        double started = atomic_load(&gRunStartedAt);
+        if (started > 0 && CACurrentMediaTime() - started > 6.0 && !atomic_exchange(&gRunDumped, 1)) {
+            dumpAllThreads();
+        }
+    }
+    return NULL;
+}
+
+static void startRunWatchdog(void)
+{
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        pthread_t t;
+        pthread_create(&t, NULL, runWatchdog, NULL);
+        pthread_detach(t);
+    });
+}
+
 static void installMachFaultBridge(void)
 {
     if (gExcPort == MACH_PORT_NULL) {
@@ -1017,6 +1099,7 @@ static bool environment(unsigned cmd, void *data)
         return;
     }
     self.gameLoaded = YES;
+    startRunWatchdog();
     [self loadSaveRAM];
     // PS1 : sur iOS, le premier démarrage de PCSX ReARMed retombe en BIOS HLE
     // (pas de logo) bien que le BIOS soit choisi. Une réinitialisation demandée au cœur
@@ -1129,7 +1212,9 @@ static bool environment(unsigned cmd, void *data)
     while (self.frameAccumulator >= frameTime && ran < 4 * gSpeed) {
         if (frameCount < 3) retrovaLog("retro_run #%d…", frameCount + 1);
         CFTimeInterval r0 = CACurrentMediaTime();
+        atomic_store(&gRunStartedAt, r0);
         gCore.run();
+        atomic_store(&gRunStartedAt, 0.0);
         self.statRunTime += CACurrentMediaTime() - r0;
         if (frameCount < 3) retrovaLog("retro_run #%d terminé (image %ux%u)", frameCount + 1, gFrameW, gFrameH);
         self.frameAccumulator -= frameTime;
