@@ -897,7 +897,7 @@ enum CHDConverter {
     }
 
     /// Un jeu d'un dossier lié devient un .chd à la même place ; renvoie le .chd et les octets gagnés.
-    static func convertInPlace(_ game: Game, progress: @escaping (String) -> Void) -> Result<(URL, Int64), Error> {
+    static func convertInPlace(_ game: Game, progress: @escaping (String) -> Void) -> Swift.Result<(URL, Int64), Error> {
         let fm = FileManager.default
         let sheet = game.url
         let name = sheet.deletingPathExtension().lastPathComponent
