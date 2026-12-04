@@ -23,6 +23,8 @@ struct ConsoleSettingsPage: View {
     @AppStorage(SettingKey.pgxp) private var pgxp = true
     @AppStorage(SettingKey.armsx2Host) private var armsx2Host = EmulatorCore.armsx2Host?.rawValue ?? ""
     @AppStorage(SettingKey.ps2BIOS) private var ps2BIOS = ""
+    /// Les réglages d'ARMSX2 sont lus dans UserDefaults : ce compteur redessine la page quand l'un change
+    @State private var ps2Revision = 0
 
     init(console: Console) {
         self.console = console
@@ -75,7 +77,8 @@ struct ConsoleSettingsPage: View {
         // PS2 avec ARMSX2 : intégré à Rétrova ou confié à l'app ARMSX2 (ses réglages se font alors dans ARMSX2)
         if console.core == .armsx2 {
             if let host = armsx2HostSection { list.append(host) }
-            return list + [console.core?.isExternal == true ? armsx2Section : armsx2IntegratedSection]
+            if console.core?.isExternal == true { return list + [armsx2Section] }
+            return list + [armsx2GraphicsSection, armsx2IntegratedSection]
         }
         list.append(SettingSection(id: "image", title: "Image",
                                    footer: "CRT : lignes de balayage, masque de phosphores et légère courbure, comme sur une télé d'époque. Définition d'origine de la \(console.name) : \(nativeText).",
@@ -171,6 +174,23 @@ struct ConsoleSettingsPage: View {
                 SettingOption(value: $0.rawValue, label: $0 == .integrated ? "Dans Rétrova (conseillé)" : "Dans l'app ARMSX2")
             }, $armsx2Host))
         ])
+    }
+
+    /// Image d'ARMSX2 intégré : valeurs d'origine d'ARMSX2 tant que le joueur n'y touche pas
+    private var armsx2GraphicsSection: SettingSection {
+        _ = ps2Revision
+        let items = PS2Settings.all.map { setting -> SettingItem in
+            if setting.kind == .bool {
+                let binding = Binding(get: { setting.value == PS2Settings.trueValue },
+                                      set: { setting.value = $0 ? PS2Settings.trueValue : PS2Settings.falseValue; ps2Revision += 1 })
+                return SettingItem(id: setting.id, title: setting.title, icon: setting.icon, kind: .toggle(binding))
+            }
+            let binding = Binding(get: { setting.value }, set: { setting.value = $0; ps2Revision += 1 })
+            return SettingItem(id: setting.id, title: setting.title, icon: setting.icon, kind: .choice(setting.options, binding))
+        }
+        return SettingSection(id: "armsx2Graphics", title: "Image",
+                              footer: "Valeurs d'origine d'ARMSX2 tant que tu n'y touches pas. Appliquées tout de suite, même en jeu. Une définition élevée est plus belle mais plus lourde : ×2 convient à la plupart des jeux sur un iPhone récent. Correctifs écran large : vrai 16:9 pour les jeux qui en ont un (à combiner avec le format 16:9).",
+                              items: items)
     }
 
     /// PS2 intégrée : le BIOS est indispensable ; les réglages d'ARMSX2 sont dans son fichier de configuration

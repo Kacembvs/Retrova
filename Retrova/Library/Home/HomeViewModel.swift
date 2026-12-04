@@ -71,7 +71,7 @@ final class HomeViewModel: ObservableObject {
         case .left, .previousTab: step(-1)
         case .right, .nextTab: step(1)
         case .confirm, .down: openCurrent()
-        case .options: router?.showSettings = true
+        case .options: router?.openSettings()
         case .up, .back, .alternate, .secondary: break
         }
     }

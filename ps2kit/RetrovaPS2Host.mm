@@ -263,3 +263,26 @@ RETROVA_EXPORT void retrova_ps2_capture(void (*done)(const void* png, unsigned l
         });
     }];
 }
+
+/// Réglage d'ARMSX2 (fichier PCSX2-iOS.ini), choisi dans les réglages de Rétrova.
+/// `kind` : 0 = entier, 1 = booléen (« true » / « false »), 2 = décimal, 3 = texte.
+RETROVA_EXPORT void retrova_ps2_set_setting(const char* section, const char* key, int kind, const char* value)
+{
+    if (!section || !key || !value) return;
+    NSString* s = [NSString stringWithUTF8String:section];
+    NSString* k = [NSString stringWithUTF8String:key];
+    NSString* v = [NSString stringWithUTF8String:value];
+    switch (kind) {
+    case 0: [ARMSX2Bridge setINIInt:s key:k value:v.intValue]; break;
+    case 1: [ARMSX2Bridge setINIBool:s key:k value:[v isEqualToString:@"true"]]; break;
+    case 2: [ARMSX2Bridge setINIFloat:s key:k value:v.floatValue]; break;
+    default: [ARMSX2Bridge setINIString:s key:k value:v]; break;
+    }
+}
+
+/// Enregistre les réglages et les applique au jeu en cours (sans effet si aucun jeu ne tourne)
+RETROVA_EXPORT void retrova_ps2_apply_settings(void)
+{
+    [ARMSX2Bridge flushINISettings];
+    [ARMSX2Bridge applyGraphicsSettingsNow];
+}

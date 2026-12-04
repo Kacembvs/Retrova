@@ -58,6 +58,7 @@ final class PS2EmulatorViewController: UIViewController, EmulationController {
             onError?("Il faut un BIOS PS2 (fichier scph….bin de ta console). Ajoute-le avec Réglages › BIOS, ou copie-le dans Documents › PS2 › bios.")
             return
         }
+        PS2Settings.apply(api)
         if let pointer = api.gameView() {
             let gameView = Unmanaged<UIView>.fromOpaque(pointer).takeUnretainedValue()
             gameView.frame = view.bounds
@@ -83,6 +84,12 @@ final class PS2EmulatorViewController: UIViewController, EmulationController {
             lastStats = now
             statsText = String(format: "%.0f i/s · vitesse %.0f %% · ARMSX2", api.fps(), api.speed())
         }
+    }
+
+    /// Réglages d'ARMSX2 modifiés en jeu : appliqués tout de suite
+    func applyLiveSettings() {
+        guard booted, let api = PS2Kit.api else { return }
+        PS2Settings.apply(api)
     }
 
     func pauseEmulation() { PS2Kit.api?.setPaused(true) }

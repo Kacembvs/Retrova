@@ -26,14 +26,13 @@ struct ConsoleBrowserView: View {
                     header
                     content(list, size: geo.size, landscape: landscape)
                 }
-                if model.selecting {
-                    selectionBar
-                        .frame(maxHeight: .infinity, alignment: .bottom)
-                        .padding(.bottom, DS.Spacing.xs)
-                } else if gamepads.connectedName != nil {
-                    ControllerHintBar(hints: hints)
-                        .frame(maxHeight: .infinity, alignment: .bottom)
-                        .padding(.bottom, DS.Spacing.xs)
+                // La barre du bas réserve sa place : le bouton Jouer et la liste ne passent jamais dessous
+                .safeAreaInset(edge: .bottom, spacing: DS.Spacing.xs) {
+                    if model.selecting {
+                        selectionBar.padding(.bottom, DS.Spacing.xs)
+                    } else if gamepads.connectedName != nil {
+                        ControllerHintBar(hints: hints).padding(.bottom, DS.Spacing.xs)
+                    }
                 }
             }
         }
@@ -177,7 +176,7 @@ struct ConsoleBrowserView: View {
                     }
                 }
             }
-            Button { router.showSettings = true } label: { Label("Réglages", systemImage: "gearshape") }
+            Button { router.openSettings() } label: { Label("Réglages", systemImage: "gearshape") }
         } label: {
             RoundMenuLabel(icon: "ellipsis")
         }
@@ -358,7 +357,10 @@ struct ConsoleStatusChips: View {
                            icon: biosOK ? "checkmark.seal.fill" : "exclamationmark.triangle.fill",
                            tone: biosOK ? .success : .warning) { router.showBIOSPicker = true }
             }
-            if let core = console.core { StatusChip(title: core.displayName) }
+            // Moteur utilisé : un toucher ouvre les réglages de la console pour en changer
+            if let core = console.core {
+                StatusChip(title: core.displayName, icon: "cpu") { router.openSettings(.console(console)) }
+            }
         }
         .task(id: library.biosRevision) {
             biosOK = !Storage.biosFiles(for: console).isEmpty

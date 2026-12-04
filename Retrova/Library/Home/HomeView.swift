@@ -74,7 +74,7 @@ struct HomeView: View {
             }
             Spacer()
             AddMenu(console: model.current)
-            RoundIconButton(icon: "gearshape.fill", label: "Réglages") { router.showSettings = true }
+            RoundIconButton(icon: "gearshape.fill", label: "Réglages") { router.openSettings() }
         }
         .padding(.horizontal, DS.Spacing.lg)
     }

@@ -45,7 +45,8 @@ struct LibraryView: View {
         }
         .sheet(isPresented: $router.showJITHelp) { JITHelpView() }
         .sheet(isPresented: $router.showSettings) {
-            SettingsSheet { router.showSettings = false }.environmentObject(library)
+            SettingsSheet(start: router.settingsStart) { router.showSettings = false; router.settingsStart = nil }
+                .environmentObject(library)
         }
         .sheet(isPresented: $router.showSources) {
             SettingsSheet(start: .sources) { router.showSources = false }.environmentObject(library)

@@ -34,6 +34,7 @@ struct EmulatorScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showControls = true
     @State private var slotsMode: StateSlotsView.Mode?
+    @State private var slotFocus = 0
     @State private var speed = 1
     @State private var sessionStart = Date()
     @State private var showHUD = true
@@ -143,7 +144,7 @@ struct EmulatorScreen: View {
         .onChange(of: overlayOpen) { open in gamepads.playing = open ? nil : game.console }
         .sheet(item: Binding(get: { slotsMode.map { SlotsRequest(mode: $0) } },
                              set: { if $0 == nil { slotsMode = nil } })) { request in
-            StateSlotsView(game: game, mode: request.mode) { slot in
+            StateSlotsView(game: game, mode: request.mode, focus: $slotFocus) { slot in
                 if request.mode == .save { saveState(slot) } else { loadState(slot) }
             }
             .onDisappear { session.controller?.resumeEmulation() }
@@ -155,6 +156,7 @@ struct EmulatorScreen: View {
             if showFPS { stats = session.controller?.statsText ?? "" }
         }
         .sheet(isPresented: $showSettings, onDismiss: {
+            session.controller?.applyLiveSettings()
             // Un réglage a changé : on propose de relancer pour l'appliquer tout de suite
             if Self.settingsValues() != settingsSnapshot {
                 // Réglages modifiés : même menu, pilotable à la manette, avec les choix de relance
@@ -201,8 +203,8 @@ struct EmulatorScreen: View {
             SettingsNavigator.active?.handle(command)
             return
         }
-        if slotsMode != nil {
-            if command == .back { slotsMode = nil }
+        if let mode = slotsMode {
+            handleSlots(command, mode: mode)
             return
         }
         guard showMenu else {
@@ -222,12 +224,33 @@ struct EmulatorScreen: View {
         }
     }
 
+    /// Fenêtre des états à la manette : croix / stick = emplacement, A = valider, B = fermer
+    private func handleSlots(_ command: NavCommand, mode: StateSlotsView.Mode) {
+        let slots = StateSlotsView.slots
+        let grid = FocusGrid(count: slots.count, columns: StateSlotsView.columnCount)
+        if let target = grid.move(from: slotFocus, command) {
+            if target != slotFocus { slotFocus = target; FocusFeedback.shared.moved() }
+            return
+        }
+        switch command {
+        case .confirm:
+            let slot = slots[min(slotFocus, slots.count - 1)]
+            guard StateSlotsView.canPick(slot, game: game, mode: mode) else { return }
+            FocusFeedback.shared.confirmed()
+            slotsMode = nil
+            if mode == .save { saveState(slot) } else { loadState(slot) }
+        case .back, .options:
+            slotsMode = nil
+        default: break
+        }
+    }
+
     private func perform(_ action: PauseAction) {
         FocusFeedback.shared.confirmed()
         switch action {
         case .resume: closeMenu()
-        case .saveState: showMenu = false; slotsMode = .save
-        case .loadState: showMenu = false; slotsMode = .load
+        case .saveState: showMenu = false; slotFocus = 0; slotsMode = .save
+        case .loadState: showMenu = false; slotFocus = 0; slotsMode = .load
         case .settings: showMenu = false; openSettings()
         case .relaunchKeep: showMenu = false; relaunch(keepProgress: true)
         case .relaunchFresh: showMenu = false; relaunch(keepProgress: false)
@@ -245,7 +268,7 @@ struct EmulatorScreen: View {
     /// Réglages appliqués en direct (contrôles tactiles, interface) ou sans rapport avec le cœur :
     /// les changer ne demande pas de relancer le jeu
     private static let liveSettingPrefixes = ["retrova.gameStats", "retrova.touch.", "retrova.controls.", "retrova.ui.",
-                                              "retrova.homeConsole", "retrova.layout", "retrova.scope"]
+                                              "retrova.homeConsole", "retrova.layout", "retrova.scope", PS2Settings.prefix]
 
     /// Réglages de Rétrova (hors statistiques) : sert à voir si quelque chose a changé
     private static func settingsValues() -> [String: String] {

@@ -36,6 +36,8 @@ enum PS2Kit {
         let speed: @convention(c) () -> Float
         let setSpeed: @convention(c) (Int32) -> Void
         let capture: @convention(c) ((@convention(c) (UnsafeRawPointer?, UInt, UnsafeMutableRawPointer?) -> Void)?, UnsafeMutableRawPointer?) -> Void
+        let setSetting: @convention(c) (UnsafePointer<CChar>, UnsafePointer<CChar>, Int32, UnsafePointer<CChar>) -> Void
+        let applySettings: @convention(c) () -> Void
     }
 
     /// Erreur de chargement, à montrer telle quelle au joueur
@@ -74,12 +76,14 @@ enum PS2Kit {
               let fps = symbol("retrova_ps2_fps", (@convention(c) () -> Float).self),
               let speed = symbol("retrova_ps2_speed", (@convention(c) () -> Float).self),
               let setSpeed = symbol("retrova_ps2_set_speed", (@convention(c) (Int32) -> Void).self),
-              let capture = symbol("retrova_ps2_capture", (@convention(c) ((@convention(c) (UnsafeRawPointer?, UInt, UnsafeMutableRawPointer?) -> Void)?, UnsafeMutableRawPointer?) -> Void).self)
+              let capture = symbol("retrova_ps2_capture", (@convention(c) ((@convention(c) (UnsafeRawPointer?, UInt, UnsafeMutableRawPointer?) -> Void)?, UnsafeMutableRawPointer?) -> Void).self),
+              let setSetting = symbol("retrova_ps2_set_setting", (@convention(c) (UnsafePointer<CChar>, UnsafePointer<CChar>, Int32, UnsafePointer<CChar>) -> Void).self),
+              let applySettings = symbol("retrova_ps2_apply_settings", (@convention(c) () -> Void).self)
         else { return nil }
         return API(prepare: prepare, gameView: gameView, useBIOS: useBIOS, biosDirectory: biosDirectory, boot: boot,
                    stop: stop, setPaused: setPaused, isRunning: isRunning, setButton: setButton, setStick: setStick,
                    saveState: saveState, loadState: loadState, frameNumber: frameNumber, fps: fps, speed: speed,
-                   setSpeed: setSpeed, capture: capture)
+                   setSpeed: setSpeed, capture: capture, setSetting: setSetting, applySettings: applySettings)
     }()
 
     /// Dossier des BIOS PS2 du moteur (Documents/PS2/bios), connu sans charger le framework

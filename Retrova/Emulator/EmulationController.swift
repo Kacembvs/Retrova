@@ -15,6 +15,12 @@ protocol EmulationController: AnyObject {
     /// `done(réussi, vignette)` sur le fil principal
     func saveState(to path: String, done: @escaping (Bool, UIImage?) -> Void)
     func loadState(from path: String, done: @escaping (Bool) -> Void)
+    /// Réglages modifiés pendant la partie qui s'appliquent sans relancer (aucun par défaut)
+    func applyLiveSettings()
+}
+
+extension EmulationController {
+    func applyLiveSettings() {}
 }
 
 extension RetrovaEmulatorViewController: EmulationController {

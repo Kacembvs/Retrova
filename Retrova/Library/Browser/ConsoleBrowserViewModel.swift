@@ -235,7 +235,7 @@ final class ConsoleBrowserViewModel: ObservableObject {
         case .previousTab, .nextTab: switchConsole(forward: command == .nextTab)
         case .alternate: toggleLayout()
         case .secondary: if let game = focusedGame(in: list) { toggleFavorite(game) }
-        case .options: router?.showSettings = true
+        case .options: router?.openSettings()
         case .up, .down, .left, .right: break
         }
     }

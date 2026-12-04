@@ -9,6 +9,8 @@ final class AppRouter: ObservableObject {
     @Published var path: [Console] = []
     @Published var playing: Game?
     @Published var showSettings = false
+    /// Écran ouvert directement à l'affichage des réglages (nil = l'accueil des réglages)
+    @Published var settingsStart: SettingsDestination?
     @Published var showSources = false
     @Published var showJITHelp = false
     @Published var showBIOSPicker = false
@@ -119,6 +121,12 @@ final class AppRouter: ObservableObject {
             self.path = [game.console]
             self.launch(game)
         }
+    }
+
+    /// Ouvre les réglages, éventuellement directement sur un écran (moteur d'une console…)
+    func openSettings(_ start: SettingsDestination? = nil) {
+        settingsStart = start
+        showSettings = true
     }
 
     // MARK: Lancement
