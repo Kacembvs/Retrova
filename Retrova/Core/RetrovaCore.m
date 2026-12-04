@@ -1567,10 +1567,15 @@ static bool environment(unsigned cmd, void *data)
     if (!data) return NO;
     [EAGLContext setCurrentContext:self.glContext];
     BOOL ok = gCore.unserialize(data.bytes, data.length);
-    retrovaLog("Chargement d'état: %s", ok ? "ok" : "échec");
-    if (ok && gHWRequested) {
-        // Rendu matériel : on recrée le contexte du moteur pour qu'il recharge toutes ses textures
-        // depuis la mémoire vidéo restaurée (sinon image hachée et jeu figé après chargement).
+    retrovaLog("Chargement d'état: %s (%lu octets, le moteur en attend %zu)", ok ? "ok" : "échec",
+               (unsigned long)data.length, gCore.serialize_size());
+    // Rendu matériel EN PARALLÈLE (Flycast « Performances ») : le fil de rendu de Flycast garde ses
+    // textures d'avant le chargement (image hachée, jeu figé) ; on recrée alors son contexte.
+    // Dans tous les autres cas (Flycast fidèle, Beetle…), le moteur invalide lui-même son cache au
+    // chargement, comme dans RetroArch : recréer le contexte détruisait le rendu (écran noir).
+    const char *threaded = getOption("reicast_threaded_rendering");
+    BOOL renderThread = coreIs("Flycast") && threaded && !strcmp(threaded, "enabled");
+    if (ok && gHWRequested && renderThread) {
         if (gHW.context_destroy) gHW.context_destroy();
         createFramebuffer(gGeometry.max_width ? gGeometry.max_width : 1920, gGeometry.max_height ? gGeometry.max_height : 1440);
         if (gHW.context_reset) gHW.context_reset();
