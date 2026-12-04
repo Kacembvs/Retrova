@@ -20,6 +20,8 @@ typedef NS_ENUM(NSInteger, RetrovaPadButton) {
     RetrovaPadButtonShoulderR  = 11,
     RetrovaPadButtonTriggerL   = 12, // libretro L2 → gâchette L
     RetrovaPadButtonTriggerR   = 13, // libretro R2 → gâchette R
+    RetrovaPadButtonThumbL     = 14, // libretro L3 → clic du stick gauche
+    RetrovaPadButtonThumbR     = 15, // libretro R3 → clic du stick droit
 };
 
 /// Vrai si un débogueur (StikDebug) est attaché : le JIT est alors utilisable.
@@ -34,6 +36,12 @@ void RetrovaSetAnalog(NSInteger player, NSInteger stick, float x, float y);
 /// Valeur analogique des gâchettes, entre 0 et 1.
 void RetrovaSetTrigger(NSInteger player, BOOL right, float value);
 void RetrovaResetInput(void);
+
+/// Émulateur hors libretro (PS2 avec ARMSX2) : reçoit aussi les commandes du joueur 1, au moment où
+/// elles arrivent (tactile et manette passent tous par les fonctions ci-dessus). NULL pour arrêter.
+typedef void (*RetrovaButtonListener)(NSInteger button, BOOL pressed);
+typedef void (*RetrovaAnalogListener)(NSInteger stick, float x, float y);
+void RetrovaSetInputListeners(RetrovaButtonListener _Nullable buttons, RetrovaAnalogListener _Nullable analog);
 
 /// Chemin du journal du cœur (Documents/Journaux/flycast.log).
 NSString *RetrovaCoreLogPath(void);

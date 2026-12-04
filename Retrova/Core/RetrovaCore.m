@@ -478,9 +478,20 @@ static os_unfair_lock gInputLock = OS_UNFAIR_LOCK_INIT;
 static _Atomic int16_t gAnalog[4][2][2];
 static _Atomic int16_t gTriggers[4][2];
 
+static _Atomic(RetrovaButtonListener) gButtonListener;
+static _Atomic(RetrovaAnalogListener) gAnalogListener;
+
+void RetrovaSetInputListeners(RetrovaButtonListener buttons, RetrovaAnalogListener analog)
+{
+    atomic_store(&gButtonListener, buttons);
+    atomic_store(&gAnalogListener, analog);
+}
+
 void RetrovaSetButton(NSInteger player, RetrovaPadButton button, BOOL pressed)
 {
     if (player < 0 || player > 3 || button < 0 || button > 15) return;
+    RetrovaButtonListener listener = atomic_load(&gButtonListener);
+    if (listener && player == 0) listener(button, pressed);
     static int logged;
     if (logged < 60) { logged++; retrovaLog("Tactile/manette : bouton %ld %s", (long)button, pressed ? "appuyé" : "relâché"); }
     uint16_t bit = (uint16_t)(1u << button);
@@ -520,6 +531,8 @@ static int16_t toAxis(float v)
 void RetrovaSetAnalog(NSInteger player, NSInteger stick, float x, float y)
 {
     if (player < 0 || player > 3 || stick < 0 || stick > 1) return;
+    RetrovaAnalogListener listener = atomic_load(&gAnalogListener);
+    if (listener && player == 0) listener(stick, x, y);
     atomic_store(&gAnalog[player][stick][0], toAxis(x));
     atomic_store(&gAnalog[player][stick][1], toAxis(y));
 }

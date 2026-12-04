@@ -129,6 +129,10 @@ final class AppRouter: ObservableObject {
             return
         }
         if game.console.core?.isExternal == true { launchInARMSX2(game); return }
+        if game.console.core?.runsInPS2Kit == true, Storage.biosFiles(for: .ps2).isEmpty {
+            library.lastImportMessage = "La PlayStation 2 a besoin du BIOS de ta console (fichier scph….bin de 4 Mo). Touche la pastille « BIOS manquant » de l'écran PlayStation 2 et choisis le fichier ou le dossier qui le contient : Rétrova le reconnaît et le range tout seul."
+            return
+        }
         refreshJIT()
         guard !game.console.needsJIT || jitEnabled else { enableJIT(); return }
         guard library.preparing == nil else { return }

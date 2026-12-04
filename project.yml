@@ -68,6 +68,11 @@ targets:
         embed: true
         link: false
         codeSign: false
+      # Moteur PS2 ARMSX2 intégré (scripts/build_armsx2_kit.sh), chargé par PS2Kit
+      - framework: Vendor/ARMSX2iOS.framework
+        embed: true
+        link: false
+        codeSign: false
       - sdk: OpenGLES.framework
       - sdk: GLKit.framework
       - sdk: AVFoundation.framework

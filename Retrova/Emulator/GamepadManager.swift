@@ -86,6 +86,8 @@ final class GamepadManager: ObservableObject {
         RetrovaSetButton(0, .select, g.buttonOptions?.isPressed ?? false)
         RetrovaSetButton(0, .shoulderL, g.leftShoulder.isPressed)
         RetrovaSetButton(0, .shoulderR, g.rightShoulder.isPressed)
+        RetrovaSetButton(0, .thumbL, g.leftThumbstickButton?.isPressed ?? false)
+        RetrovaSetButton(0, .thumbR, g.rightThumbstickButton?.isPressed ?? false)
         // Stick gauche = croix aussi, pour toutes les consoles sans vrai stick analogique
         let x = g.leftThumbstick.xAxis.value, y = g.leftThumbstick.yAxis.value
         let stick = console.stickDrivesDpad

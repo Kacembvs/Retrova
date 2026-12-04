@@ -1,0 +1,77 @@
+name: Build PS2 engine (ARMSX2 intégré)
+
+# Construit Vendor/ARMSX2iOS.framework (PCSX2 pour iPhone + hôte Rétrova) et le met en cache :
+# le workflow de l'IPA le reprend sous la même clé.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - scripts/build_armsx2_kit.sh
+      - scripts/patch_armsx2_kit.py
+      - ps2kit/**
+      - .github/workflows/build-ps2-kit.yml
+
+concurrency:
+  group: ps2-kit
+  cancel-in-progress: true
+
+jobs:
+  kit:
+    runs-on: macos-15-intel
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Outils (Xcode, CMake, Ninja, Rust iOS)
+        run: |
+          xcodebuild -version
+          brew install ninja cmake || brew upgrade cmake || true
+          cmake --version
+          rustup target add aarch64-apple-ios || true
+
+      - name: Framework déjà construit ?
+        id: kit
+        uses: actions/cache/restore@v4
+        with:
+          path: Vendor/ARMSX2iOS.framework
+          key: armsx2-kit-${{ hashFiles('scripts/build_armsx2_kit.sh', 'scripts/patch_armsx2_kit.py', 'ps2kit/**') }}
+
+      # Sources + objets déjà compilés du cœur : une nouvelle tentative ne recompile que ce qui a changé
+      - name: Reprise de la compilation précédente
+        if: steps.kit.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: build/armsx2-src
+          key: armsx2-kit-work-${{ github.run_id }}
+          restore-keys: armsx2-kit-work-
+
+      - name: Compiler ARMSX2iOS.framework
+        if: steps.kit.outputs.cache-hit != 'true'
+        run: bash scripts/build_armsx2_kit.sh
+
+      - name: Garder la compilation pour la prochaine tentative
+        if: always() && steps.kit.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build/armsx2-src
+          key: armsx2-kit-work-${{ github.run_id }}
+
+      - name: Mettre le framework en cache (pour l'IPA)
+        if: steps.kit.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: Vendor/ARMSX2iOS.framework
+          key: armsx2-kit-${{ hashFiles('scripts/build_armsx2_kit.sh', 'scripts/patch_armsx2_kit.py', 'ps2kit/**') }}
+
+      - name: Journal de compilation
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: armsx2-kit-log
+          path: build/armsx2-kit.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ARMSX2iOS-framework
+          path: Vendor/ARMSX2iOS.framework

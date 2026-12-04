@@ -76,7 +76,10 @@ enum BIOSScanner {
         }
 
         func store(_ file: URL, as target: Known) {
-            let destination = Storage.bios.appendingPathComponent(target.name)
+            // PS2 : rangé là où le moteur ARMSX2 intégré le cherche (Documents/PS2/bios)
+            let folder = target.console == .ps2 ? PS2Kit.biosDirectory : Storage.bios
+            try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            let destination = folder.appendingPathComponent(target.name)
             try? fm.removeItem(at: destination)
             if (try? fm.copyItem(at: file, to: destination)) != nil {
                 found[target.console, default: []].insert(target.name)
@@ -115,14 +118,20 @@ enum BIOSScanner {
                     try? fm.removeItem(at: folder)
                     continue
                 }
-                // 3. Empreinte MD5 (BIOS renommé)
+                // 3. BIOS PS2 (4 Mo, quel que soit son nom ou sa région) : reconnu à son contenu
+                if size == Storage.ps2BIOSSize {
+                    if CloudFile.isInCloud(file) { try? CloudFile.download(file, cancellation: cancellation) }
+                    if Storage.isPS2BIOS(file) { store(file, as: Known(console: .ps2, name: lower)) }
+                    continue
+                }
+                // 4. Empreinte MD5 (BIOS renommé)
                 guard size <= 4_000_000 else { continue }
                 if CloudFile.isInCloud(file) { try? CloudFile.download(file, cancellation: cancellation) }
                 if let data = try? Data(contentsOf: file) {
                     let md5 = Insecure.MD5.hash(data: data).map { String(format: "%02x", $0) }.joined()
                     if let target = byMD5[md5] { store(file, as: target); continue }
                 }
-                // 4. Nom PlayStation reconnaissable (dump différent mais valide)
+                // 5. Nom PlayStation reconnaissable (dump différent mais valide)
                 if Storage.isBIOSFile(file), !lower.hasPrefix("dc_") {
                     store(file, as: Known(console: .ps1, name: lower))
                     continue
@@ -135,13 +144,14 @@ enum BIOSScanner {
         progress("")
 
         guard !found.isEmpty else {
-            return "Aucun BIOS reconnu dans ta sélection.\n\nRecherchés : dc_boot.bin / dc_flash.bin (Dreamcast), naomi.zip / awbios.zip (Naomi, Atomiswave), scph5500/5501/5502… (PlayStation), gba_bios.bin (GBA), neogeo.zip (Neo Geo)."
+            return "Aucun BIOS reconnu dans ta sélection.\n\nRecherchés : dc_boot.bin / dc_flash.bin (Dreamcast), naomi.zip / awbios.zip (Naomi, Atomiswave), scph5500/5501/5502… (PlayStation), BIOS PS2 de 4 Mo (PlayStation 2), gba_bios.bin (GBA), neogeo.zip (Neo Geo)."
         }
         var lines = Console.allCases.compactMap { console -> String? in
             guard let names = found[console] else { return nil }
             return "✓ \(console.name) : \(names.sorted().joined(separator: ", "))"
         }
-        let missing = [Console.dreamcast, .naomi, .ps1, .gba, .neogeo].filter { found[$0] == nil && Storage.biosFiles(for: $0).isEmpty }
+        let consoles = [Console.dreamcast, .naomi, .ps1] + (PS2Kit.isEmbedded ? [.ps2] : []) + [.gba, .neogeo]
+        let missing = consoles.filter { found[$0] == nil && Storage.biosFiles(for: $0).isEmpty }
         if !missing.isEmpty { lines.append("\nToujours sans BIOS : " + missing.map(\.name).joined(separator: ", ")) }
         if ignored > 0 { lines.append("\n\(ignored) autre(s) BIOS ignoré(s) : consoles pas encore prises en charge (Saturn, Neo Geo CD…).") }
         return "BIOS rangés automatiquement :\n\n" + lines.joined(separator: "\n")

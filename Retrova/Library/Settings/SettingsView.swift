@@ -21,6 +21,11 @@ enum SettingKey {
     static let naomiRegion = "retrova.naomi.region"
     /// Cadence de Flycast : « accurate » (une image de la console par image affichée) ou « threaded »
     static let dcPacing = "retrova.dc.pacing"
+    /// Où tourne ARMSX2 : « integrated » (dans Rétrova, si le moteur fait partie de la version) ou « app »
+    /// (l'app ARMSX2 installée à côté)
+    static let armsx2Host = "retrova.ps2.armsx2Host"
+    /// BIOS PS2 utilisé par ARMSX2 intégré (nom de fichier dans Documents/PS2/bios ; vide = le premier valide)
+    static let ps2BIOS = "retrova.ps2.bios"
 
     /// Contrôles tactiles : joystick à la place de la croix (la croix reste pilotée par le joystick)
     static func touchStick(_ console: Console) -> String { "retrova.touch.stick.\(console.rawValue)" }

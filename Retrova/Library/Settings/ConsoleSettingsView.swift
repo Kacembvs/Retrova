@@ -21,6 +21,8 @@ struct ConsoleSettingsPage: View {
     @AppStorage(SettingKey.ps2Resolution) private var ps2Resolution = "1x"
     @AppStorage(SettingKey.beetleResolution) private var beetleResolution = "2x"
     @AppStorage(SettingKey.pgxp) private var pgxp = true
+    @AppStorage(SettingKey.armsx2Host) private var armsx2Host = EmulatorCore.armsx2Host?.rawValue ?? ""
+    @AppStorage(SettingKey.ps2BIOS) private var ps2BIOS = ""
 
     init(console: Console) {
         self.console = console
@@ -70,9 +72,10 @@ struct ConsoleSettingsPage: View {
                             kind: .choice(cores.map { SettingOption(value: $0.rawValue, label: $0.displayName) }, $coreRaw))
             ]))
         }
-        // PS2 confiée à l'app ARMSX2 : ses réglages se font dans ARMSX2
-        if console.core?.isExternal == true {
-            return list + [armsx2Section]
+        // PS2 avec ARMSX2 : intégré à Rétrova ou confié à l'app ARMSX2 (ses réglages se font alors dans ARMSX2)
+        if console.core == .armsx2 {
+            if let host = armsx2HostSection { list.append(host) }
+            return list + [console.core?.isExternal == true ? armsx2Section : armsx2IntegratedSection]
         }
         list.append(SettingSection(id: "image", title: "Image",
                                    footer: "CRT : lignes de balayage, masque de phosphores et légère courbure, comme sur une télé d'époque. Définition d'origine de la \(console.name) : \(nativeText).",
@@ -155,6 +158,41 @@ struct ConsoleSettingsPage: View {
         default:
             return []
         }
+    }
+
+    /// Intégré ou app à côté : le choix n'apparaît que si les deux sont possibles
+    private var armsx2HostSection: SettingSection? {
+        let hosts = EmulatorCore.armsx2Hosts
+        guard hosts.count > 1 else { return nil }
+        return SettingSection(id: "armsx2Host", title: "ARMSX2",
+                              footer: "Intégré : le jeu tourne dans Rétrova, avec son menu pause, ses états et ses contrôles. App ARMSX2 : le jeu s'ouvre dans l'app ARMSX2 installée à côté.",
+                              items: [
+            SettingItem(id: "armsx2Host", title: "Ouvrir les jeux", icon: "rectangle.on.rectangle", kind: .choice(hosts.map {
+                SettingOption(value: $0.rawValue, label: $0 == .integrated ? "Dans Rétrova (conseillé)" : "Dans l'app ARMSX2")
+            }, $armsx2Host))
+        ])
+    }
+
+    /// PS2 intégrée : le BIOS est indispensable ; les réglages d'ARMSX2 sont dans son fichier de configuration
+    private var armsx2IntegratedSection: SettingSection {
+        let bios = Storage.biosFiles(for: .ps2)
+        let hasBIOS = !bios.isEmpty
+        var items: [SettingItem] = []
+        if bios.count > 1 {
+            // Plusieurs BIOS (régions) : le joueur choisit ; par défaut, le premier de la liste
+            let current = Binding(get: { bios.contains(ps2BIOS) ? ps2BIOS : bios[0] }, set: { ps2BIOS = $0 })
+            items.append(SettingItem(id: "ps2BIOSChoice", title: "BIOS utilisé", icon: "cpu",
+                                     kind: .choice(bios.map { SettingOption(value: $0, label: $0) }, current)))
+        }
+        return SettingSection(id: "armsx2Integrated", title: "PlayStation 2 intégrée",
+                              footer: "Le BIOS de ta PS2 (fichier scph….bin, 4 Mo) se range dans Documents › PS2 › bios : ajoute-le avec « Ajouter des BIOS » ou depuis l'app Fichiers. Le JIT (StikDebug) est demandé au lancement. Les réglages d'ARMSX2 (définition, etc.) sont ceux d'origine, dans Documents › PS2 › inis.",
+                              items: [
+            SettingItem(id: "ps2BIOS", title: "BIOS PS2",
+                        subtitle: hasBIOS ? bios.sorted().joined(separator: ", ") : "Obligatoire pour jouer",
+                        icon: hasBIOS ? "checkmark.seal.fill" : "exclamationmark.triangle.fill",
+                        tint: hasBIOS ? DS.Palette.success : DS.Palette.warning,
+                        kind: .info(hasBIOS ? "Présent" : "Manquant"))
+        ] + items)
     }
 
     /// PS2 dans l'app ARMSX2 : état, vérification des jeux visibles, marche à suivre

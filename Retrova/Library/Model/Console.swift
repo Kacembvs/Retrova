@@ -35,8 +35,8 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     var available: Bool { !installedCores.isEmpty }
 
     /// Consoles qui ont besoin du JIT (StikDebug) sur iOS
-    /// (Avec ARMSX2, c'est l'app ARMSX2 qui demande le JIT, pas Rétrova.)
-    var needsJIT: Bool { self == .dreamcast || self == .naomi || (self == .ps2 && core != .armsx2) }
+    /// (Avec l'app ARMSX2 à côté, c'est elle qui demande le JIT, pas Rétrova.)
+    var needsJIT: Bool { self == .dreamcast || self == .naomi || (self == .ps2 && core?.isExternal != true) }
 
     /// Moteurs capables de faire tourner la console, le conseillé en premier
     var cores: [EmulatorCore] {
@@ -187,7 +187,9 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .gba: return "gba_bios.bin (facultatif)"
         case .neogeo: return "neogeo.zip (obligatoire)"
         case .naomi: return "naomi.zip, awbios.zip (obligatoires)"
-        case .ps2: return core == .armsx2 ? "BIOS PS2 à ajouter dans l'app ARMSX2" : "aucun (BIOS intégré de Play!)"
+        case .ps2:
+            guard core == .armsx2 else { return "aucun (BIOS intégré de Play!)" }
+            return core?.isExternal == true ? "BIOS PS2 à ajouter dans l'app ARMSX2" : "scph….bin de ta PS2 (obligatoire)"
         default: return "aucun"
         }
     }
@@ -234,17 +236,38 @@ enum EmulatorCore: String, CaseIterable, Identifiable {
         switch self {
         case .beetlePSX: return "Le plus fidèle (Mednafen), rendu 3D en haute définition. Demande un vrai BIOS."
         case .pcsxRearmed: return "Léger et rapide, BIOS de remplacement intégré, un peu moins fidèle."
-        case .armsx2: return "PCSX2 pour iPhone, de loin le plus fidèle et le plus rapide. Les jeux s'ouvrent dans l'app ARMSX2, installée à côté de Rétrova, qui demande un BIOS PS2 et le JIT."
+        case .armsx2:
+            return isExternal
+                ? "PCSX2 pour iPhone, de loin le plus fidèle et le plus rapide. Les jeux s'ouvrent dans l'app ARMSX2, installée à côté de Rétrova, qui demande un BIOS PS2 et le JIT."
+                : "PCSX2 pour iPhone, de loin le plus fidèle et le plus rapide, intégré à Rétrova. Demande un BIOS PS2 et le JIT."
         case .play: return "Intégré à Rétrova, sans BIOS, mais lent et peu compatible."
         default: return ""
         }
     }
 
+    /// Où ARMSX2 peut tourner : intégré (moteur inclus dans cette version) et/ou app installée à côté
+    enum ARMSX2Host: String { case integrated, app }
+
+    static var armsx2Hosts: [ARMSX2Host] {
+        (PS2Kit.isEmbedded ? [.integrated] : []) + (ExternalEmulators.armsx2Installed ? [.app] : [])
+    }
+
+    /// Choix du joueur (Réglages › PlayStation 2), sinon intégré quand c'est possible
+    static var armsx2Host: ARMSX2Host? {
+        let hosts = armsx2Hosts
+        if let raw = UserDefaults.standard.string(forKey: SettingKey.armsx2Host),
+           let chosen = ARMSX2Host(rawValue: raw), hosts.contains(chosen) { return chosen }
+        return hosts.first
+    }
+
     /// Émulateur indépendant : Rétrova lui confie le jeu (comme ES-DE avec un émulateur « standalone »)
-    var isExternal: Bool { self == .armsx2 }
+    var isExternal: Bool { self == .armsx2 && Self.armsx2Host == .app }
+
+    /// Tourne dans Rétrova avec le moteur PS2 intégré (ARMSX2iOS.framework), pas en cœur libretro
+    var runsInPS2Kit: Bool { self == .armsx2 && Self.armsx2Host == .integrated }
 
     var isInstalled: Bool {
-        if self == .armsx2 { return ExternalEmulators.armsx2Installed }
+        if self == .armsx2 { return !Self.armsx2Hosts.isEmpty }
         guard let dir = Bundle.main.privateFrameworksPath else { return true }
         return FileManager.default.fileExists(atPath: "\(dir)/\(framework).framework/\(framework)")
     }

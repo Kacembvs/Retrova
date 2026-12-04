@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Garde une référence vers le contrôleur d'émulation pour les actions du menu.
 final class EmulatorSession: ObservableObject {
-    weak var controller: RetrovaEmulatorViewController?
+    weak var controller: EmulationController?
     @Published var error: String?
     @Published var started = false
     @Published var toast: String?
@@ -261,11 +261,19 @@ struct EmulatorScreen: View {
     private func relaunch(keepProgress: Bool) {
         let resume = Storage.states.appendingPathComponent("\(game.fileName).relance.state")
         try? FileManager.default.removeItem(at: resume)
-        if keepProgress, session.started, session.controller?.saveState(toPath: resume.path) == true {
-            session.pendingState = resume.path
-        } else {
+        guard keepProgress, session.started, let controller = session.controller else {
             session.pendingState = nil
+            restart()
+            return
         }
+        controller.saveState(to: resume.path) { ok, _ in
+            session.pendingState = ok ? resume.path : nil
+            restart()
+        }
+    }
+
+    /// Arrête l'émulateur et le recrée (l'état éventuel est rechargé à sa première image)
+    private func restart() {
         if session.started {
             GameStatsStore.shared.recordSession(game, seconds: Date().timeIntervalSince(sessionStart))
         }
@@ -278,18 +286,22 @@ struct EmulatorScreen: View {
     }
 
     private func saveState(_ slot: Int) {
-        let ok = session.controller?.saveState(toPath: Storage.stateURL(for: game, slot: slot).path) ?? false
-        if ok, let image = session.controller?.snapshot(), let png = image.pngData() {
-            try? png.write(to: Storage.stateThumbnailURL(for: game, slot: slot))
+        guard let controller = session.controller else { return }
+        controller.saveState(to: Storage.stateURL(for: game, slot: slot).path) { ok, image in
+            if ok, let png = image?.pngData() {
+                try? png.write(to: Storage.stateThumbnailURL(for: game, slot: slot))
+            }
+            flash(ok ? "État sauvegardé (emplacement \(slot))" : "Échec de la sauvegarde")
+            controller.resumeEmulation()
         }
-        flash(ok ? "État sauvegardé (emplacement \(slot))" : "Échec de la sauvegarde")
-        session.controller?.resumeEmulation()
     }
 
     private func loadState(_ slot: Int) {
-        let ok = session.controller?.loadState(fromPath: Storage.stateURL(for: game, slot: slot).path) ?? false
-        flash(ok ? "État chargé (emplacement \(slot))" : "Impossible de charger cet état")
-        session.controller?.resumeEmulation()
+        guard let controller = session.controller else { return }
+        controller.loadState(from: Storage.stateURL(for: game, slot: slot).path) { ok in
+            flash(ok ? "État chargé (emplacement \(slot))" : "Impossible de charger cet état")
+            controller.resumeEmulation()
+        }
     }
 
     /// Affiche la barre du haut puis la masque après 3 secondes sans toucher l'écran
@@ -327,12 +339,18 @@ struct EmulatorContainer: UIViewControllerRepresentable {
     let game: Game
     let session: EmulatorSession
 
-    func makeUIViewController(context: Context) -> RetrovaEmulatorViewController {
-        let vc = RetrovaEmulatorViewController(gamePath: (game.launchURL ?? game.url).path,
+    func makeUIViewController(context: Context) -> UIViewController {
+        let gamePath = (game.launchURL ?? game.url).path
+        let vc: UIViewController & EmulationController
+        if game.console.core?.runsInPS2Kit == true {
+            vc = PS2EmulatorViewController(gamePath: gamePath)
+        } else {
+            vc = RetrovaEmulatorViewController(gamePath: gamePath,
                                                coreName: game.console.coreName,
                                                requiresJIT: game.console.needsJIT,
                                                systemDirectory: game.console.systemDir.path,
                                                saveDirectory: Storage.saves.path)
+        }
         vc.onError = { message in
             DispatchQueue.main.async { session.error = message }
         }
@@ -344,16 +362,17 @@ struct EmulatorContainer: UIViewControllerRepresentable {
         if let path = session.pendingState {
             session.pendingState = nil
             vc.onFirstFrame = { [weak vc] in
-                let restored = vc?.loadState(fromPath: path) == true
-                try? FileManager.default.removeItem(atPath: path)
-                if restored { session.show("Partie reprise avec les nouveaux réglages") }
+                vc?.loadState(from: path) { restored in
+                    try? FileManager.default.removeItem(atPath: path)
+                    if restored { session.show("Partie reprise avec les nouveaux réglages") }
+                }
             }
         }
         session.controller = vc
         return vc
     }
 
-    func updateUIViewController(_ uiViewController: RetrovaEmulatorViewController, context: Context) {}
+    func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}
 }
 
 private struct SlotsRequest: Identifiable {

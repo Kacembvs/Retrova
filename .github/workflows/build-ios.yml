@@ -113,6 +113,15 @@ jobs:
         timeout-minutes: 70
         run: bash scripts/build_play_ios.sh
 
+      # Moteur PS2 ARMSX2 intégré : construit à part (build-ps2-kit.yml, ~25 min), repris ici depuis le cache.
+      # Absent : l'app sort quand même, la PS2 passe par l'app ARMSX2 ou Play!.
+      - name: Moteur PS2 ARMSX2 intégré (cache)
+        id: cache-armsx2-kit
+        uses: actions/cache/restore@v4
+        with:
+          path: Vendor/ARMSX2iOS.framework
+          key: armsx2-kit-${{ hashFiles('scripts/build_armsx2_kit.sh', 'scripts/patch_armsx2_kit.py', 'ps2kit/**') }}
+
       - name: Cache CHD/7z library
         id: cache-chd
         uses: actions/cache@v4

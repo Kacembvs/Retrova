@@ -117,6 +117,20 @@ enum Storage {
         return false
     }
 
+    /// Taille d'un BIOS PS2 (ROM de 4 Mio)
+    static let ps2BIOSSize = 4_194_304
+    /// En-tête du répertoire interne d'une ROM PS2 (ROMDIR), dont la première entrée s'appelle « RESET »
+    private static let ps2ROMDirMarker = Data("RESET".utf8) + Data(count: 5)
+    private static let ps2ROMDirSearchLength = 65_536
+
+    /// Vrai BIOS PS2 : 4 Mio et une entrée « RESET » dans son répertoire interne (comme PCSX2 le vérifie)
+    static func isPS2BIOS(_ url: URL) -> Bool {
+        guard fileSize(url) == ps2BIOSSize, let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: ps2ROMDirSearchLength) else { return false }
+        return head.range(of: ps2ROMDirMarker) != nil
+    }
+
     static var ps1BIOSFiles: [String] {
         ((try? fm.contentsOfDirectory(atPath: bios.path)) ?? [])
             .filter { name in
@@ -136,13 +150,19 @@ enum Storage {
         case .gba: return ["gba_bios.bin", "gb_bios.bin", "gbc_bios.bin"].filter(has)
         case .neogeo: return has("neogeo.zip") ? ["neogeo.zip"] : []
         case .naomi: return ["naomi.zip", "naomi2.zip", "awbios.zip", "naomigd.zip"].filter(has)
+        case .ps2:
+            let folder = PS2Kit.biosDirectory
+            return ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? [])
+                .filter { isPS2BIOS(folder.appendingPathComponent($0)) }
+                .sorted()
         default: return []
         }
     }
 
-    /// Consoles qui n'ont besoin d'aucun BIOS
+    /// Consoles qui n'ont besoin d'aucun BIOS dans Rétrova (PS2 : seul ARMSX2 intégré en demande un)
     static func needsNoBIOS(_ console: Console) -> Bool {
-        [.snes, .megadrive, .mastersystem, .gamegear, .gb, .gbc, .ps2, .cps1, .cps2, .cps3, .arcade].contains(console)
+        if console == .ps2 { return console.core?.runsInPS2Kit != true }
+        return [.snes, .megadrive, .mastersystem, .gamegear, .gb, .gbc, .cps1, .cps2, .cps3, .arcade].contains(console)
     }
 
     static var hasBIOS: Bool {
