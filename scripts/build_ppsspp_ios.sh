@@ -59,6 +59,8 @@ s = s.replace("$(filter win32,$(PLATFORM_EXT)))\nSOURCES_C += \\\n\t$(EXTDIR)/cp
               "$(filter win32 darwin,$(PLATFORM_EXT)))\nSOURCES_C += \\\n\t$(EXTDIR)/cpu_features/src/hwcaps.c", 1)
 open(p, "w").write(s)
 PY
+    # Éditeur de liens d'Apple : -dead_strip à la place de l'option GNU --gc-sections
+    sed -i '' -e 's/-Wl,--gc-sections/-Wl,-dead_strip/g' "$WORK/libretro/Makefile" "$WORK/libretro/Makefile.common"
     # Compilateurs imposés (SDK iOS) ; MOBILE_DEVICE : pas de system() / ouverture de fichiers façon bureau
     make -k -C "$WORK/libretro" platform=ios-arm64 IOSSDK="$SDK" \
       CC="clang -arch arm64 -isysroot $SDK -miphoneos-version-min=16.0 -DMOBILE_DEVICE -I$WORK/ext/zstd/lib" \
