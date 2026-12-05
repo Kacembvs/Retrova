@@ -16,3 +16,6 @@ PS2 d'origine (noire, à plat), vue de trois quarts face, caméra environ 20° a
 ## Sons (facultatifs) : `eject`, `tray_open`, `tray_close`, `disc`, `power` en .wav, .caf ou .m4a
 
 Course du tiroir et place du disque : `BootRig.swift` (fractions de la toile), à ajuster une fois les calques posés.
+
+Visuels actuels : image de PS2 fournie par Kacem (générée avec ChatGPT), découpée par Rétrova en calques
+(fond retiré, façade du tiroir séparée, fente sombre à sa place, boutons enfoncés et LED ajoutés).

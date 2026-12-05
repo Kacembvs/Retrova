@@ -155,17 +155,26 @@ struct BootSequenceView: View {
                 .frame(width: canvas.width * 0.9, height: canvas.height * 0.10)
                 .position(x: canvas.width * 0.5, y: canvas.height * 0.97)
             layer("console")
-            layer("tray").offset(tray).opacity(trayVisibility)
+            // Plateau du tiroir : il sort de la fente avec la façade ; ce qui est encore dans la console est caché
+            if let edge = rig.trayEdge {
+                trayBed(edge, canvas: canvas, travel: tray)
+                    .mask(outside(edge, canvas: canvas))
+            }
             if discShown {
                 DiscView(cover: cover, underside: rig.discUnderside, title: game.title, spin: discSpin)
                     .frame(width: disc, height: disc)
                     .rotation3DEffect(.degrees(discTilt), axis: (x: 1, y: 0, z: 0))
                     .scaleEffect(x: 1, y: rig.discPerspective)
+                    .rotationEffect(.degrees(rig.discRotation))
                     .shadow(color: .black.opacity(0.5), radius: disc * 0.04, y: disc * 0.03 * (1 - discDropped))
                     .position(center)
-                    .opacity(discDropped >= 1 ? trayVisibility : 1)
+                    .frame(width: canvas.width, height: canvas.height)
+                    // Posé dans le tiroir, le disque rentre avec lui dans la console
+                    .mask(discDropped >= 1 && rig.trayEdge != nil ? AnyView(outside(rig.trayEdge!, canvas: canvas)) : AnyView(Color.black))
+                    .opacity(discDropped >= 1 && rig.trayEdge == nil ? trayVisibility : 1)
                     .transition(.opacity)
             }
+            layer("tray").offset(tray).opacity(rig.trayEdge == nil ? trayVisibility : 1)
             if ejectPressed { layer("eject_pressed") }
             if resetPressed { layer("reset_pressed") }
             glowing("led_red", color: .red, on: !greenLED)
@@ -173,6 +182,39 @@ struct BootSequenceView: View {
             glowing("led_blue", color: Color(red: 0.25, green: 0.55, blue: 1), on: blueLED)
         }
         .frame(width: canvas.width, height: canvas.height, alignment: .topLeading)
+    }
+
+    /// Plateau gris du tiroir avec le logement du disque, entre la fente et la façade sortie
+    private func trayBed(_ edge: (CGPoint, CGPoint), canvas: CGSize, travel: CGSize) -> some View {
+        let a = CGPoint(x: edge.0.x * canvas.width, y: edge.0.y * canvas.height)
+        let b = CGPoint(x: edge.1.x * canvas.width, y: edge.1.y * canvas.height)
+        let a2 = CGPoint(x: a.x + travel.width, y: a.y + travel.height)
+        let b2 = CGPoint(x: b.x + travel.width, y: b.y + travel.height)
+        let disc = rig.discDiameter * canvas.width
+        return ZStack {
+            Path { p in p.addLines([a, b, b2, a2]); p.closeSubpath() }
+                .fill(LinearGradient(colors: [Color(white: 0.20), Color(white: 0.11)], startPoint: .top, endPoint: .bottom))
+            Ellipse().fill(Color(white: 0.06))
+                .frame(width: disc * 1.02, height: disc * 1.02 * rig.discPerspective)
+                .rotationEffect(.degrees(rig.discRotation))
+                .position(x: (a.x + b.x + a2.x + b2.x) / 4, y: (a.y + b.y + a2.y + b2.y) / 4)
+        }
+        .frame(width: canvas.width, height: canvas.height)
+    }
+
+    /// Tout ce qui est devant la façade (sous la ligne de la fente) : ce qui est derrière est dans la console
+    private func outside(_ edge: (CGPoint, CGPoint), canvas: CGSize) -> some View {
+        let a = CGPoint(x: edge.0.x * canvas.width, y: edge.0.y * canvas.height)
+        let b = CGPoint(x: edge.1.x * canvas.width, y: edge.1.y * canvas.height)
+        let d = CGPoint(x: b.x - a.x, y: b.y - a.y)
+        let far = canvas.width * 4
+        let p1 = CGPoint(x: a.x - d.x * 4, y: a.y - d.y * 4), p2 = CGPoint(x: b.x + d.x * 4, y: b.y + d.y * 4)
+        return Path { p in
+            p.addLines([p1, p2, CGPoint(x: p2.x, y: far), CGPoint(x: p1.x, y: far)])
+            p.closeSubpath()
+        }
+        .fill(Color.black)
+        .frame(width: canvas.width, height: canvas.height)
     }
 
     /// Reflet de la console sur un sol brillant : la console retournée, fondue vers le bas

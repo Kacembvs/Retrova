@@ -13,6 +13,10 @@ struct BootRig {
     let canvasAspect: CGFloat
     /// Déplacement du tiroir complètement sorti (fractions de la toile)
     let trayTravel: CGSize
+    /// Bord supérieur de la façade du tiroir, tiroir rentré (gauche, droite) : le plateau sort de cette fente
+    var trayEdge: (CGPoint, CGPoint)? = nil
+    /// Inclinaison du disque à l'écran (le plateau suit la façade de la console vue de trois quarts)
+    var discRotation: Double = 0
     /// Centre du disque posé dans le tiroir fermé (fractions de la toile) ; il suit ensuite le tiroir
     let discCenter: CGPoint
     /// Diamètre du disque, en fraction de la largeur de la toile
@@ -68,10 +72,22 @@ struct BootRig {
         switch console {
         case .ps2:
             // PS2 d'origine, à plat, vue de trois quarts face, caméra environ 20° au-dessus
+            // Mesures prises sur les calques fournis (toile de 1254 × 1254) : le tiroir sort de 45 % de la
+            // profondeur de la console, le disque de 12 cm fait 32 % de la largeur, vu en plongée (0,42)
+            guard layers["console"] != nil else {
+                return BootRig(console: console, canvasAspect: aspect,
+                               trayTravel: CGSize(width: -0.03, height: 0.17),
+                               discCenter: CGPoint(x: 0.42, y: 0.37),
+                               discDiameter: 0.30, discPerspective: 0.42,
+                               discUnderside: Color(red: 0.16, green: 0.30, blue: 0.78),
+                               layers: layers, sounds: sounds)
+            }
             return BootRig(console: console, canvasAspect: aspect,
-                           trayTravel: CGSize(width: -0.03, height: 0.17),
-                           discCenter: CGPoint(x: 0.42, y: 0.37),
-                           discDiameter: 0.30, discPerspective: 0.42,
+                           trayTravel: CGSize(width: -0.0989, height: 0.1132),
+                           trayEdge: (CGPoint(x: 0.3708, y: 0.5168), CGPoint(x: 0.7536, y: 0.5989)),
+                           discRotation: 13,
+                           discCenter: CGPoint(x: 0.6116, y: 0.5016),
+                           discDiameter: 0.32, discPerspective: 0.42,
                            discUnderside: Color(red: 0.16, green: 0.30, blue: 0.78),
                            layers: layers, sounds: sounds)
         default:
