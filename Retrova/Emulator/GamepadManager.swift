@@ -24,7 +24,14 @@ final class GamepadManager: ObservableObject {
     /// oubliée allumée…). Avant, la seule présence d'une manette masquait le tactile pour toute la partie.
     @Published var usingController = false
     /// Console en cours de jeu (nil = on est dans les menus)
-    var playing: Console?
+    var playing: Console? {
+        didSet { sentButtons = [:]; sentAxes = [:] }
+    }
+    /// Dernier état envoyé au jeu par la manette physique. Seuls les CHANGEMENTS sont envoyés : une manette
+    /// branchée mais au repos (Kishi clipsée, petit bruit du stick) ne relâche plus en permanence les boutons
+    /// tenus sur la manette tactile — c'était la cause des appuis tactiles perdus ou répétés (menus PS2).
+    private var sentButtons: [RetrovaPadButton: Bool] = [:]
+    private var sentAxes: [Int: Float] = [:]
     /// Commandes de navigation (hors jeu)
     let commands = PassthroughSubject<NavCommand, Never>()
 
@@ -37,6 +44,9 @@ final class GamepadManager: ObservableObject {
         /// Direction maintenue : délai avant la répétition, puis intervalle entre deux pas
         static let repeatDelay: TimeInterval = 0.38
         static let repeatInterval: TimeInterval = 0.085
+        /// Sticks et gâchettes en jeu : zone morte (bruit au repos) et plus petit écart transmis
+        static let analogDeadZone: Float = 0.08
+        static let analogEpsilon: Float = 0.01
     }
 
     private var held: [NavCommand: Bool] = [:]
@@ -76,8 +86,31 @@ final class GamepadManager: ObservableObject {
 
     private var homeWasPressed = false
 
+    /// Envoie un bouton seulement s'il a changé depuis le dernier envoi de la manette
+    private func send(_ button: RetrovaPadButton, _ pressed: Bool) {
+        guard sentButtons[button, default: false] != pressed else { return }
+        sentButtons[button] = pressed
+        RetrovaSetButton(0, button, pressed)
+    }
+
+    /// Axe analogique (stick, gâchette) : zone morte, puis envoi seulement s'il a changé
+    private func axis(_ id: Int, _ raw: Float) -> Float? {
+        let value = abs(raw) < Tuning.analogDeadZone ? 0 : raw
+        let last = sentAxes[id, default: 0]
+        guard abs(value - last) > Tuning.analogEpsilon || (value == 0 && last != 0) else { return nil }
+        sentAxes[id] = value
+        return value
+    }
+
     private func sendToGame(_ g: GCExtendedGamepad, console: Console) {
-        if !usingController { DispatchQueue.main.async { self.usingController = true } }
+        // La manette tactile ne s'efface que sur une vraie action du joueur (pas sur le bruit du stick)
+        let t = Tuning.gameStickThreshold
+        let acted = g.buttonA.isPressed || g.buttonB.isPressed || g.buttonX.isPressed || g.buttonY.isPressed
+            || g.dpad.up.isPressed || g.dpad.down.isPressed || g.dpad.left.isPressed || g.dpad.right.isPressed
+            || g.leftShoulder.isPressed || g.rightShoulder.isPressed || g.leftTrigger.isPressed || g.rightTrigger.isPressed
+            || g.buttonMenu.isPressed || abs(g.leftThumbstick.xAxis.value) > t || abs(g.leftThumbstick.yAxis.value) > t
+            || abs(g.rightThumbstick.xAxis.value) > t || abs(g.rightThumbstick.yAxis.value) > t
+        if acted && !usingController { DispatchQueue.main.async { self.usingController = true } }
         // Bouton Home / PS / Xbox (ou Select + Start) : menu de pause de Rétrova
         let home = (g.buttonHome?.isPressed ?? false) || ((g.buttonOptions?.isPressed ?? false) && g.buttonMenu.isPressed)
         if home != homeWasPressed {
@@ -85,31 +118,32 @@ final class GamepadManager: ObservableObject {
             if home { emit(.options) }
         }
         // Disposition par position : bouton du bas = A (Dreamcast) / ✕ (PlayStation) / B (Super Nintendo)…
-        RetrovaSetButton(0, .faceBottom, g.buttonA.isPressed)
-        RetrovaSetButton(0, .faceRight, g.buttonB.isPressed)
-        RetrovaSetButton(0, .faceLeft, g.buttonX.isPressed)
-        RetrovaSetButton(0, .faceTop, g.buttonY.isPressed)
-        RetrovaSetButton(0, .start, g.buttonMenu.isPressed)
-        RetrovaSetButton(0, .select, g.buttonOptions?.isPressed ?? false)
-        RetrovaSetButton(0, .shoulderL, g.leftShoulder.isPressed)
-        RetrovaSetButton(0, .shoulderR, g.rightShoulder.isPressed)
-        RetrovaSetButton(0, .thumbL, g.leftThumbstickButton?.isPressed ?? false)
-        RetrovaSetButton(0, .thumbR, g.rightThumbstickButton?.isPressed ?? false)
+        send(.faceBottom, g.buttonA.isPressed)
+        send(.faceRight, g.buttonB.isPressed)
+        send(.faceLeft, g.buttonX.isPressed)
+        send(.faceTop, g.buttonY.isPressed)
+        send(.start, g.buttonMenu.isPressed)
+        send(.select, g.buttonOptions?.isPressed ?? false)
+        send(.shoulderL, g.leftShoulder.isPressed)
+        send(.shoulderR, g.rightShoulder.isPressed)
+        send(.thumbL, g.leftThumbstickButton?.isPressed ?? false)
+        send(.thumbR, g.rightThumbstickButton?.isPressed ?? false)
         // Stick gauche = croix aussi, pour toutes les consoles sans vrai stick analogique
         let x = g.leftThumbstick.xAxis.value, y = g.leftThumbstick.yAxis.value
         let stick = console.stickDrivesDpad
-        let t = Tuning.gameStickThreshold
-        RetrovaSetButton(0, .up, g.dpad.up.isPressed || (stick && y > t))
-        RetrovaSetButton(0, .down, g.dpad.down.isPressed || (stick && y < -t))
-        RetrovaSetButton(0, .left, g.dpad.left.isPressed || (stick && x < -t))
-        RetrovaSetButton(0, .right, g.dpad.right.isPressed || (stick && x > t))
-        RetrovaSetButton(0, .triggerL, g.leftTrigger.isPressed)
-        RetrovaSetButton(0, .triggerR, g.rightTrigger.isPressed)
-        RetrovaSetTrigger(0, false, g.leftTrigger.value)
-        RetrovaSetTrigger(0, true, g.rightTrigger.value)
-        // Sticks analogiques (y inversé : positif = bas)
-        RetrovaSetAnalog(0, 0, x, -y)
-        RetrovaSetAnalog(0, 1, g.rightThumbstick.xAxis.value, -g.rightThumbstick.yAxis.value)
+        send(.up, g.dpad.up.isPressed || (stick && y > t))
+        send(.down, g.dpad.down.isPressed || (stick && y < -t))
+        send(.left, g.dpad.left.isPressed || (stick && x < -t))
+        send(.right, g.dpad.right.isPressed || (stick && x > t))
+        send(.triggerL, g.leftTrigger.isPressed)
+        send(.triggerR, g.rightTrigger.isPressed)
+        if let value = axis(0, g.leftTrigger.value) { RetrovaSetTrigger(0, false, value) }
+        if let value = axis(1, g.rightTrigger.value) { RetrovaSetTrigger(0, true, value) }
+        // Sticks analogiques (y inversé : positif = bas) ; envoyés seulement quand ils bougent
+        let lx = axis(2, x), ly = axis(3, y)
+        if lx != nil || ly != nil { RetrovaSetAnalog(0, 0, sentAxes[2, default: 0], -sentAxes[3, default: 0]) }
+        let rx = axis(4, g.rightThumbstick.xAxis.value), ry = axis(5, g.rightThumbstick.yAxis.value)
+        if rx != nil || ry != nil { RetrovaSetAnalog(0, 1, sentAxes[4, default: 0], -sentAxes[5, default: 0]) }
     }
 
     // MARK: Dans les menus

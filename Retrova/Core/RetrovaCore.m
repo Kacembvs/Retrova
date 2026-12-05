@@ -528,11 +528,43 @@ void RetrovaSetInputListeners(RetrovaButtonListener buttons, RetrovaAnalogListen
     atomic_store(&gAnalogListener, analog);
 }
 
+// Moteurs intégrés (PS2, GameCube) : ils lisent l'état de la manette une fois par image. Un appui tactile
+// bref (appui et relâchement dans la même image) tombait entre deux lectures et était perdu, d'où des
+// appuis « un coup oui, un coup non ». Le relâchement est donc retardé jusqu'à une durée d'appui minimale.
+static const uint64_t kRetrovaMinPressNanos = 70ull * NSEC_PER_MSEC;
+static uint64_t gListenerPressTime[16];
+static uint32_t gListenerPressGeneration[16];
+
+static void notifyListener(RetrovaPadButton button, BOOL pressed)
+{
+    RetrovaButtonListener listener = atomic_load(&gButtonListener);
+    if (!listener) return;
+    uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    if (pressed) {
+        gListenerPressTime[button] = now;
+        gListenerPressGeneration[button]++;
+        listener(button, YES);
+        return;
+    }
+    uint64_t held = now - gListenerPressTime[button];
+    if (held >= kRetrovaMinPressNanos) { listener(button, NO); return; }
+    uint32_t generation = gListenerPressGeneration[button];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kRetrovaMinPressNanos - held)), dispatch_get_main_queue(), ^{
+        // Rappuyé entre-temps : ce relâchement est périmé
+        if (gListenerPressGeneration[button] != generation) return;
+        RetrovaButtonListener current = atomic_load(&gButtonListener);
+        if (current) current(button, NO);
+    });
+}
+
 void RetrovaSetButton(NSInteger player, RetrovaPadButton button, BOOL pressed)
 {
     if (player < 0 || player > 3 || button < 0 || button > 15) return;
-    RetrovaButtonListener listener = atomic_load(&gButtonListener);
-    if (listener && player == 0) listener(button, pressed);
+    if (player == 0) {
+        // Toujours sur le fil principal (tactile et manette y arrivent déjà) : l'état ci-dessus n'est pas partagé
+        if ([NSThread isMainThread]) notifyListener(button, pressed);
+        else dispatch_async(dispatch_get_main_queue(), ^{ notifyListener(button, pressed); });
+    }
     static int logged;
     if (logged < 60) { logged++; retrovaLog("Tactile/manette : bouton %ld %s", (long)button, pressed ? "appuyé" : "relâché"); }
     uint16_t bit = (uint16_t)(1u << button);
