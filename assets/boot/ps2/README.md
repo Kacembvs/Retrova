@@ -1,0 +1,18 @@
+# Séquence de démarrage PS2 — visuels attendus
+
+Tant que `console.png` et `tray.png` ne sont pas ici, le jeu se lance directement (aucune console générique).
+
+## Calques (PNG transparents, tous à la même taille, même angle)
+PS2 d'origine (noire, à plat), vue de trois quarts face, caméra environ 20° au-dessus. Largeur conseillée : 2400 px.
+
+| Fichier | Contenu |
+|---|---|
+| `console.png` | la console, tiroir rentré, LED éteintes |
+| `tray.png` | le tiroir seul, à sa place tiroir rentré (Rétrova le fait glisser) |
+| `eject_pressed.png` | le bouton d'éjection enfoncé (seul) |
+| `reset_pressed.png` | le bouton RESET enfoncé (seul) |
+| `led_red.png`, `led_green.png`, `led_blue.png` | chaque LED allumée (seule) |
+
+## Sons (facultatifs) : `eject`, `tray_open`, `tray_close`, `disc`, `power` en .wav, .caf ou .m4a
+
+Course du tiroir et place du disque : `BootRig.swift` (fractions de la toile), à ajuster une fois les calques posés.

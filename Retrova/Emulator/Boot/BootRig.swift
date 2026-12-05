@@ -22,12 +22,14 @@ struct BootRig {
     /// Couleur du dessous du disque (DVD PS2 : bleu)
     let discUnderside: Color
     /// Calques fournis (console.png, tray.png, eject_pressed.png, reset_pressed.png, led_red.png,
-    /// led_green.png, led_blue.png). Sans console.png, une maquette provisoire est dessinée.
+    /// led_green.png, led_blue.png) et sons facultatifs (eject, tray_open, tray_close, disc, power : .wav / .caf / .m4a)
     let layers: [String: UIImage]
-
-    var hasArtwork: Bool { layers["console"] != nil }
+    let sounds: [String: URL]
 
     static let layerNames = ["console", "tray", "eject_pressed", "reset_pressed", "led_red", "led_green", "led_blue"]
+    static let soundNames = ["eject", "tray_open", "tray_close", "disc", "power"]
+    /// Calques sans lesquels la séquence n'est pas jouée : la vraie console et son tiroir
+    static let requiredLayers = ["console", "tray"]
 
     /// Réglage par console : séquence de démarrage jouée ou non (activée par défaut)
     static func settingKey(_ console: Console) -> String { "retrova.boot.\(console.rawValue)" }
@@ -53,7 +55,18 @@ struct BootRig {
                 layers[name] = image
             }
         }
-        let aspect = layers["console"].map { $0.size.width / max($0.size.height, 1) } ?? 1.6
+        // Pas de visuels de la vraie machine : pas de séquence (jamais de console générique), lancement direct
+        guard requiredLayers.allSatisfy({ layers[$0] != nil }), let body = layers["console"] else { return nil }
+        var sounds: [String: URL] = [:]
+        for name in soundNames {
+            for ext in ["wav", "caf", "m4a"] {
+                if let url = folder?.appendingPathComponent("\(name).\(ext)"), FileManager.default.fileExists(atPath: url.path) {
+                    sounds[name] = url
+                    break
+                }
+            }
+        }
+        let aspect = body.size.width / max(body.size.height, 1)
         switch console {
         case .ps2:
             // PS2 d'origine, à plat, vue de trois quarts face, caméra environ 20° au-dessus
@@ -62,7 +75,7 @@ struct BootRig {
                            discCenter: CGPoint(x: 0.42, y: 0.37),
                            discDiameter: 0.30, discPerspective: 0.42,
                            discUnderside: Color(red: 0.16, green: 0.30, blue: 0.78),
-                           layers: layers)
+                           layers: layers, sounds: sounds)
         default:
             return nil
         }
