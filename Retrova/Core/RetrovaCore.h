@@ -27,6 +27,18 @@ typedef NS_ENUM(NSInteger, RetrovaPadButton) {
 /// Vrai si un débogueur (StikDebug) est attaché : le JIT est alors utilisable.
 BOOL RetrovaIsJITEnabled(void);
 
+/// iOS 26+ (TXM) : StikDebug répond-il aux demandes de zone JIT du script universal.js ? Vérifié sans risque
+/// (le brk est intercepté s'il n'est pas traité). Utilisé aussi par les moteurs intégrés (ARMSX2, Dolphin).
+typedef NS_ENUM(NSInteger, RetrovaJITScriptStatus) {
+    RetrovaJITScriptNotNeeded = 0,  // iOS < 26 : méthode classique
+    RetrovaJITScriptOK,
+    RetrovaJITScriptMissing,        // aucun script assigné à Rétrova dans StikDebug
+    RetrovaJITScriptLegacy          // script legacy.js au lieu de universal.js
+};
+RetrovaJITScriptStatus RetrovaCheckJITScript(void);
+/// Message à montrer pour un statut en erreur (nil si tout va bien)
+NSString *_Nullable RetrovaJITScriptMessage(RetrovaJITScriptStatus status);
+
 /// Version majeure d'iOS (26, 27…).
 NSInteger RetrovaIOSMajorVersion(void);
 

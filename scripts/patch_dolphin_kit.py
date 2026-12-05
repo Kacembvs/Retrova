@@ -57,3 +57,23 @@ if "RETROVA_DOLPHIN_SYS" not in text:
         text = text.replace("#include <string>", "#include <cstdlib>\n#include <string>", 1)
     fu.write_text(text)
     print("FileUtil.cpp : dossier Sys de Rétrova")
+
+# 3. JIT sur iOS 26 (TXM) : Rétrova est lancée par StikDebug avec le script universal.js (le même pour
+#    Flycast, ARMSX2 et Dolphin). DolphiniOS demande sa zone de code avec « brk #0x69 », la convention du
+#    script legacy.js, que universal.js ne traite pas (le jeu reste bloqué au démarrage). On utilise la
+#    convention de universal.js : x0 = adresse, x1 = taille, x16 = 1 (préparer la zone), brk #0xf00d.
+txm = root / "Source/Core/Common/MemoryUtil_iOS_LuckTXM.cpp"
+text = txm.read_text()
+if "0xf00d" not in text:
+    old = """  asm ("mov x0, %0\\n"
+       "mov x1, %1\\n"
+       "brk #0x69" :: "r" (rx_ptr), "r" (size) : "x0", "x1");"""
+    if old not in text:
+        sys.exit("MemoryUtil_iOS_LuckTXM.cpp : demande de zone JIT (brk #0x69) introuvable")
+    new = """  // Rétrova : convention du script universal.js de StikDebug (préparer la zone : x16 = 1)
+  asm volatile ("mov x0, %0\\n"
+                "mov x1, %1\\n"
+                "mov x16, #1\\n"
+                "brk #0xf00d" :: "r" (rx_ptr), "r" (size) : "x0", "x1", "x16", "memory");"""
+    txm.write_text(text.replace(old, new, 1))
+    print("MemoryUtil_iOS_LuckTXM.cpp : JIT par universal.js")

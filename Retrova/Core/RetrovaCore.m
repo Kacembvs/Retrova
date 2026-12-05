@@ -95,6 +95,28 @@ static RetrovaJITProbe probeTXMJIT(void)
     return cached;
 }
 
+RetrovaJITScriptStatus RetrovaCheckJITScript(void)
+{
+    switch (probeTXMJIT()) {
+    case RetrovaJITProbeOK: return RetrovaJITScriptOK;
+    case RetrovaJITProbeNoScript: return RetrovaJITScriptMissing;
+    case RetrovaJITProbeLegacyScript: return RetrovaJITScriptLegacy;
+    default: return RetrovaJITScriptNotNeeded;
+    }
+}
+
+NSString *RetrovaJITScriptMessage(RetrovaJITScriptStatus status)
+{
+    switch (status) {
+    case RetrovaJITScriptMissing:
+        return @"StikDebug n'a pas de script pour Rétrova.\n\nDans StikDebug : appui long sur Rétrova › Assign Script › universal.js. Puis ferme Rétrova et relance-la depuis StikDebug.";
+    case RetrovaJITScriptLegacy:
+        return @"StikDebug utilise le script legacy.js pour Rétrova au lieu de universal.js.\n\nDans StikDebug : appui long sur Rétrova › Assign Script › universal.js. Puis ferme Rétrova et relance-la depuis StikDebug.";
+    default:
+        return nil;
+    }
+}
+
 // ---------------------------------------------------------------------------
 #pragma mark - Journal
 

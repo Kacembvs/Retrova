@@ -55,6 +55,11 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
     }
 
     private func start() {
+        // iOS 26 : sans le script universal.js, la demande de zone JIT du moteur ferait planter ou bloquer le jeu
+        if RetrovaIsJITEnabled(), let message = RetrovaJITScriptMessage(RetrovaCheckJITScript()) {
+            onError?(message)
+            return
+        }
         if let error = engine.prepare(scene: view.window?.windowScene) ?? engine.checkBeforeBoot() {
             onError?(error)
             return
