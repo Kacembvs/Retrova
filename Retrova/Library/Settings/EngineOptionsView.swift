@@ -27,7 +27,9 @@ struct EngineOptionsPage: View {
         list.insert(SettingSection(id: "legend",
                                    footer: "Réglages d'origine de \(engine.engineName), tels qu'il les garde dans sa configuration. « Ton choix » passe toujours avant ; appliqué tout de suite, même en jeu. « Réglé par Rétrova » : à changer dans la page de la console.",
                                    items: []), at: 0)
-        let changed = blocks.flatMap(\.options).contains { engine.rawOverrides[$0.id].map { v in !Self.same(v, $0.fileValue) } ?? false }
+        let changed = blocks.flatMap(\.options).contains { option in
+            engine.rawOverrides[option.id].map { !Self.same($0, option.fileValue) } ?? false
+        }
         if changed || engine.hasRawChanges && blocks.isEmpty {
             list.append(SettingSection(id: "reset", items: [
                 SettingItem(id: "rawReset", title: "Revenir aux valeurs d'origine de \(engine.engineName)", icon: "arrow.uturn.backward",
