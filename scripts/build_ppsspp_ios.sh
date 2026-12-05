@@ -41,10 +41,10 @@ blk = blk.replace("TARGET_ARCH = arm", "TARGET_ARCH = arm64")
 blk = re.sub(r"-miphoneos-version-min=[0-9.]+", "-miphoneos-version-min=16.0", blk)
 open(p, "w").write(s[:a] + blk + s[b:])
 PY
-    # Compilateurs imposés : sans cela, une partie du code partait avec le SDK macOS
+    # Compilateurs imposés (SDK iOS) ; MOBILE_DEVICE : pas de system() / ouverture de fichiers façon bureau
     make -C "$WORK/libretro" platform=ios-arm64 IOSSDK="$SDK" \
-      CC="clang -arch arm64 -isysroot $SDK -miphoneos-version-min=16.0" \
-      CXX="clang++ -arch arm64 -isysroot $SDK -miphoneos-version-min=16.0" -j"$JOBS" 2>&1 | grep -E "error|Error|\.dylib" | head -n 60
+      CC="clang -arch arm64 -isysroot $SDK -miphoneos-version-min=16.0 -DMOBILE_DEVICE" \
+      CXX="clang++ -arch arm64 -isysroot $SDK -miphoneos-version-min=16.0 -DMOBILE_DEVICE" -j"$JOBS" 2>&1 | grep -E "error|Error|\.dylib" | head -n 60
     DYLIB="$(find "$WORK/libretro" -maxdepth 1 -name 'ppsspp_libretro*.dylib' | head -n 1)"
 
 [ -n "${DYLIB:-}" ] || { echo "bibliothèque du cœur introuvable" >&2; exit 1; }
