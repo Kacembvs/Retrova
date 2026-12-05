@@ -65,7 +65,7 @@ PY
       CXX="clang++ -arch arm64 -isysroot $SDK -miphoneos-version-min=16.0 -DMOBILE_DEVICE -I$WORK/ext/zstd/lib" -j"$JOBS" > "$WORK/build.log" 2>&1 || true
     grep -E "error:" "$WORK/build.log" | sort -u | head -n 80 || true
     # Édition de liens : symboles manquants ou en double
-    grep -v -E "warning|^ *[0-9]+ \||^ *\||IENTRY|note:" "$WORK/build.log" | grep -v "^clang" | tail -n 80 | cut -c1-300 || true
+    grep -B80 "linker command failed" "$WORK/build.log" | grep -v -E "In file included|warning:|note:|^ *[0-9]+ \||^ *\||IENTRY|glGetError|^ *\^|^ *~" | cut -c1-400 | tail -n 70 || true
     DYLIB="$(find "$WORK/libretro" -maxdepth 1 -name 'ppsspp_libretro*.dylib' | head -n 1)"
 
 [ -n "${DYLIB:-}" ] || { echo "bibliothèque du cœur introuvable" >&2; exit 1; }
