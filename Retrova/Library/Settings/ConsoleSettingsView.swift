@@ -108,7 +108,51 @@ struct ConsoleSettingsPage: View {
                             kind: .link(.coreOptions(core)))
             ]))
         }
+        list.append(resetSection)
         return list
+    }
+
+    // MARK: Retour aux réglages d'origine
+
+    /// Consoles qui partagent le moteur (et donc son rendu et ses options) avec celle-ci
+    private var sharingConsoles: [Console] {
+        Console.allCases.filter { $0 != console && $0.available && $0.coreName == console.coreName }
+    }
+
+    /// Même bouton pour toutes les consoles : tout ce que montre cette page revient à son état de départ
+    private var resetSection: SettingSection {
+        let shared = sharingConsoles.map(\.name)
+        let footer = shared.isEmpty ? nil
+            : "Le rendu et les options de \(console.core?.displayName ?? "ce moteur") sont communs avec : \(shared.joined(separator: ", ")). Ils reviennent aussi à leur état d'origine."
+        return SettingSection(id: "reset", title: "Réinitialisation", footer: footer, items: [
+            SettingItem(id: "consoleReset", title: "Rétablir les réglages d'origine de la \(console.name)",
+                        subtitle: "Moteur, image, contrôles tactiles, rendu 3D et toutes les options du moteur",
+                        icon: "arrow.counterclockwise", kind: .destructive { resetConsoleSettings() })
+        ])
+    }
+
+    private func resetConsoleSettings() {
+        filter = Self.defaultFilter(console)
+        touchStick = TouchLayout.defaultStick(console)
+        // Moteur conseillé, puis rendu et options de chaque moteur installé pour cette console
+        if let recommended = console.installedCores.first { coreRaw = recommended.rawValue }
+        for core in console.installedCores {
+            UserDefaults.standard.removeObject(forKey: "retrova.filter.\(core.framework)")
+            CoreOptionsStore.resetAll(core: core)
+        }
+        switch console {
+        case .dreamcast, .naomi:
+            dcResolution = "1280x960"; dcPacing = "accurate"; widescreen = false; language = "French"
+            textureFiltering = "0"
+            if console == .dreamcast { useBIOS = true } else { naomiRegion = "Japan" }
+        case .ps1:
+            ps1BootLogo = true; ps1HD = true; beetleResolution = "2x"; pgxp = true
+        case .ps2:
+            ps2Resolution = "1x"
+        default:
+            break
+        }
+        engineRevision += 1
     }
 
     // MARK: Réglages propres à la machine
@@ -234,6 +278,7 @@ struct ConsoleSettingsPage: View {
                                 kind: .destructive {
                                     engine.resetToDefaults()
                                     filter = ConsoleSettingsPage.defaultFilter(console)
+                                    touchStick = TouchLayout.defaultStick(console)
                                     engineRevision += 1
                                 })
         return [
