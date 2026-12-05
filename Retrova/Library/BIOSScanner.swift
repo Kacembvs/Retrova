@@ -30,6 +30,12 @@ enum BIOSScanner {
         "a860e8c0b6d573d191e4ec7db1b1e4f6": Known(console: .gba, name: "gba_bios.bin"),
         "32fbbd84168d3482956eb3c5051637f5": Known(console: .gba, name: "gb_bios.bin"),
         "dbfce9db9deaa2567f6a84fde55f9680": Known(console: .gba, name: "gbc_bios.bin"),
+        "2efd74e3232ff260e371b99f84024f7f": Known(console: .segacd, name: "bios_CD_U.bin"),
+        "e66fa1dc5820d254611fdcdba0662372": Known(console: .segacd, name: "bios_CD_E.bin"),
+        "278a9397d192149e84e820ac621a8edd": Known(console: .segacd, name: "bios_CD_J.bin"),
+        "38179df8f4ac870017db21ebcbf53114": Known(console: .pcenginecd, name: "syscard3.pce"),
+        "df692a80a5b1bc90728bc3dfc76cd948": Known(console: .nds, name: "bios7.bin"),
+        "a392174eb3e572fed6447e956bde4b25": Known(console: .nds, name: "bios9.bin"),
     ]
 
     /// BIOS reconnus à leur nom exact (archives d'arcade, fichiers aux noms standard)
@@ -39,7 +45,10 @@ enum BIOSScanner {
         if lower == "dc_boot.bin" || lower == "dc_flash.bin" { return Known(console: .dreamcast, name: lower) }
         if ["gba_bios.bin", "gb_bios.bin", "gbc_bios.bin", "sgb_bios.bin"].contains(lower) { return Known(console: .gba, name: lower) }
         if Storage.ps1BIOSNames.contains(lower) { return Known(console: .ps1, name: lower) }
-        if Storage.gameCubeIPLs[lower] != nil { return Known(console: .gamecube, name: lower) }
+        if Storage.gameCubeIPLRegion(forFileName: lower) != nil { return Known(console: .gamecube, name: lower) }
+        if let cd = Storage.segaCDBIOSNames.first(where: { $0.lowercased() == lower }) { return Known(console: .segacd, name: cd) }
+        if lower == "syscard3.pce" { return Known(console: .pcenginecd, name: lower) }
+        if ["bios7.bin", "bios9.bin", "firmware.bin"].contains(lower) { return Known(console: .nds, name: lower) }
         return nil
     }
 
@@ -80,7 +89,7 @@ enum BIOSScanner {
             // PS2 : rangé là où le moteur ARMSX2 intégré le cherche (Documents/PS2/bios)
             // GameCube : GC/<région>/IPL.bin dans les données de Dolphin
             let destination: URL
-            if target.console == .gamecube, let region = Storage.gameCubeIPLs[target.name] {
+            if target.console == .gamecube, let region = Storage.gameCubeIPLRegion(forFileName: target.name) {
                 destination = Storage.gameCubeIPLURL(region: region)
             } else {
                 let folder = target.console == .ps2 ? PS2Kit.biosDirectory : Storage.bios
@@ -97,7 +106,7 @@ enum BIOSScanner {
             for (index, file) in files.enumerated() {
                 let lower = file.lastPathComponent.lowercased()
                 let ext = file.pathExtension.lowercased()
-                guard ["bin", "rom", "bios", "zip", "7z", "img", "gb", "gba", "gbc"].contains(ext) || lower.contains("bios") else { continue }
+                guard ["bin", "rom", "bios", "zip", "7z", "img", "gb", "gba", "gbc", "pce", "md"].contains(ext) || lower.contains("bios") else { continue }
                 let size = CloudFile.size(file)
                 guard size > 0 else { continue }
                 progress("Recherche des BIOS… \(index + 1)/\(files.count)")
@@ -152,13 +161,13 @@ enum BIOSScanner {
         progress("")
 
         guard !found.isEmpty else {
-            return "Aucun BIOS reconnu dans ta sélection.\n\nRecherchés : dc_boot.bin / dc_flash.bin (Dreamcast), naomi.zip / awbios.zip (Naomi, Atomiswave), scph5500/5501/5502… (PlayStation), BIOS PS2 de 4 Mo (PlayStation 2), gba_bios.bin (GBA), neogeo.zip (Neo Geo)."
+            return "Aucun BIOS reconnu dans ta sélection.\n\nRecherchés : dc_boot.bin / dc_flash.bin (Dreamcast), naomi.zip / awbios.zip (Naomi, Atomiswave), scph5500/5501/5502… (PlayStation), BIOS PS2 de 4 Mo (PlayStation 2), gba_bios.bin (GBA), neogeo.zip (Neo Geo), bios_CD_U/E/J.bin (Mega-CD), syscard3.pce (PC Engine CD), bios7.bin / bios9.bin / firmware.bin (DS)."
         }
         var lines = Console.allCases.compactMap { console -> String? in
             guard let names = found[console] else { return nil }
             return "✓ \(console.name) : \(names.sorted().joined(separator: ", "))"
         }
-        let consoles = [Console.dreamcast, .naomi, .ps1] + (PS2Kit.isEmbedded ? [.ps2] : []) + [.gba, .neogeo]
+        let consoles = [Console.dreamcast, .naomi, .ps1] + (PS2Kit.isEmbedded ? [.ps2] : []) + [.gba, .neogeo] + [Console.segacd, .pcenginecd].filter(\.available)
         let missing = consoles.filter { found[$0] == nil && Storage.biosFiles(for: $0).isEmpty }
         if !missing.isEmpty { lines.append("\nToujours sans BIOS : " + missing.map(\.name).joined(separator: ", ")) }
         if ignored > 0 { lines.append("\n\(ignored) autre(s) BIOS ignoré(s) : consoles pas encore prises en charge (Saturn, Neo Geo CD…).") }

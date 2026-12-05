@@ -3,7 +3,7 @@ import SwiftUI
 /// Choix du joystick tactile, par console (Réglages › console › Contrôles tactiles)
 enum TouchLayout {
     /// Consoles dont la manette d'origine a un stick analogique
-    static func hasAnalogStick(_ console: Console) -> Bool { [.dreamcast, .ps1, .ps2, .gamecube, .wii].contains(console) }
+    static func hasAnalogStick(_ console: Console) -> Bool { [.dreamcast, .ps1, .ps2, .gamecube, .wii, .n64, .psp].contains(console) }
 
     /// Par défaut : joystick pour les consoles à stick, croix pour les autres
     static func defaultStick(_ console: Console) -> Bool { hasAnalogStick(console) }
@@ -27,16 +27,23 @@ struct TouchControlsView: View {
     private var hasStick: Bool { useStick }
     private var showsDPad: Bool { !hasStick || TouchLayout.hasAnalogStick(console) }
     /// Boutons de tranche simples (L/R) plutôt que des gâchettes analogiques
-    private var hasShoulders: Bool { console == .snes || console == .gba }
-    private var hasSelect: Bool { ![.dreamcast, .megadrive, .mastersystem, .gamegear, .gamecube].contains(console) }
+    private var hasShoulders: Bool { [.snes, .gba, .psp, .nds].contains(console) }
+    private var hasSelect: Bool { ![.dreamcast, .megadrive, .segacd, .sega32x, .mastersystem, .gamegear, .gamecube, .n64].contains(console) }
     private var selectLabel: String { console == .wii ? "−" : (console.keepsArchives ? "COIN" : "SELECT") }
-    private var startLabel: String { console == .wii ? "+" : "START" }
+    private var startLabel: String {
+        switch console {
+        case .wii: return "+"
+        case .pcengine, .pcenginecd: return "RUN"
+        default: return "START"
+        }
+    }
 
     /// Gâchette analogique (L2 / R2 de Rétrova) : nom sur la console d'origine
     private func triggerLabel(right: Bool) -> String {
         switch console {
         case .ps1, .ps2: return right ? "R2" : "L2"
         case .wii: return right ? "B" : "Z"      // B de la Wiimote, Z du Nunchuk
+        case .n64: return "Z"                    // gâchette Z sous la manette (L2 de Rétrova)
         default: return right ? "R" : "L"
         }
     }
@@ -47,6 +54,7 @@ struct TouchControlsView: View {
         case .ps1, .ps2: return right ? "R1" : "L1"
         case .gamecube: return right ? "Z" : nil
         case .wii: return right ? "SECOUER" : "C"  // secousse de la Wiimote, C du Nunchuk
+        case .n64: return right ? nil : "L"
         default: return nil
         }
     }
@@ -70,7 +78,7 @@ struct TouchControlsView: View {
                             .scaleEffect(scale, anchor: .topLeading)
                             Spacer()
                             VStack(spacing: 8) {
-                                if hasShoulders {
+                                if hasShoulders || console == .n64 {
                                     PadButton(label: "R", button: .shoulderR, size: CGSize(width: 86, height: 40), shape: .rounded)
                                 } else {
                                     TriggerButton(label: triggerLabel(right: true), right: true)
@@ -164,8 +172,8 @@ struct FaceButtons: View {
 
     var body: some View {
         switch console {
-        case .megadrive:
-            // Mega Drive : A B C en ligne (Genesis Plus GX : Y→A, B→B, A→C)
+        case .megadrive, .segacd, .sega32x:
+            // Mega Drive, Mega-CD, 32X : A B C en ligne (Genesis Plus GX et PicoDrive : Y→A, B→B, A→C)
             HStack(alignment: .bottom, spacing: 10) {
                 PadButton(label: "A", button: .faceLeft, size: CGSize(width: 62, height: 62))
                 PadButton(label: "B", button: .faceBottom, size: CGSize(width: 62, height: 62)).offset(y: -18)
@@ -191,10 +199,25 @@ struct FaceButtons: View {
                     PadButton(label: "HK", button: .shoulderR, size: CGSize(width: 52, height: 52), color: .red)
                 }
             }
-        case .gba, .gbc, .gb:
+        case .gba, .gbc, .gb, .nes:
             HStack(alignment: .bottom, spacing: 18) {
-                PadButton(label: "B", button: .faceBottom, size: CGSize(width: 66, height: 66))
-                PadButton(label: "A", button: .faceRight, size: CGSize(width: 66, height: 66)).offset(y: -30)
+                PadButton(label: "B", button: .faceBottom, size: CGSize(width: 66, height: 66), color: console == .nes ? .red : .white)
+                PadButton(label: "A", button: .faceRight, size: CGSize(width: 66, height: 66), color: console == .nes ? .red : .white).offset(y: -30)
+            }
+        case .pcengine, .pcenginecd:
+            // PC Engine : II à gauche, I à droite (Beetle PCE : B→II, A→I)
+            HStack(alignment: .bottom, spacing: 18) {
+                PadButton(label: "II", button: .faceBottom, size: CGSize(width: 66, height: 66))
+                PadButton(label: "I", button: .faceRight, size: CGSize(width: 66, height: 66)).offset(y: -30)
+            }
+        case .n64:
+            // Nintendo 64 : A bleu, B vert, quatre boutons C jaunes (stick droit de Rétrova, comme Mupen64Plus)
+            HStack(alignment: .bottom, spacing: 12) {
+                VStack(spacing: 10) {
+                    PadButton(label: "B", button: .faceLeft, size: CGSize(width: 56, height: 56), color: .green)
+                    PadButton(label: "A", button: .faceBottom, size: CGSize(width: 66, height: 66), color: .blue).offset(x: 24)
+                }
+                CButtons()
             }
         case .gamecube:
             // GameCube : gros A vert, B rouge à gauche, X et Y en haricots à droite et en haut (positions Dolphin)
@@ -227,8 +250,9 @@ struct FaceButtons: View {
         default:
             // Même position physique partout :
             // Dreamcast Y/X/B/A, PlayStation △/□/○/✕, Super Nintendo X/Y/A/B (haut/gauche/droite/bas)
-            let ps = (console == .ps1 || console == .ps2)
-            let snes = console == .snes
+            let ps = [.ps1, .ps2, .psp].contains(console)
+            // DS : mêmes lettres et positions que la Super Nintendo (melonDS : X haut, Y gauche, A droite, B bas)
+            let snes = console == .snes || console == .nds
             VStack(spacing: 4) {
                 PadButton(label: ps ? "△" : (snes ? "X" : "Y"), button: .faceTop, color: ps ? .green : (snes ? .blue : .yellow))
                 HStack(spacing: 50) {
@@ -237,6 +261,51 @@ struct FaceButtons: View {
                 }
                 PadButton(label: ps ? "✕" : (snes ? "B" : "A"), button: .faceBottom, color: ps ? .blue : (snes ? .yellow : .green))
             }
+        }
+    }
+}
+
+/// Boutons C de la Nintendo 64 : chacun pousse le stick droit dans sa direction (plusieurs à la fois s'additionnent)
+struct CButtons: View {
+    @State private var held: Set<Direction> = []
+    enum Direction: CaseIterable { case up, left, right, down }
+
+    private func vector(_ d: Direction) -> (Float, Float) {
+        switch d {
+        case .up: return (0, -1)
+        case .down: return (0, 1)
+        case .left: return (-1, 0)
+        case .right: return (1, 0)
+        }
+    }
+
+    private func send() {
+        let x = held.map { vector($0).0 }.reduce(0, +), y = held.map { vector($0).1 }.reduce(0, +)
+        RetrovaSetAnalog(0, 1, max(-1, min(1, x)), max(-1, min(1, y)))
+    }
+
+    private func button(_ d: Direction, _ label: String) -> some View {
+        let pressed = held.contains(d)
+        return Text(label)
+            .font(.system(size: 14, weight: .bold, design: .rounded))
+            .foregroundStyle(Color.yellow.opacity(0.9))
+            .frame(width: 42, height: 42)
+            .background(Circle().fill(Color.white.opacity(pressed ? 0.35 : 0.14))
+                .overlay(Circle().stroke(Color.yellow.opacity(0.4), lineWidth: 1.5)))
+            .scaleEffect(pressed ? 0.9 : 1)
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    guard !held.contains(d) else { return }
+                    held.insert(d); send(); Haptics.tap()
+                }
+                .onEnded { _ in held.remove(d); send() })
+    }
+
+    var body: some View {
+        VStack(spacing: 2) {
+            button(.up, "C▲")
+            HStack(spacing: 40) { button(.left, "C◀"); button(.right, "C▶") }
+            button(.down, "C▼")
         }
     }
 }

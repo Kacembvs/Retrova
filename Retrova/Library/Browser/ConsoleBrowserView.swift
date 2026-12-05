@@ -376,12 +376,19 @@ struct ConsoleStatusChips: View {
                            icon: biosOK ? "checkmark.seal.fill" : "exclamationmark.triangle.fill",
                            tone: biosOK ? .success : .warning) { router.showBIOSPicker = true }
             }
+            // BIOS facultatif (GameCube, DS…) : signalé quand même, il apporte l'intro et le logo de la console
+            else if Storage.hasOptionalBIOS(console), let biosOK {
+                StatusChip(title: biosOK ? "BIOS OK" : "Sans BIOS : pas d'intro",
+                           icon: biosOK ? "checkmark.seal.fill" : "info.circle.fill",
+                           tone: biosOK ? .success : .neutral) { router.showBIOSPicker = true }
+            }
             // Moteur utilisé : un toucher ouvre les réglages de la console pour en changer
             if let core = console.core {
                 StatusChip(title: core.displayName, icon: "cpu") { router.openSettings(.console(console)) }
             }
         }
         .task(id: library.biosRevision) {
+            if console == .gamecube && GCKit.isEmbedded { Storage.syncGameCubeIPLs() }
             biosOK = !Storage.biosFiles(for: console).isEmpty
         }
     }

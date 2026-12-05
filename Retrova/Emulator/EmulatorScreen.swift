@@ -62,12 +62,32 @@ struct EmulatorScreen: View {
                 }
             }
 
-            // Toucher l'écran (hors boutons) fait réapparaître la barre, comme un lecteur vidéo
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture { revealHUD() }
+            // Toucher l'écran (hors boutons) fait réapparaître la barre, comme un lecteur vidéo, et la manette tactile.
+            // Nintendo DS : c'est aussi l'écran tactile de la console (stylet au doigt sur l'écran du bas).
+            if game.console == .nds {
+                GeometryReader { geo in
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                            .onChanged { value in
+                                RetrovaSetPointer(Float(value.location.x), Float(value.location.y),
+                                                  Float(geo.size.width), Float(geo.size.height), true)
+                                if gamepads.usingController { gamepads.usingController = false }
+                            }
+                            .onEnded { value in
+                                RetrovaSetPointer(Float(value.location.x), Float(value.location.y),
+                                                  Float(geo.size.width), Float(geo.size.height), false)
+                                revealHUD()
+                            })
+                }
+                .ignoresSafeArea()
+            } else {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { gamepads.usingController = false; revealHUD() }
+            }
 
-            if showControls && gamepads.connectedName == nil && session.error == nil {
+            if showControls && !gamepads.usingController && session.error == nil {
                 TouchControlsView(console: game.console)
             }
 
@@ -150,7 +170,11 @@ struct EmulatorScreen: View {
             }
             .onDisappear { session.controller?.resumeEmulation() }
         }
-        .onAppear { sessionStart = Date(); revealHUD(); gamepads.playing = game.console }
+        .onAppear {
+            sessionStart = Date(); revealHUD(); gamepads.playing = game.console
+            // Manette connectée au lancement : on part sur elle ; un toucher rend la manette tactile
+            gamepads.usingController = gamepads.connectedName != nil
+        }
         .onDisappear { gamepads.playing = nil }
         .onReceive(gamepads.commands) { handle($0) }
         .onReceive(statsTimer) { _ in

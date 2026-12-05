@@ -51,6 +51,17 @@
 				<string>com.kacembvs.retrova.wia</string>
 				<string>com.kacembvs.retrova.gcz</string>
 				<string>com.kacembvs.retrova.ciso</string>
+				<string>com.kacembvs.retrova.nes</string>
+				<string>com.kacembvs.retrova.fds</string>
+				<string>com.kacembvs.retrova.unf</string>
+				<string>com.kacembvs.retrova.unif</string>
+				<string>com.kacembvs.retrova.pce</string>
+				<string>com.kacembvs.retrova.sgx</string>
+				<string>com.kacembvs.retrova.32x</string>
+				<string>com.kacembvs.retrova.nds</string>
+				<string>com.kacembvs.retrova.cso</string>
+				<string>com.kacembvs.retrova.pbp</string>
+				<string>com.kacembvs.retrova.ccd</string>
 			</array>
 		</dict>
 		<dict>
@@ -802,6 +813,193 @@
 				<key>public.filename-extension</key>
 				<array>
 					<string>lst</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Jeu NES</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.kacembvs.retrova.nes</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>nes</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Jeu Famicom Disk System</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.kacembvs.retrova.fds</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>fds</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Jeu NES</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.kacembvs.retrova.unf</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>unf</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Jeu NES</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.kacembvs.retrova.unif</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>unif</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Jeu PC Engine</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.kacembvs.retrova.pce</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>pce</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Jeu SuperGrafx</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.kacembvs.retrova.sgx</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>sgx</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Jeu 32X</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.kacembvs.retrova.32x</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>32x</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Jeu Nintendo DS</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.kacembvs.retrova.nds</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>nds</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Jeu PSP</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.kacembvs.retrova.cso</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>cso</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Jeu PSP</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.kacembvs.retrova.pbp</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>pbp</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Image de CD</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.kacembvs.retrova.ccd</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>ccd</string>
 				</array>
 			</dict>
 		</dict>

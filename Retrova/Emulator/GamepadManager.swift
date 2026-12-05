@@ -18,6 +18,10 @@ enum NavCommand {
 /// En jeu : manette du joueur 1. Hors jeu : navigation dans la bibliothèque.
 final class GamepadManager: ObservableObject {
     @Published private(set) var connectedName: String?
+    /// En jeu, le joueur se sert de la manette (sa dernière action vient d'elle) : la manette tactile s'efface.
+    /// Un toucher sur l'écran la fait revenir, même si une manette reste connectée (manette à clipser, manette
+    /// oubliée allumée…). Avant, la seule présence d'une manette masquait le tactile pour toute la partie.
+    @Published var usingController = false
     /// Console en cours de jeu (nil = on est dans les menus)
     var playing: Console?
     /// Commandes de navigation (hors jeu)
@@ -51,6 +55,7 @@ final class GamepadManager: ObservableObject {
         DispatchQueue.main.async {
             let pad = GCController.controllers().first { $0.extendedGamepad != nil }
             self.connectedName = pad.map { $0.vendorName ?? "Manette" }
+            if pad == nil { self.usingController = false }
             if let pad, let gamepad = pad.extendedGamepad { self.bind(gamepad) }
         }
     }
@@ -71,6 +76,7 @@ final class GamepadManager: ObservableObject {
     private var homeWasPressed = false
 
     private func sendToGame(_ g: GCExtendedGamepad, console: Console) {
+        if !usingController { DispatchQueue.main.async { self.usingController = true } }
         // Bouton Home / PS / Xbox (ou Select + Start) : menu de pause de Rétrova
         let home = (g.buttonHome?.isPressed ?? false) || ((g.buttonOptions?.isPressed ?? false) && g.buttonMenu.isPressed)
         if home != homeWasPressed {

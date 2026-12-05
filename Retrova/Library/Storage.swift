@@ -40,6 +40,7 @@ enum Storage {
 
     static func prepare() {
         migrateLegacyFolders()
+        if GCKit.isEmbedded { syncGameCubeIPLs() }
         for dir in Console.allCases.filter(\.available).map(\.gamesDir) + [bios, saves, states, logs, system, logos] {
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }
@@ -70,7 +71,8 @@ enum Storage {
     private static func migrateLegacyFolders() {
         try? fm.createDirectory(at: roms, withIntermediateDirectories: true)
         for console in Console.allCases {
-            let old = documents.appendingPathComponent(console.legacyFolderName, isDirectory: true)
+            guard let legacy = console.legacyFolderName else { continue }
+            let old = documents.appendingPathComponent(legacy, isDirectory: true)
             guard fm.fileExists(atPath: old.path) else { continue }
             let new = console.gamesDir
             if !fm.fileExists(atPath: new.path) {
@@ -126,6 +128,34 @@ enum Storage {
         GCKit.userDirectory.appendingPathComponent("GC/\(region)/IPL.bin")
     }
 
+    /// Région d'un IPL GameCube d'après son nom (iplusa.bin, iplpal.bin, gc-ntsc-12.bin, gc-pal-12.bin…)
+    static func gameCubeIPLRegion(forFileName name: String) -> String? {
+        let lower = name.lowercased()
+        if let region = gameCubeIPLs[lower] { return region }
+        guard lower.hasSuffix(".bin"), lower.hasPrefix("gc-") || lower.hasPrefix("ipl") else { return nil }
+        if lower.contains("pal") || lower.contains("eur") { return "EUR" }
+        if lower.contains("jap") || lower.contains("jpn") { return "JAP" }
+        if lower.contains("ntsc") || lower.contains("usa") { return "USA" }
+        return nil
+    }
+
+    /// Le BIOS de la GameCube est rangé avec les autres (Rétrova › BIOS) : on le met là où Dolphin le cherche
+    /// (GameCube/GC/<région>/IPL.bin), comme pour toutes les consoles. Appelé au démarrage et avant chaque partie.
+    static func syncGameCubeIPLs() {
+        let folders = [bios] + (((try? fm.contentsOfDirectory(at: bios, includingPropertiesForKeys: [.isDirectoryKey])) ?? [])
+            .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true })
+        for folder in folders {
+            for file in (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
+                guard let region = gameCubeIPLRegion(forFileName: file.lastPathComponent),
+                      fileSize(file) == gameCubeIPLSize else { continue }
+                let target = gameCubeIPLURL(region: region)
+                guard !fm.fileExists(atPath: target.path) else { continue }
+                try? fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? fm.copyItem(at: file, to: target)
+            }
+        }
+    }
+
     /// Taille d'un BIOS PS2 (ROM de 4 Mio)
     static let ps2BIOSSize = 4_194_304
     /// En-tête du répertoire interne d'une ROM PS2 (ROMDIR), dont la première entrée s'appelle « RESET »
@@ -139,6 +169,9 @@ enum Storage {
         guard let head = try? handle.read(upToCount: ps2ROMDirSearchLength) else { return false }
         return head.range(of: ps2ROMDirMarker) != nil
     }
+
+    /// BIOS du Mega-CD aux noms attendus par Genesis Plus GX et PicoDrive
+    static let segaCDBIOSNames = ["bios_CD_U.bin", "bios_CD_E.bin", "bios_CD_J.bin"]
 
     static var ps1BIOSFiles: [String] {
         ((try? fm.contentsOfDirectory(atPath: bios.path)) ?? [])
@@ -158,9 +191,12 @@ enum Storage {
         case .ps1: return ps1BIOSFiles
         case .gba: return ["gba_bios.bin", "gb_bios.bin", "gbc_bios.bin"].filter(has)
         case .neogeo: return has("neogeo.zip") ? ["neogeo.zip"] : []
+        case .segacd: return segaCDBIOSNames.filter(has)
+        case .pcenginecd: return has("syscard3.pce") ? ["syscard3.pce"] : []
+        case .nds: return ["bios7.bin", "bios9.bin", "firmware.bin"].filter(has)
         case .naomi: return ["naomi.zip", "naomi2.zip", "awbios.zip", "naomigd.zip"].filter(has)
         case .gamecube:
-            return gameCubeIPLs.filter { fm.fileExists(atPath: gameCubeIPLURL(region: $0.value).path) }.keys.sorted()
+            return ["USA", "EUR", "JAP"].filter { fm.fileExists(atPath: gameCubeIPLURL(region: $0).path) }.map { "IPL \($0)" }
         case .ps2:
             let folder = PS2Kit.biosDirectory
             return ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? [])
@@ -170,12 +206,20 @@ enum Storage {
         }
     }
 
+    /// Consoles qui démarrent sans BIOS mais en profitent (intro et logo de la console, meilleure compatibilité) :
+    /// la page de la console dit toujours si le BIOS est là, pour que le joueur puisse l'ajouter
+    static func hasOptionalBIOS(_ console: Console) -> Bool {
+        [.gamecube, .nds, .dreamcast, .gba].contains(console)
+    }
+
     /// Consoles qui n'ont besoin d'aucun BIOS dans Rétrova (PS2 : seul ARMSX2 intégré en demande un)
     static func needsNoBIOS(_ console: Console) -> Bool {
         if console == .ps2 { return console.core?.runsInPS2Kit != true }
         // GameCube / Wii : Dolphin démarre les jeux sans BIOS (celui de la GameCube ne sert qu'à son intro)
         if console == .gamecube || console == .wii { return true }
-        return [.snes, .megadrive, .mastersystem, .gamegear, .gb, .gbc, .cps1, .cps2, .cps3, .arcade].contains(console)
+        // DS : melonDS démarre aussi sans BIOS (BIOS libres intégrés), mais les vrais sont conseillés
+        return [.snes, .nes, .megadrive, .sega32x, .mastersystem, .gamegear, .pcengine, .gb, .gbc, .n64, .psp,
+                .cps1, .cps2, .cps3, .arcade].contains(console)
     }
 
     static var hasBIOS: Bool {

@@ -132,6 +132,84 @@ jobs:
         continue-on-error: true
         run: bash scripts/build_libretro_core.sh beetle-psx
 
+      - name: Cache NES core (FCEUmm)
+        id: cache-fceumm
+        uses: actions/cache@v4
+        with:
+          path: Vendor/FCEUmm.framework
+          key: fceumm-ios-${{ hashFiles('scripts/build_libretro_core.sh') }}
+
+      - name: Build NES core (FCEUmm)
+        if: steps.cache-fceumm.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 30
+        run: bash scripts/build_libretro_core.sh fceumm
+
+      - name: Cache PC Engine core (Beetle PCE Fast)
+        id: cache-pce
+        uses: actions/cache@v4
+        with:
+          path: Vendor/BeetlePCEFast.framework
+          key: pce-ios-${{ hashFiles('scripts/build_libretro_core.sh') }}
+
+      - name: Build PC Engine core (Beetle PCE Fast)
+        if: steps.cache-pce.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 30
+        run: bash scripts/build_libretro_core.sh pce
+
+      - name: Cache 32X core (PicoDrive)
+        id: cache-picodrive
+        uses: actions/cache@v4
+        with:
+          path: Vendor/PicoDrive.framework
+          key: picodrive-ios-${{ hashFiles('scripts/build_libretro_core.sh') }}
+
+      - name: Build 32X core (PicoDrive)
+        if: steps.cache-picodrive.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 30
+        run: bash scripts/build_libretro_core.sh picodrive
+
+      - name: Cache Nintendo 64 core (Mupen64Plus-Next)
+        id: cache-mupen64
+        uses: actions/cache@v4
+        with:
+          path: Vendor/Mupen64Plus.framework
+          key: mupen64-ios-${{ hashFiles('scripts/build_libretro_core.sh') }}
+
+      - name: Build Nintendo 64 core (Mupen64Plus-Next)
+        if: steps.cache-mupen64.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 50
+        run: bash scripts/build_libretro_core.sh mupen64
+
+      - name: Cache PSP core (PPSSPP)
+        id: cache-ppsspp
+        uses: actions/cache@v4
+        with:
+          path: Vendor/PPSSPP.framework
+          key: ppsspp-ios-${{ hashFiles('scripts/build_libretro_core.sh') }}
+
+      - name: Build PSP core (PPSSPP)
+        if: steps.cache-ppsspp.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 70
+        run: bash scripts/build_libretro_core.sh ppsspp
+
+      - name: Cache Nintendo DS core (melonDS)
+        id: cache-melonds
+        uses: actions/cache@v4
+        with:
+          path: Vendor/melonDS.framework
+          key: melonds-ios-${{ hashFiles('scripts/build_libretro_core.sh') }}
+
+      - name: Build Nintendo DS core (melonDS)
+        if: steps.cache-melonds.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 40
+        run: bash scripts/build_libretro_core.sh melonds
+
       - name: Cache PS2 core
         id: cache-play
         uses: actions/cache@v4
@@ -233,6 +311,16 @@ jobs:
           else
             echo "::warning title=GameCube intégrée::DolphinKit.framework absent (pas encore construit)"
           fi
+          # Nouveaux cœurs libretro : présents et exportant retro_run (sinon la console est masquée)
+          for fw in FCEUmm BeetlePCEFast PicoDrive Mupen64Plus PPSSPP melonDS; do
+            F="$APP/Frameworks/$fw.framework/$fw"
+            if [ -f "$F" ]; then
+              nm -gU "$F" | grep -q "_retro_run$" && echo "Cœur $fw : OK ($(du -h "$F" | cut -f1))" || { echo "::error title=Cœur $fw::retro_run absent"; exit 1; }
+            else
+              echo "::warning title=Cœur $fw::absent de l'IPA (compilation échouée), sa console est masquée"
+            fi
+          done
+          test ! -d "$APP/Frameworks/PPSSPP.framework" || test -d "$APP/Frameworks/PPSSPP.framework/assets" || echo "::warning title=PSP::ressources PPSSPP absentes"
 
       - uses: actions/upload-artifact@v4
         with:

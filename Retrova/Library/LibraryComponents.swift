@@ -81,12 +81,20 @@ enum FolderName {
 extension Console {
     var maker: String {
         switch self {
-        case .dreamcast, .naomi, .megadrive, .mastersystem, .gamegear: return "Sega"
-        case .ps1, .ps2: return "Sony"
-        case .snes, .gba, .gbc, .gb, .n64, .gamecube, .wii: return "Nintendo"
+        case .dreamcast, .naomi, .megadrive, .segacd, .sega32x, .mastersystem, .gamegear: return "Sega"
+        case .ps1, .ps2, .psp: return "Sony"
+        case .snes, .nes, .gba, .gbc, .gb, .n64, .nds, .gamecube, .wii: return "Nintendo"
+        case .pcengine, .pcenginecd: return "NEC"
         case .neogeo: return "SNK"
         case .cps1, .cps2, .cps3: return "Capcom"
         case .arcade: return "Arcade"
+        case .psp: return "PSP"
+        case .nds: return "DS"
+        case .nes: return "NES"
+        case .segacd: return "Mega-CD"
+        case .sega32x: return "32X"
+        case .pcengine: return "PC Engine"
+        case .pcenginecd: return "PCE CD"
         }
     }
 
@@ -111,6 +119,13 @@ extension Console {
         case .cps3: return "1996"
         case .naomi: return "1998"
         case .arcade: return "FinalBurn Neo"
+        case .psp: return "2004"
+        case .nds: return "2004"
+        case .nes: return "1983"
+        case .segacd: return "1991"
+        case .sega32x: return "1994"
+        case .pcengine: return "1987"
+        case .pcenginecd: return "1988"
         }
     }
 

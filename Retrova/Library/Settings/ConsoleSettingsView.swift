@@ -34,7 +34,7 @@ struct ConsoleSettingsPage: View {
     }
 
     static func defaultFilter(_ console: Console) -> String {
-        [.dreamcast, .naomi, .ps1, .ps2, .gamecube, .wii].contains(console) ? "smooth" : "sharp"
+        [.dreamcast, .naomi, .ps1, .ps2, .gamecube, .wii, .n64, .psp].contains(console) ? "smooth" : "sharp"
     }
 
     static func summary(_ console: Console) -> String {
@@ -59,6 +59,12 @@ struct ConsoleSettingsPage: View {
         case .gamegear, .gbc, .gb: return "160 × 144"
         case .n64: return "320 × 240"
         case .gamecube, .wii: return "640 × 480 (environ)"
+        case .psp: return "480 × 272"
+        case .nds: return "256 × 192, deux écrans"
+        case .nes: return "256 × 240"
+        case .segacd: return "320 × 224"
+        case .sega32x: return "320 × 224"
+        case .pcengine, .pcenginecd: return "256 × 224 (jusqu'à 512)"
         }
     }
 
@@ -160,9 +166,46 @@ struct ConsoleSettingsPage: View {
                     SettingOption(value: "4x", label: "×4 (2560 × 1792)")
                 ], $ps2Resolution))
             ])]
+        case .n64:
+            return [SettingSection(id: "render", title: "Rendu 3D (GLideN64)",
+                                   footer: "Sans JIT, la N64 tourne en interpréteur : si un jeu ralentit, repasse en définition native.",
+                                   items: [
+                coreChoice(id: "n64Res", title: "Définition", core: .mupen64, key: "mupen64plus-43screensize", fallback: "640x480", options: [
+                    ("320x240", "Native (320 × 240)"), ("640x480", "×2 (640 × 480) — d'origine du moteur"),
+                    ("960x720", "×3 (960 × 720)"), ("1280x960", "×4 (1280 × 960)")
+                ])
+            ])]
+        case .psp:
+            return [SettingSection(id: "render", title: "Rendu 3D",
+                                   footer: "Sans JIT, PPSSPP passe par son interpréteur IR : si un jeu ralentit, repasse en définition native.",
+                                   items: [
+                coreChoice(id: "pspRes", title: "Définition", core: .ppsspp, key: "ppsspp_internal_resolution", fallback: "960x544", options: [
+                    ("480x272", "Native (480 × 272)"), ("960x544", "×2 (960 × 544) — conseillé"),
+                    ("1440x816", "×3 (1440 × 816)"), ("1920x1088", "×4 (1920 × 1088)")
+                ])
+            ])]
+        case .segacd:
+            return [SettingSection(id: "bios", title: "BIOS", footer: "Un BIOS par région : bios_CD_U.bin (USA), bios_CD_E.bin (Europe), bios_CD_J.bin (Japon).",
+                                   items: [biosItem(found: Storage.biosFiles(for: .segacd), required: true)])]
+        case .pcenginecd:
+            return [SettingSection(id: "bios", title: "BIOS", footer: "syscard3.pce (System Card 3.0) fait tourner les CD-ROM² et Super CD-ROM².",
+                                   items: [biosItem(found: Storage.biosFiles(for: .pcenginecd), required: true)])]
+        case .nds:
+            return [SettingSection(id: "bios", title: "BIOS", footer: "Sans BIOS, melonDS utilise des BIOS libres et démarre le jeu directement. Avec bios7.bin, bios9.bin et firmware.bin, la compatibilité est meilleure.",
+                                   items: [biosItem(found: Storage.biosFiles(for: .nds))])]
         default:
             return []
         }
+    }
+
+    /// Option d'un moteur libretro présentée comme un réglage de Rétrova (même valeur que dans « Options du moteur »)
+    private func coreChoice(id: String, title: String, core: EmulatorCore, key: String, fallback: String,
+                            options: [(String, String)]) -> SettingItem {
+        let binding = Binding<String>(
+            get: { CoreOptionsStore.userChoices(for: core)[key] ?? fallback },
+            set: { CoreOptionsStore.setChoice($0 == fallback ? nil : $0, key: key, core: core) })
+        return SettingItem(id: id, title: title, icon: "square.resize",
+                           kind: .choice(options.map { SettingOption(value: $0.0, label: $0.1) }, binding))
     }
 
     /// Intégré ou app à côté : le choix n'apparaît que si les deux sont possibles
@@ -303,9 +346,10 @@ struct ConsoleSettingsPage: View {
         ])
     }
 
-    private func biosItem(found: [String]) -> SettingItem {
+    private func biosItem(found: [String], required: Bool = false) -> SettingItem {
         SettingItem(id: "biosStatus",
-                    title: found.isEmpty ? "Aucun BIOS : remplacement intégré" : "BIOS installé",
+                    title: found.isEmpty ? (required ? "BIOS manquant : les jeux ne démarreront pas" : "Aucun BIOS : remplacement intégré")
+                                         : "BIOS installé",
                     subtitle: found.isEmpty ? "Choisir mon dossier BIOS (tri automatique)" : found.joined(separator: ", "),
                     icon: found.isEmpty ? "exclamationmark.triangle.fill" : "checkmark.seal.fill",
                     tint: found.isEmpty ? DS.Palette.warning : DS.Palette.success,

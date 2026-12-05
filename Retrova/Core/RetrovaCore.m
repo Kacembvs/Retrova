@@ -499,6 +499,9 @@ static uint8_t gStickyReads[4][16];
 static os_unfair_lock gInputLock = OS_UNFAIR_LOCK_INIT;
 static _Atomic int16_t gAnalog[4][2][2];
 static _Atomic int16_t gTriggers[4][2];
+static _Atomic int16_t gPointerX, gPointerY;
+static _Atomic int gPointerPressed;
+static float gAspect = 4.f / 3.f;      // rapport d'aspect de l'image du jeu (cadrage et écran tactile)
 
 static _Atomic(RetrovaButtonListener) gButtonListener;
 static _Atomic(RetrovaAnalogListener) gAnalogListener;
@@ -566,8 +569,23 @@ void RetrovaSetTrigger(NSInteger player, BOOL right, float value)
     atomic_store(&gTriggers[player][right ? 1 : 0], toAxis(value));
 }
 
+void RetrovaSetPointer(float x, float y, float viewWidth, float viewHeight, BOOL pressed)
+{
+    if (viewWidth <= 0 || viewHeight <= 0) return;
+    // Même cadrage que le dessin de l'image (centrée, rapport d'aspect du jeu)
+    float w = viewWidth, h = viewWidth / gAspect;
+    if (h > viewHeight) { h = viewHeight; w = viewHeight * gAspect; }
+    float x0 = (viewWidth - w) / 2, y0 = (viewHeight - h) / 2;
+    float nx = (x - x0) / w * 2.f - 1.f, ny = (y - y0) / h * 2.f - 1.f;
+    BOOL inside = nx >= -1.f && nx <= 1.f && ny >= -1.f && ny <= 1.f;
+    atomic_store(&gPointerX, toAxis(nx));
+    atomic_store(&gPointerY, toAxis(ny));
+    atomic_store(&gPointerPressed, (pressed && inside) ? 1 : 0);
+}
+
 void RetrovaResetInput(void)
 {
+    atomic_store(&gPointerPressed, 0);
     for (int p = 0; p < 4; p++) {
         atomic_store(&gButtons[p], 0);
         gHeld[p] = 0;
@@ -618,6 +636,15 @@ static int16_t inputState(unsigned port, unsigned device, unsigned index, unsign
             }
             if (index > 1 || id > 1) return 0;
             return atomic_load(&gAnalog[port][index][id]);
+        case RETRO_DEVICE_POINTER:
+            if (port != 0 || index != 0) return 0;
+            switch (id) {
+                case RETRO_DEVICE_ID_POINTER_X: return atomic_load(&gPointerX);
+                case RETRO_DEVICE_ID_POINTER_Y: return atomic_load(&gPointerY);
+                case RETRO_DEVICE_ID_POINTER_PRESSED: return (int16_t)atomic_load(&gPointerPressed);
+                case RETRO_DEVICE_ID_POINTER_COUNT: return (int16_t)atomic_load(&gPointerPressed);
+                default: return 0;
+            }
         default:
             return 0;
     }
@@ -670,7 +697,6 @@ static BOOL gHWRequested;
 static GLuint gFBO, gColorTex, gDepthRB;
 static unsigned gFBOW, gFBOH;
 static unsigned gFrameW, gFrameH;
-static float gAspect = 4.f / 3.f;
 static NSString *gSystemDir, *gSaveDir;
 static struct retro_game_geometry gGeometry;
 
@@ -927,6 +953,32 @@ typedef struct {
 static RetroCore gCore;
 static char gCoreName[64];
 
+/// Ressources livrées avec un cœur (PPSSPP : polices et atlas de l'interface), recopiées là où il les cherche
+/// (dossier système/PPSSPP) à la première partie ou quand la version de l'app change.
+static void prepareCoreAssets(NSString *name)
+{
+    if (![name isEqualToString:@"PPSSPP"] || !gSystemDir) return;
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSString *source = [[NSBundle mainBundle].privateFrameworksPath stringByAppendingPathComponent:@"PPSSPP.framework/assets"];
+    NSString *target = [gSystemDir stringByAppendingPathComponent:@"PPSSPP"];
+    NSString *stamp = [target stringByAppendingPathComponent:@".retrova-version"];
+    NSString *version = [NSBundle mainBundle].infoDictionary[@"CFBundleVersion"] ?: @"0";
+    NSString *current = [NSString stringWithContentsOfFile:stamp encoding:NSUTF8StringEncoding error:nil];
+    if (![fm fileExistsAtPath:source] || [current isEqualToString:version]) return;
+    [fm createDirectoryAtPath:target withIntermediateDirectories:YES attributes:nil error:nil];
+    NSUInteger copied = 0;
+    for (NSString *item in [fm subpathsOfDirectoryAtPath:source error:nil] ?: @[]) {
+        NSString *from = [source stringByAppendingPathComponent:item], *to = [target stringByAppendingPathComponent:item];
+        BOOL dir = NO;
+        [fm fileExistsAtPath:from isDirectory:&dir];
+        if (dir) { [fm createDirectoryAtPath:to withIntermediateDirectories:YES attributes:nil error:nil]; continue; }
+        [fm removeItemAtPath:to error:nil];
+        if ([fm copyItemAtPath:from toPath:to error:nil]) copied++;
+    }
+    [version writeToFile:stamp atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    retrovaLog("Ressources PPSSPP copiées : %lu fichiers", (unsigned long)copied);
+}
+
 static BOOL loadCore(NSString *name, NSString **error)
 {
     static NSMutableDictionary<NSString *, NSValue *> *handles;
@@ -951,6 +1003,7 @@ static BOOL loadCore(NSString *name, NSString **error)
     LOAD(serialize_size); LOAD(serialize); LOAD(unserialize);
 #undef LOAD
     strlcpy(gCoreName, name.UTF8String, sizeof(gCoreName));
+    prepareCoreAssets(name);
     return YES;
 }
 
@@ -1085,7 +1138,8 @@ static void applyRecommendedOptions(void)
     NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
     // Rendu à l'écran choisi pour cette console (Réglages › console › Image)
     NSString *filter = [d stringForKey:[NSString stringWithFormat:@"retrova.filter.%s", gCoreName]];
-    BOOL is3D = coreIs("Flycast") || coreIs("Play") || coreIs("PCSXReARMed") || coreIs("BeetlePSXHW");
+    BOOL is3D = coreIs("Flycast") || coreIs("Play") || coreIs("PCSXReARMed") || coreIs("BeetlePSXHW")
+             || coreIs("Mupen64Plus") || coreIs("PPSSPP");
     if (!filter) filter = is3D ? @"smooth" : @"sharp";
     gFilter = [filter isEqualToString:@"crt"] ? RetrovaFilterCRT : ([filter isEqualToString:@"sharp"] ? RetrovaFilterSharp : RetrovaFilterSmooth);
     retrovaLog("Image : %s", filter.UTF8String);
@@ -1131,6 +1185,20 @@ static void applyRecommendedOptions(void)
         NSArray *files = [[NSFileManager defaultManager] contentsOfDirectoryAtPath:gSystemDir error:nil] ?: @[];
         retrovaLog("Réglages PS1 : logo BIOS %s, résolution %s, dossier BIOS %s : %s", logo ? "oui" : "non",
                    hd ? "×2" : "native", gSystemDir.UTF8String, [files componentsJoinedByString:@", "].UTF8String);
+        return;
+    }
+    if (coreIs("PPSSPP")) {
+        // PSP sans JIT : interpréteur IR ; définition ×2 (960 × 544)
+        setOption("ppsspp_cpu_core", "IR JIT");          // libellé « IR Interpreter » dans PPSSPP
+        setOption("ppsspp_internal_resolution", "960x544");
+        setOption("ppsspp_language", "Automatic");
+        retrovaLog("Réglages PSP : interpréteur IR, 960×544");
+        return;
+    }
+    if (coreIs("melonDS")) {
+        // DS : l'écran du bas se touche au doigt (pointeur), pas à la souris
+        setOption("melonds_touch_mode", "Touch");
+        retrovaLog("Réglages DS : écran tactile au doigt");
         return;
     }
     if (!coreIs("Flycast")) {

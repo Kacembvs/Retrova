@@ -4,8 +4,9 @@ import Foundation
 /// Une console est décrite ici une seule fois ; son identité visuelle est dans DesignSystem/ConsoleTheme.swift.
 enum Console: String, CaseIterable, Identifiable, Codable {
     // Ordre d'affichage dans le sélecteur
-    case dreamcast, ps1, ps2, gamecube, wii, snes, megadrive, mastersystem, gamegear, gba, gbc, gb
-    case neogeo, cps1, cps2, cps3, naomi, arcade, n64
+    case dreamcast, ps1, ps2, psp, gamecube, wii, n64, nds, snes, nes, megadrive, segacd, sega32x, mastersystem, gamegear
+    case pcengine, pcenginecd, gba, gbc, gb
+    case neogeo, cps1, cps2, cps3, naomi, arcade
 
     var id: String { rawValue }
 
@@ -30,6 +31,13 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .naomi: return "Naomi / Atomiswave"
         case .arcade: return "Arcade"
         case .n64: return "Nintendo 64"
+        case .psp: return "PSP"
+        case .nds: return "Nintendo DS"
+        case .nes: return "NES"
+        case .segacd: return "Mega-CD"
+        case .sega32x: return "32X"
+        case .pcengine: return "PC Engine"
+        case .pcenginecd: return "PC Engine CD"
         }
     }
 
@@ -53,7 +61,13 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .megadrive, .mastersystem, .gamegear: return [.genesisPlusGX]
         case .gba, .gbc, .gb: return [.mgba]
         case .neogeo, .cps1, .cps2, .cps3, .arcade: return [.fbneo]
-        case .n64: return []
+        case .n64: return [.mupen64]
+        case .psp: return [.ppsspp]
+        case .nds: return [.melonds]
+        case .nes: return [.fceumm]
+        case .segacd: return [.genesisPlusGX, .picodrive]
+        case .sega32x: return [.picodrive]
+        case .pcengine, .pcenginecd: return [.beetlePCE]
         }
     }
 
@@ -81,8 +95,9 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         }
     }
 
-    /// Ancien nom du dossier (builds ≤ 31), déplacé automatiquement
-    var legacyFolderName: String {
+    /// Ancien nom du dossier (builds ≤ 31), déplacé automatiquement. Seules les consoles de ces versions en ont un :
+    /// « GameCube », « PSP »… à la racine de Documents sont les dossiers de travail des moteurs, pas des jeux.
+    var legacyFolderName: String? {
         switch self {
         case .dreamcast: return "Dreamcast"
         case .ps1: return "PlayStation"
@@ -92,7 +107,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .gba: return "Game Boy Advance"
         case .neogeo: return "Neo Geo"
         case .n64: return "Nintendo 64"
-        default: return name
+        default: return nil
         }
     }
 
@@ -118,6 +133,13 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .cps3: return ["cps3"]
         case .arcade: return ["arcade", "fbneo", "fba", "fbalpha", "finalburnneo"]
         case .n64: return ["n64", "nintendo64"]
+        case .psp: return ["psp", "playstationportable", "sonypsp", "sonyplaystationportable"]
+        case .nds: return ["nds", "ds", "nintendods"]
+        case .nes: return ["nes", "famicom", "fc", "nintendoentertainmentsystem", "fds", "famicomdisksystem"]
+        case .segacd: return ["segacd", "megacd", "segamegacd", "mcd", "scd"]
+        case .sega32x: return ["sega32x", "32x", "megadrive32x", "genesis32x"]
+        case .pcengine: return ["pcengine", "pce", "tg16", "turbografx16", "turbografx", "supergrafx", "sgx", "necpcengine"]
+        case .pcenginecd: return ["pcenginecd", "pcecd", "tgcd", "turbografxcd", "turbografx16cd", "necpcenginecd"]
         }
     }
 
@@ -147,11 +169,20 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .neogeo, .cps1, .cps2, .cps3, .arcade: return ["zip", "7z"]
         case .naomi: return ["zip", "7z", "lst"]
         case .n64: return ["n64", "z64", "v64"]
+        case .psp: return ["iso", "cso", "pbp", "chd", "elf"]
+        case .nds: return ["nds", "dsi"]
+        case .nes: return ["nes", "fds", "unf", "unif"]
+        case .segacd: return ["chd", "cue", "iso", "m3u"]
+        case .sega32x: return ["32x"]
+        case .pcengine: return ["pce", "sgx"]
+        case .pcenginecd: return ["chd", "cue", "ccd", "m3u"]
         }
     }
 
     /// Jeux sur cartouche : un fichier ROM, pas de .cue/.bin ni de conversion CHD
-    var isCartridge: Bool { [.snes, .megadrive, .mastersystem, .gamegear, .gba, .gbc, .gb, .n64].contains(self) }
+    var isCartridge: Bool {
+        [.snes, .nes, .megadrive, .sega32x, .mastersystem, .gamegear, .pcengine, .gba, .gbc, .gb, .n64, .nds].contains(self)
+    }
 
     /// Jeux d'arcade (FBNeo) : l'archive EST le jeu, on la garde telle quelle
     var isArcade: Bool { [.neogeo, .cps1, .cps2, .cps3, .arcade].contains(self) }
@@ -165,6 +196,8 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .ps1: return ["cue", "iso"]
         // PS2 : .iso de DVD → CHD « DVD », .cue de CD → CHD « CD » (lus par ARMSX2)
         case .ps2: return ["iso", "cue"]
+        // Mega-CD, PC Engine CD : .cue/.bin de CD → CHD « CD », lus par Genesis Plus GX et Beetle PCE
+        case .segacd, .pcenginecd: return ["cue"]
         default: return []
         }
     }
@@ -173,7 +206,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     /// RVZ (format de Dolphin) pour les disques GameCube et Wii, que Dolphin lit directement
     var compressedFormat: CompressedFormat? {
         switch self {
-        case .dreamcast, .ps1, .ps2: return .chd
+        case .dreamcast, .ps1, .ps2, .segacd, .pcenginecd: return .chd
         case .gamecube, .wii: return GCKit.isEmbedded ? .rvz : nil
         default: return nil
         }
@@ -209,6 +242,13 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .neogeo, .cps1, .cps2, .cps3, .arcade: return "FBNeo_-_Arcade_Games"
         case .naomi: return "Sega_-_Naomi"
         case .n64: return "Nintendo_-_Nintendo_64"
+        case .psp: return "Sony_-_PlayStation_Portable"
+        case .nds: return "Nintendo_-_Nintendo_DS"
+        case .nes: return "Nintendo_-_Nintendo_Entertainment_System"
+        case .segacd: return "Sega_-_Mega-CD_-_Sega_CD"
+        case .sega32x: return "Sega_-_32X"
+        case .pcengine: return "NEC_-_PC_Engine_-_TurboGrafx_16"
+        case .pcenginecd: return "NEC_-_PC_Engine_CD_-_TurboGrafx-CD"
         }
     }
 
@@ -220,6 +260,12 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .gba: return "gba_bios.bin (facultatif)"
         case .neogeo: return "neogeo.zip (obligatoire)"
         case .naomi: return "naomi.zip, awbios.zip (obligatoires)"
+        case .segacd: return core == .picodrive ? "bios_CD_U.bin, bios_CD_E.bin, bios_CD_J.bin (un au moins, obligatoire)"
+                                                : "bios_CD_U.bin, bios_CD_E.bin, bios_CD_J.bin (selon la région du jeu, obligatoire)"
+        case .pcenginecd: return "syscard3.pce (obligatoire)"
+        case .nds: return "bios7.bin, bios9.bin, firmware.bin (conseillés)"
+        case .psp: return "aucun (polices et ressources de PPSSPP intégrées)"
+        case .gamecube: return "iplusa.bin, iplpal.bin, ipl.bin (facultatif : intro et logo GameCube)"
         case .ps2:
             guard core == .armsx2 else { return "aucun (BIOS intégré de Play!)" }
             return core?.isExternal == true ? "BIOS PS2 à ajouter dans l'app ARMSX2" : "scph….bin de ta PS2 (obligatoire)"
@@ -237,7 +283,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     }
 
     /// Stick gauche de la manette recopié sur la croix (consoles sans stick analogique utile)
-    var stickDrivesDpad: Bool { ![.dreamcast, .ps2, .n64, .gamecube, .wii].contains(self) }
+    var stickDrivesDpad: Bool { ![.dreamcast, .ps2, .n64, .gamecube, .wii, .psp].contains(self) }
 }
 
 /// Formats compressés sans perte que Rétrova sait produire
@@ -251,6 +297,7 @@ enum CompressedFormat: String {
 /// Moteurs d'émulation (cœurs libretro) intégrés à Rétrova
 enum EmulatorCore: String, CaseIterable, Identifiable {
     case flycast, beetlePSX, pcsxRearmed, play, armsx2, dolphin, snes9x, genesisPlusGX, mgba, fbneo
+    case fceumm, beetlePCE, picodrive, mupen64, ppsspp, melonds
 
     var id: String { rawValue }
 
@@ -266,6 +313,12 @@ enum EmulatorCore: String, CaseIterable, Identifiable {
         case .genesisPlusGX: return "GenesisPlusGX"
         case .mgba: return "mGBA"
         case .fbneo: return "FBNeo"
+        case .fceumm: return "FCEUmm"
+        case .beetlePCE: return "BeetlePCEFast"
+        case .picodrive: return "PicoDrive"
+        case .mupen64: return "Mupen64Plus"
+        case .ppsspp: return "PPSSPP"
+        case .melonds: return "melonDS"
         }
     }
 
@@ -281,6 +334,12 @@ enum EmulatorCore: String, CaseIterable, Identifiable {
         case .genesisPlusGX: return "Genesis Plus GX"
         case .mgba: return "mGBA"
         case .fbneo: return "FinalBurn Neo"
+        case .fceumm: return "FCEUmm"
+        case .beetlePCE: return "Beetle PCE Fast"
+        case .picodrive: return "PicoDrive"
+        case .mupen64: return "Mupen64Plus-Next"
+        case .ppsspp: return "PPSSPP"
+        case .melonds: return "melonDS"
         }
     }
 
@@ -293,6 +352,11 @@ enum EmulatorCore: String, CaseIterable, Identifiable {
                 ? "PCSX2 pour iPhone, de loin le plus fidèle et le plus rapide. Les jeux s'ouvrent dans l'app ARMSX2, installée à côté de Rétrova, qui demande un BIOS PS2 et le JIT."
                 : "PCSX2 pour iPhone, de loin le plus fidèle et le plus rapide, intégré à Rétrova. Demande un BIOS PS2 et le JIT."
         case .play: return "Intégré à Rétrova, sans BIOS, mais lent et peu compatible."
+        case .genesisPlusGX: return "Le plus fidèle pour les consoles Sega 8 et 16 bits et le Mega-CD."
+        case .picodrive: return "Rapide, seul à faire tourner le 32X ; lit aussi le Mega-CD."
+        case .mupen64: return "Mupen64Plus-Next avec le rendu GLideN64 en OpenGL ES 3, définition réglable. Sans JIT : les jeux les plus lourds peuvent ralentir."
+        case .ppsspp: return "PPSSPP, la référence PSP, rendu OpenGL ES 3 en haute définition. Sans JIT : interpréteur IR."
+        case .melonds: return "melonDS, émulateur DS fidèle ; l'écran tactile se pilote au doigt sur l'écran du bas."
         case .dolphin: return "Dolphin pour iPhone (DolphiniOS), la référence GameCube et Wii, intégré à Rétrova. Sans BIOS ; demande le JIT."
         default: return ""
         }

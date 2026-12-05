@@ -24,7 +24,11 @@ final class GCEngine: EmbeddedEngine {
         GCKit.api?.gameView().map { Unmanaged<UIView>.fromOpaque($0).takeUnretainedValue() }
     }
 
-    func boot(path: String) { path.withCString { GCKit.api?.boot($0) } }
+    func boot(path: String) {
+        // BIOS rangé dans Rétrova › BIOS : copié là où Dolphin le cherche avant chaque partie (logo au démarrage)
+        Storage.syncGameCubeIPLs()
+        path.withCString { GCKit.api?.boot($0) }
+    }
     func stop() { GCKit.api?.stop() }
     var isRunning: Bool { GCKit.api?.isRunning() ?? false }
     var isIdle: Bool { GCKit.api?.isIdle() ?? true }

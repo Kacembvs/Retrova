@@ -26,15 +26,27 @@ extension Console {
         // GameCube : indigo du boîtier ; Wii : blanc bleuté de l'interface
         case .gamecube: return [Color(red: 0.36, green: 0.30, blue: 0.70), Color(red: 0.12, green: 0.10, blue: 0.30)]
         case .wii: return [Color(red: 0.25, green: 0.70, blue: 0.90), Color(red: 0.10, green: 0.22, blue: 0.35)]
+        // PSP : noir piano et bleu de l'interface XMB ; DS : argent et bleu nuit
+        case .psp: return [Color(red: 0.20, green: 0.30, blue: 0.55), Color(red: 0.05, green: 0.05, blue: 0.08)]
+        case .nds: return [Color(white: 0.62), Color(red: 0.12, green: 0.16, blue: 0.30)]
+        // NES : gris de la console et rouge du logo
+        case .nes: return [Color(white: 0.55), Color(red: 0.75, green: 0.10, blue: 0.12)]
+        case .segacd: return [Color(red: 0.12, green: 0.30, blue: 0.75), Color(red: 0.08, green: 0.08, blue: 0.10)]
+        case .sega32x: return [Color(red: 0.85, green: 0.20, blue: 0.15), Color(red: 0.10, green: 0.10, blue: 0.12)]
+        // PC Engine : blanc ivoire et orange du logo ; CD : bleu de la CD-ROM²
+        case .pcengine: return [Color(red: 0.92, green: 0.50, blue: 0.15), Color(red: 0.35, green: 0.12, blue: 0.08)]
+        case .pcenginecd: return [Color(red: 0.25, green: 0.45, blue: 0.85), Color(red: 0.08, green: 0.12, blue: 0.30)]
         }
     }
 
     var symbol: String {
         switch self {
         case .dreamcast: return "circle.hexagongrid.fill"
-        case .ps1, .ps2, .gamecube: return "opticaldisc.fill"
+        case .ps1, .ps2, .gamecube, .segacd, .pcenginecd: return "opticaldisc.fill"
+        case .psp: return "rectangle.fill"
+        case .nds: return "rectangle.split.1x2.fill"
         case .wii: return "wand.and.rays"
-        case .snes, .megadrive, .mastersystem, .n64: return "gamecontroller.fill"
+        case .snes, .nes, .megadrive, .sega32x, .mastersystem, .pcengine, .n64: return "gamecontroller.fill"
         case .gba, .gbc, .gb, .gamegear: return "rectangle.portrait.fill"
         case .neogeo, .cps1, .cps2, .cps3, .naomi, .arcade: return "arcade.stick"
         }

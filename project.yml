@@ -64,6 +64,30 @@ targets:
         embed: true
         link: false
         codeSign: false
+      - framework: Vendor/FCEUmm.framework
+        embed: true
+        link: false
+        codeSign: false
+      - framework: Vendor/BeetlePCEFast.framework
+        embed: true
+        link: false
+        codeSign: false
+      - framework: Vendor/PicoDrive.framework
+        embed: true
+        link: false
+        codeSign: false
+      - framework: Vendor/Mupen64Plus.framework
+        embed: true
+        link: false
+        codeSign: false
+      - framework: Vendor/PPSSPP.framework
+        embed: true
+        link: false
+        codeSign: false
+      - framework: Vendor/melonDS.framework
+        embed: true
+        link: false
+        codeSign: false
       - framework: Vendor/Play.framework
         embed: true
         link: false

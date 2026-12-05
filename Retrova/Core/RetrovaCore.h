@@ -48,6 +48,9 @@ void RetrovaSetAnalog(NSInteger player, NSInteger stick, float x, float y);
 /// Valeur analogique des gâchettes, entre 0 et 1.
 void RetrovaSetTrigger(NSInteger player, BOOL right, float value);
 void RetrovaResetInput(void);
+/// Écran tactile de la console (Nintendo DS) : point touché dans la vue du jeu (en points), taille de la vue.
+/// Rétrova le ramène aux coordonnées de l'image du jeu affichée (cadrée selon son rapport d'aspect).
+void RetrovaSetPointer(float x, float y, float viewWidth, float viewHeight, BOOL pressed);
 
 /// Émulateur hors libretro (PS2 avec ARMSX2) : reçoit aussi les commandes du joueur 1, au moment où
 /// elles arrivent (tactile et manette passent tous par les fonctions ci-dessus). NULL pour arrêter.
