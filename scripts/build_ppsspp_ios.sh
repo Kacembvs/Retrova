@@ -49,6 +49,16 @@ blk = blk.replace("TARGET_ARCH = arm", "TARGET_ARCH = arm64")
 blk = re.sub(r"-miphoneos-version-min=[0-9.]+", "-miphoneos-version-min=16.0", blk)
 open(p, "w").write(s[:a] + blk + s[b:])
 PY
+    # cpu_features : pas de <sys/auxv.h> sur iOS (getauxval est propre à Linux) ; hwcaps.c n'y sert à rien
+    python3 - "$WORK/libretro/Makefile.common" <<'PY'
+import sys
+p = sys.argv[1]; s = open(p).read()
+s = s.replace("else ifneq ($(PLATFORM_EXT), win32)\nCOREFLAGS += -DHAVE_STRONG_GETAUXVAL",
+              "else ifeq (,$(filter win32 darwin,$(PLATFORM_EXT)))\nCOREFLAGS += -DHAVE_STRONG_GETAUXVAL", 1)
+s = s.replace("$(filter win32,$(PLATFORM_EXT)))\nSOURCES_C += \\\n\t$(EXTDIR)/cpu_features/src/hwcaps.c",
+              "$(filter win32 darwin,$(PLATFORM_EXT)))\nSOURCES_C += \\\n\t$(EXTDIR)/cpu_features/src/hwcaps.c", 1)
+open(p, "w").write(s)
+PY
     # Compilateurs imposés (SDK iOS) ; MOBILE_DEVICE : pas de system() / ouverture de fichiers façon bureau
     make -k -C "$WORK/libretro" platform=ios-arm64 IOSSDK="$SDK" \
       CC="clang -arch arm64 -isysroot $SDK -miphoneos-version-min=16.0 -DMOBILE_DEVICE -I$WORK/ext/zstd/lib" \
