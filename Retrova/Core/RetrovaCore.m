@@ -35,6 +35,22 @@ BOOL RetrovaIsJITEnabled(void)
     return (flags & RETROVA_CS_DEBUGGED) != 0;
 }
 
+// Lecture des autorisations de signature du processus (interface interne de Security.framework)
+typedef struct __SecTask *RetrovaSecTaskRef;
+extern RetrovaSecTaskRef SecTaskCreateFromSelf(CFAllocatorRef allocator);
+extern CFTypeRef SecTaskCopyValueForEntitlement(RetrovaSecTaskRef task, CFStringRef entitlement, CFErrorRef *error);
+
+BOOL RetrovaHasGetTaskAllow(void)
+{
+    RetrovaSecTaskRef task = SecTaskCreateFromSelf(NULL);
+    if (task == NULL) return NO;
+    CFTypeRef value = SecTaskCopyValueForEntitlement(task, CFSTR("get-task-allow"), NULL);
+    BOOL allowed = value != NULL && CFEqual(value, kCFBooleanTrue);
+    if (value) CFRelease(value);
+    CFRelease((CFTypeRef)task);
+    return allowed;
+}
+
 NSInteger RetrovaIOSMajorVersion(void)
 {
     return [NSProcessInfo processInfo].operatingSystemVersion.majorVersion;
@@ -1418,7 +1434,7 @@ static bool environment(unsigned cmd, void *data)
     }
 
     if (self.requiresJIT && !RetrovaIsJITEnabled()) {
-        [self fail:@"Le JIT n'est pas actif. Lance Rétrova depuis StikDebug (script universal.js)."];
+        [self fail:@"Le JIT n'est pas actif. Relance le jeu : Rétrova l'active toute seule (Réglages › JIT : fichier d'appairage importé, LocalDevVPN connecté, Wi-Fi)."];
         return;
     }
 

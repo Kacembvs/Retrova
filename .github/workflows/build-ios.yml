@@ -275,6 +275,19 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      # JIT intégré : StikJIT (MPL-2.0), utilisé par l'extension d'aide RetrovaJIT.appex
+      - name: Cache StikJIT
+        id: cache-stikjit
+        uses: actions/cache@v4
+        with:
+          path: Vendor/StikJIT.framework
+          key: stikjit-${{ hashFiles('scripts/build_stikjit.sh') }}
+
+      - name: Build StikJIT (JIT intégré)
+        if: steps.cache-stikjit.outputs.cache-hit != 'true'
+        timeout-minutes: 30
+        run: bash scripts/build_stikjit.sh
+
       - name: Generate Xcode project
         run: |
           # Un cœur qui n'a pas pu être construit est retiré : sa console reste masquée dans l'app
@@ -329,6 +342,10 @@ jobs:
           else
             echo "::warning title=GameCube intégrée::DolphinKit.framework absent (pas encore construit)"
           fi
+          # JIT intégré : extension d'aide et StikJIT
+          test -f "$APP/PlugIns/RetrovaJIT.appex/RetrovaJIT" && echo "JIT intégré : extension présente" || { echo "::error title=JIT intégré::RetrovaJIT.appex absente"; exit 1; }
+          test -f "$APP/Frameworks/StikJIT.framework/StikJIT" && echo "JIT intégré : StikJIT présent ($(du -sh "$APP/Frameworks/StikJIT.framework" | cut -f1))" || { echo "::error title=JIT intégré::StikJIT.framework absent"; exit 1; }
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/PlugIns/RetrovaJIT.appex/Info.plist"
           # Logos des consoles livrés avec l'app (assets/logos/consoles)
           echo "Logos des consoles : $(ls "$APP/assets/logos/consoles" 2>/dev/null | grep -c -E '\.(svg|png)$' || true)"
           # Nouveaux cœurs libretro : présents et exportant retro_run (sinon la console est masquée)

@@ -58,6 +58,7 @@ enum SettingsDestination: Hashable {
     case sources
     case source(String)
     case addFolderForConsole
+    case jit
 }
 
 // MARK: - Navigation (pile d'écrans + aiguillage de la manette)

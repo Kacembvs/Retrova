@@ -55,6 +55,7 @@ struct SettingsSheet: View {
                     case .sources: SourcesPage()
                     case .source(let id): SourcePage(sourceID: id)
                     case .addFolderForConsole: AddFolderPage()
+                    case .jit: JITSettingsPage()
                     }
                 }
         }
@@ -116,6 +117,10 @@ struct GeneralSettingsPage: View {
                             kind: .run { navigator.showBIOSImporter = true }),
                 SettingItem(id: "copy", title: "Copier les jeux dans Rétrova",
                             subtitle: "Désactivé (conseillé) : Rétrova lit tes jeux là où ils sont", icon: "doc.on.doc", kind: .toggle($copyImports))
+            ]),
+            SettingSection(id: "jit", title: "JIT", items: [
+                SettingItem(id: "jit", title: "JIT (Dreamcast, PS2, GameCube, Wii)", subtitle: JITSettingsPage.summary,
+                            icon: "bolt.fill", kind: .link(.jit))
             ]),
             SettingSection(id: "consoles", title: "Consoles", footer: "Image (lissée, nette ou CRT), définition, BIOS, options du moteur… propres à chaque console.",
                            items: Console.allCases.filter(\.available).map { console in

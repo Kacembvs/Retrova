@@ -39,6 +39,10 @@ RetrovaJITScriptStatus RetrovaCheckJITScript(void);
 /// Message à montrer pour un statut en erreur (nil si tout va bien)
 NSString *_Nullable RetrovaJITScriptMessage(RetrovaJITScriptStatus status);
 
+/// Vrai si Rétrova a été signée avec l'autorisation get-task-allow (AltStore / SideStore la donnent) :
+/// sans elle, aucun débogueur ne peut s'attacher et le JIT est impossible.
+BOOL RetrovaHasGetTaskAllow(void);
+
 /// Version majeure d'iOS (26, 27…).
 NSInteger RetrovaIOSMajorVersion(void);
 

@@ -21,6 +21,8 @@ targets:
       - path: assets
         type: folder
         buildPhase: resources
+      # Dialogue avec l'extension d'aide au JIT (compilé aussi dans RetrovaJIT)
+      - path: RetrovaJITShared
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kacembvs.retrova
@@ -106,9 +108,42 @@ targets:
         embed: true
         link: false
         codeSign: false
+      # JIT intégré : extension d'aide (processus à part qui s'attache à Rétrova) et StikJIT qu'elle utilise
+      - target: RetrovaJIT
+      - framework: Vendor/StikJIT.framework
+        embed: true
+        link: false
+        codeSign: false
+      - sdk: Security.framework
       - sdk: OpenGLES.framework
       - sdk: GLKit.framework
       - sdk: AVFoundation.framework
       - sdk: GameController.framework
       - sdk: QuartzCore.framework
       - sdk: libz.tbd
+
+  # Extension d'aide au JIT : StikJIT attache le débogueur à Rétrova par le VPN local (un processus
+  # ne peut pas s'attacher à lui-même). Lancée et pilotée par Rétrova (Retrova/JIT/BuiltInJIT.swift).
+  RetrovaJIT:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.4"
+    sources:
+      - path: RetrovaJIT
+        excludes:
+          - "Info.plist"
+      - path: RetrovaJITShared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kacembvs.retrova.JITHelper
+        PRODUCT_NAME: RetrovaJIT
+        INFOPLIST_FILE: RetrovaJIT/Info.plist
+        FRAMEWORK_SEARCH_PATHS: $(PROJECT_DIR)/Vendor
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
+        APPLICATION_EXTENSION_API_ONLY: NO
+        CLANG_ENABLE_OBJC_ARC: YES
+        CODE_SIGNING_ALLOWED: NO
+        SKIP_INSTALL: YES
+    dependencies:
+      - framework: Vendor/StikJIT.framework
+        embed: false

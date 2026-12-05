@@ -14,18 +14,17 @@ struct JITHelpView: View {
                         Text(jit ? "Le JIT est actif" : "Le JIT n'est pas actif")
                             .font(.headline)
                     }
-                    Text("La Dreamcast a besoin du JIT pour tourner. Sur iOS \(RetrovaIOSMajorVersion()), il s'active avec StikDebug.")
+                    Text("La Dreamcast, la PS2, la GameCube et la Wii ont besoin du JIT. Rétrova l'active toute seule au lancement d'un jeu (iOS \(RetrovaIOSMajorVersion())).")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                Section("Activer le JIT (une fois StikDebug installé et appairé)") {
-                    Step(number: 1, text: "Une seule fois : dans StikDebug, appui long sur Rétrova › Assign Script › universal.js.")
-                    Step(number: 2, text: "Ferme complètement Rétrova (balaye-la vers le haut dans le sélecteur d'apps).")
-                    Step(number: 3, text: "LocalDevVPN actif, ouvre StikDebug, onglet JIT, et touche Rétrova.")
-                    Step(number: 4, text: "Rétrova s'ouvre : le badge doit afficher « JIT actif » en vert. À refaire à chaque ouverture.")
+                Section("JIT intégré (une seule préparation)") {
+                    Step(number: 1, text: "Installe LocalDevVPN depuis l'App Store et connecte-le (il peut rester allumé).")
+                    Step(number: 2, text: "Réglages › JIT › Importer le fichier d'appairage (le même que celui de StikDebug).")
+                    Step(number: 3, text: "Lance un jeu en Wi-Fi : Rétrova active le JIT et le jeu démarre. Plus besoin de StikDebug.")
                 }
                 Section("Si ça ne marche pas") {
-                    Text("Vérifie que la connexion LocalDevVPN est active et que le fichier d'appairage est à jour dans StikDebug.")
+                    Text("Vérifie que LocalDevVPN est connecté, que tu es en Wi-Fi (ou en mode avion) et que le fichier d'appairage est à jour. Réglages › JIT › Vérifier maintenant donne la raison exacte.")
                     Text("Le journal du cœur se trouve dans Fichiers › Rétrova › Journaux › flycast.log. Envoie-le moi si un jeu plante.")
                 }
                 .font(.footnote)

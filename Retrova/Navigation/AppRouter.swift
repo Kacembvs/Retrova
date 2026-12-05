@@ -19,6 +19,12 @@ final class AppRouter: ObservableObject {
     /// Fichier ouvert depuis l'app Fichiers dont la console reste à choisir
     @Published var externalFile: URL?
     @Published private(set) var jitEnabled = RetrovaIsJITEnabled()
+    /// Activation du JIT intégré en cours (fenêtre d'attente), avec le jeu à lancer ensuite s'il y en a un
+    @Published private(set) var jitActivation: JITActivation?
+
+    struct JITActivation {
+        let game: Game?
+    }
 
     let library: GameLibrary
     let home: HomeViewModel
@@ -51,7 +57,7 @@ final class AppRouter: ObservableObject {
 
     /// Une fenêtre couvre l'écran : la manette ne pilote plus la bibliothèque
     var modalOpen: Bool {
-        playing != nil || showSettings || showSources || showJITHelp || showBIOSPicker || showLinker
+        playing != nil || showSettings || showSources || showJITHelp || showBIOSPicker || showLinker || jitActivation != nil
             || importRequest != nil || library.preparing != nil || externalFile != nil
     }
 
@@ -69,6 +75,17 @@ final class AppRouter: ObservableObject {
             return
         }
         if command == .back, showJITHelp { showJITHelp = false; return }
+        // Fenêtre d'activation du JIT : B annule ; après un échec, A réessaie et ☰ ouvre les réglages du JIT
+        if jitActivation != nil {
+            let failed: Bool = { if case .failed = BuiltInJIT.shared.phase { return true } else { return false } }()
+            switch command {
+            case .back: cancelJIT()
+            case .confirm where failed: retryJIT()
+            case .options where failed: openJITSettings()
+            default: break
+            }
+            return
+        }
         guard !modalOpen else { return }
         if let console = path.last {
             browser(for: console).handle(command)
@@ -148,7 +165,7 @@ final class AppRouter: ObservableObject {
             return
         }
         refreshJIT()
-        guard !game.console.needsJIT || jitEnabled else { enableJIT(); return }
+        guard !game.console.needsJIT || jitEnabled else { activateJIT(then: game); return }
         guard library.preparing == nil else { return }
         FocusFeedback.shared.confirmed()
         Task {
@@ -181,9 +198,42 @@ final class AppRouter: ObservableObject {
         }
     }
 
+    // MARK: JIT
+
+    /// Active le JIT avec la méthode choisie : intégré à Rétrova (par défaut) ou par l'app StikDebug.
+    /// Intégré : fenêtre d'attente, puis le jeu se lance tout seul dès que le JIT est actif.
+    func activateJIT(then game: Game? = nil) {
+        let jit = BuiltInJIT.shared
+        guard jit.method == .builtIn else { enableJITWithStikDebug(); return }
+        jitActivation = JITActivation(game: game)
+        jit.enable { [weak self] ok in
+            guard let self else { return }
+            self.refreshJIT()
+            guard ok, let activation = self.jitActivation else { return }
+            self.jitActivation = nil
+            if let game = activation.game { self.launch(game) }
+        }
+    }
+
+    func retryJIT() {
+        guard let activation = jitActivation else { return }
+        jitActivation = nil
+        activateJIT(then: activation.game)
+    }
+
+    func cancelJIT() {
+        jitActivation = nil
+        BuiltInJIT.shared.cancel()
+    }
+
+    func openJITSettings() {
+        cancelJIT()
+        openSettings(.jit)
+    }
+
     /// Demande à StikDebug d'activer le JIT sur CETTE instance de Rétrova (pid), avec universal.js,
     /// puis StikDebug nous ramène dans l'app.
-    func enableJIT() {
+    func enableJITWithStikDebug() {
         var components = URLComponents()
         components.scheme = "stikdebug"
         components.host = "enable-jit"

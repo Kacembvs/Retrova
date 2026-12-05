@@ -396,7 +396,7 @@ struct ConsoleStatusChips: View {
                 StatusChip(title: router.jitEnabled ? "JIT actif" : "Activer le JIT",
                            icon: router.jitEnabled ? "bolt.fill" : "bolt.slash.fill",
                            tone: router.jitEnabled ? .success : .warning) {
-                    if router.jitEnabled { router.showJITHelp = true } else { router.enableJIT() }
+                    if router.jitEnabled { router.showJITHelp = true } else { router.activateJIT() }
                 }
             }
             if !Storage.needsNoBIOS(console), let biosOK {

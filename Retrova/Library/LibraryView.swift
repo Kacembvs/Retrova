@@ -43,6 +43,14 @@ struct LibraryView: View {
         .overlay {
             if let preparing = library.preparing { PreparingOverlay(state: preparing) { library.cancelPreparation() } }
         }
+        .overlay {
+            if let activation = router.jitActivation {
+                JITActivationOverlay(gameTitle: activation.game?.title,
+                                     onRetry: { router.retryJIT() },
+                                     onSettings: { router.openJITSettings() },
+                                     onCancel: { router.cancelJIT() })
+            }
+        }
         .sheet(isPresented: $router.showJITHelp) { JITHelpView() }
         .sheet(isPresented: $router.showSettings) {
             SettingsSheet(start: router.settingsStart) { router.showSettings = false; router.settingsStart = nil }
