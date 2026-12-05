@@ -88,13 +88,6 @@ extension Console {
         case .neogeo: return "SNK"
         case .cps1, .cps2, .cps3: return "Capcom"
         case .arcade: return "Arcade"
-        case .psp: return "PSP"
-        case .nds: return "DS"
-        case .nes: return "NES"
-        case .segacd: return "Mega-CD"
-        case .sega32x: return "32X"
-        case .pcengine: return "PC Engine"
-        case .pcenginecd: return "PCE CD"
         }
     }
 
@@ -151,6 +144,13 @@ extension Console {
         case .cps3: return "CPS-3"
         case .naomi: return "Naomi"
         case .arcade: return "Arcade"
+        case .psp: return "PSP"
+        case .nds: return "DS"
+        case .nes: return "NES"
+        case .segacd: return "Mega-CD"
+        case .sega32x: return "32X"
+        case .pcengine: return "PC Engine"
+        case .pcenginecd: return "PCE CD"
         }
     }
 }

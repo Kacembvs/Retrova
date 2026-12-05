@@ -36,6 +36,13 @@ git -C "$WORK" fetch -q --depth 1 origin "$SHA"
 git -C "$WORK" checkout -q -f FETCH_HEAD
 git -C "$WORK" submodule update --init --recursive --depth 1 || true
 
+# Vieux zlib / libpng embarqués : sous iOS, TARGET_OS_MAC est défini et ils se croient sur l'ancien Mac OS
+# (fdopen remplacé par NULL, <fp.h> introuvable). On retire ces deux branches obsolètes.
+find "$WORK" \( -name zutil.h -o -name pngpriv.h \) -not -path '*/.git/*' | while read -r f; do
+  sed -i '' -e 's/^#[[:space:]]*define fdopen(fd,mode) NULL.*$//' \
+            -e 's/ || defined(TARGET_OS_MAC)//' "$f"
+done
+
 echo "== Compilation $NAME ($SHA)"
 case "$CORE" in
   snes9x)
@@ -83,7 +90,10 @@ blk = blk.replace("TARGET_ARCH = arm", "TARGET_ARCH = arm64")
 blk = re.sub(r"-miphoneos-version-min=[0-9.]+", "-miphoneos-version-min=16.0", blk)
 open(p, "w").write(s[:a] + blk + s[b:])
 PY
-    make -C "$WORK/libretro" platform=ios-arm64 IOSSDK="$SDK" -j"$JOBS" 2>&1 | tail -n 40
+    # Compilateurs imposés : sans cela, une partie du code partait avec le SDK macOS
+    make -C "$WORK/libretro" platform=ios-arm64 IOSSDK="$SDK" \
+      CC="clang -arch arm64 -isysroot $SDK -miphoneos-version-min=16.0" \
+      CXX="clang++ -arch arm64 -isysroot $SDK -miphoneos-version-min=16.0" -j"$JOBS" 2>&1 | grep -E "error|Error|\.dylib" | head -n 60
     DYLIB="$(find "$WORK/libretro" -maxdepth 1 -name 'ppsspp_libretro*.dylib' | head -n 1)" ;;
   melonds)
     # melonDS (version libretro) : rendu logiciel, sans JIT
