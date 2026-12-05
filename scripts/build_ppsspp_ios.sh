@@ -50,9 +50,9 @@ blk = re.sub(r"-miphoneos-version-min=[0-9.]+", "-miphoneos-version-min=16.0", b
 open(p, "w").write(s[:a] + blk + s[b:])
 PY
     # Compilateurs imposés (SDK iOS) ; MOBILE_DEVICE : pas de system() / ouverture de fichiers façon bureau
-    make -C "$WORK/libretro" platform=ios-arm64 IOSSDK="$SDK" \
-      CC="clang -arch arm64 -isysroot $SDK -miphoneos-version-min=16.0 -DMOBILE_DEVICE" \
-      CXX="clang++ -arch arm64 -isysroot $SDK -miphoneos-version-min=16.0 -DMOBILE_DEVICE" -j"$JOBS" 2>&1 | grep -E "error|Error|\.dylib" | head -n 60
+    make -k -C "$WORK/libretro" platform=ios-arm64 IOSSDK="$SDK" \
+      CC="clang -arch arm64 -isysroot $SDK -miphoneos-version-min=16.0 -DMOBILE_DEVICE -I$WORK/ext/zstd/lib" \
+      CXX="clang++ -arch arm64 -isysroot $SDK -miphoneos-version-min=16.0 -DMOBILE_DEVICE -I$WORK/ext/zstd/lib" -j"$JOBS" 2>&1 | grep -E "error:|Error |Undefined|\.dylib" | sort -u | head -n 150
     DYLIB="$(find "$WORK/libretro" -maxdepth 1 -name 'ppsspp_libretro*.dylib' | head -n 1)"
 
 [ -n "${DYLIB:-}" ] || { echo "bibliothèque du cœur introuvable" >&2; exit 1; }
