@@ -161,11 +161,15 @@ struct ConsoleEmblem: View {
     let console: Console
     var height: CGFloat = 24
     @ObservedObject private var art = ConsoleArt.shared
+    /// Largeur maximale d'un logo, en multiple de sa hauteur
+    private static let maxLogoAspect: CGFloat = 5.5
 
     var body: some View {
         Group {
             if let image = art.logos[console] {
-                Image(uiImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit).frame(height: height)
+                // Logos très larges (« GAME BOY ADVANCE »…) : limités en largeur, proportions gardées
+                Image(uiImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: height * Self.maxLogoAspect, maxHeight: height, alignment: .leading)
                     .accessibilityLabel(console.name)
             } else if let image = Storage.customLogo(for: console) {
                 Image(uiImage: image).resizable().scaledToFit().frame(height: height)

@@ -1,0 +1,3 @@
+Logos des consoles : thème « carbon » d'EmulationStation (Rookervik), d'après « simple » de Nils Bonenberger,
+sous licence Creative Commons BY-NC-SA. Source : https://github.com/RetroPie/es-theme-carbon
+Parties presque noires passées en blanc pour rester lisibles sur les cartes sombres.
