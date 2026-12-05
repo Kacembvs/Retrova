@@ -118,12 +118,18 @@ enum LibraryIndexer {
                system.available {
                 gameConsole = system
             }
+            // Naomi et Atomiswave mélangés dans un même dossier : chaque jeu rejoint sa borne
+            if console.hardware == .naomi, let system = ArcadeTitles.shared.system(for: url.deletingPathExtension().lastPathComponent.lowercased()),
+               system.hardware == .naomi {
+                gameConsole = system
+            }
             var gameRoot = root
             // Naomi / Atomiswave rangés avec la Dreamcast (dossier « Naomi » dans « dc »…) : ce sont des
             // bornes d'arcade, elles rejoignent leur propre système, sans mélange
             if console == .dreamcast, ["zip", "7z"].contains(ext),
-               ArcadeTitles.shared.system(for: url.deletingPathExtension().lastPathComponent.lowercased()) == .naomi {
-                gameConsole = .naomi
+               let system = ArcadeTitles.shared.system(for: url.deletingPathExtension().lastPathComponent.lowercased()),
+               system.hardware == .naomi {
+                gameConsole = system
                 gameRoot = dir
             }
             var game = Game(url: url, console: gameConsole, consoleRoot: gameRoot)

@@ -115,7 +115,8 @@ actor CoverLoader {
         let systems: [String]
         switch game.console {
         case .neogeo: systems = ["FBNeo_-_Arcade_Games", "SNK_-_Neo_Geo"]
-        case .naomi: systems = ["Sega_-_Naomi", "Sega_-_Naomi_2", "Sammy_-_Atomiswave"]
+        case .naomi: systems = ["Sega_-_Naomi", "Sega_-_Naomi_2"]
+        case .atomiswave: systems = ["Sammy_-_Atomiswave", "Sega_-_Naomi"]
         default: systems = [game.console.thumbnailSystem]
         }
         for system in systems {

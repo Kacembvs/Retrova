@@ -6,7 +6,7 @@ enum TouchLayout {
     static func hasAnalogStick(_ console: Console) -> Bool { [.dreamcast, .ps1, .ps2, .gamecube, .wii, .n64, .psp].contains(console) }
 
     /// Par défaut : joystick pour les consoles à stick, croix pour les autres
-    static func defaultStick(_ console: Console) -> Bool { hasAnalogStick(console) }
+    static func defaultStick(_ console: Console) -> Bool { hasAnalogStick(console.hardware) }
 }
 
 /// Manette tactile adaptée à chaque console : joystick et/ou croix,
@@ -17,7 +17,8 @@ struct TouchControlsView: View {
     @AppStorage private var useStick: Bool
 
     init(console: Console = .dreamcast) {
-        self.console = console
+        // Disposition de la machine (une Famicom a les boutons de la NES) ; réglage du joystick propre à la console
+        self.console = console.hardware
         _useStick = AppStorage(wrappedValue: TouchLayout.defaultStick(console), SettingKey.touchStick(console))
     }
     @AppStorage(SettingKey.controlsOpacity) private var opacity = 0.85

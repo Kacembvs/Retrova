@@ -36,7 +36,7 @@ struct ConsoleSettingsPage: View {
     }
 
     static func defaultFilter(_ console: Console) -> String {
-        [.dreamcast, .naomi, .ps1, .ps2, .gamecube, .wii, .n64, .psp].contains(console) ? "smooth" : "sharp"
+        [.dreamcast, .naomi, .ps1, .ps2, .gamecube, .wii, .n64, .psp].contains(console.hardware) ? "smooth" : "sharp"
     }
 
     static func summary(_ console: Console) -> String {
@@ -47,7 +47,7 @@ struct ConsoleSettingsPage: View {
 
     /// Définition d'origine de chaque console (ce que « native » veut dire pour elle)
     private var nativeText: String {
-        switch console {
+        switch console.hardware {
         case .dreamcast, .naomi: return "640 × 480"
         case .ps1: return "320 × 240 (jusqu'à 640 × 480)"
         case .ps2: return "640 × 448"
@@ -67,6 +67,7 @@ struct ConsoleSettingsPage: View {
         case .segacd: return "320 × 224"
         case .sega32x: return "320 × 224"
         case .pcengine, .pcenginecd: return "256 × 224 (jusqu'à 512)"
+        default: return ""   // consoles sœurs : définition de leur machine (voir hardware)
         }
     }
 
@@ -161,7 +162,12 @@ struct ConsoleSettingsPage: View {
     // MARK: Réglages propres à la machine
 
     private var machineSections: [SettingSection] {
-        switch console {
+        // Famicom Disk System et Atomiswave : leur propre BIOS ; sinon, réglages de la machine
+        if console == .fds {
+            return [SettingSection(id: "bios", title: "BIOS", footer: "disksys.rom, le BIOS du lecteur de disquettes, est nécessaire pour lancer les jeux.",
+                                   items: [biosItem(found: Storage.biosFiles(for: .fds), required: true)])]
+        }
+        switch console.hardware {
         case .dreamcast:
             return [flycastSection, SettingSection(id: "bios", title: "BIOS", items: [
                 biosItem(found: library.hasBIOS ? ["dc_boot.bin"] : []),
@@ -172,7 +178,7 @@ struct ConsoleSettingsPage: View {
             return [flycastSection, SettingSection(id: "bios", title: "BIOS",
                                                    footer: "« ERROR 01 – This game is not acceptable by main board » : la région de la borne ne convient pas au jeu. Le Japon accepte presque tous les jeux Naomi et Atomiswave.",
                                                    items: [
-                biosItem(found: Storage.biosFiles(for: .naomi)),
+                biosItem(found: Storage.biosFiles(for: console), required: true),
                 SettingItem(id: "region", title: "Région de la borne", icon: "globe", kind: .choice([
                     SettingOption(value: "Japan", label: "Japon (conseillé)"),
                     SettingOption(value: "USA", label: "USA"),

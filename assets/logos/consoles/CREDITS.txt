@@ -4,3 +4,6 @@ Parties presque noires passées en blanc pour rester lisibles sur les cartes som
 
 Wii, Naomi, CPS-1, CPS-2, CPS-3 : thème « Art Book Next » d'ES-DE (Anthony Caccese), licence Creative Commons BY-NC-SA.
 Source : https://github.com/anthonycaccese/art-book-next-es-de
+
+Famicom Disk System, Genesis, SuperGrafx, TurboGrafx-16, TurboGrafx-CD : thème « carbon » (voir plus haut).
+Famicom, Super Famicom, Mega-CD, Atomiswave : thème « Art Book Next » (voir plus haut).

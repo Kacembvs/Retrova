@@ -4,11 +4,28 @@ import Foundation
 /// Une console est décrite ici une seule fois ; son identité visuelle est dans DesignSystem/ConsoleTheme.swift.
 enum Console: String, CaseIterable, Identifiable, Codable {
     // Ordre d'affichage dans le sélecteur
-    case dreamcast, ps1, ps2, psp, gamecube, wii, n64, nds, snes, nes, megadrive, segacd, sega32x, mastersystem, gamegear
-    case pcengine, pcenginecd, gba, gbc, gb
-    case neogeo, cps1, cps2, cps3, naomi, arcade
+    case dreamcast, ps1, ps2, psp, gamecube, wii, n64, nds, snes, sfc, nes, famicom, fds
+    case megadrive, genesis, segacd, megacd, sega32x, mastersystem, gamegear
+    case pcengine, tg16, supergrafx, pcenginecd, tgcd, gba, gbc, gb
+    case neogeo, cps1, cps2, cps3, naomi, atomiswave, arcade
 
     var id: String { rawValue }
+
+    /// Machine émulée : les consoles sœurs (Famicom et NES, Genesis et Mega Drive, TurboGrafx et PC Engine…)
+    /// sont des systèmes séparés dans la bibliothèque, comme dans ES-DE, mais tournent sur le même matériel :
+    /// moteurs, contrôles, formats et réglages techniques suivent celui-ci.
+    var hardware: Console {
+        switch self {
+        case .famicom, .fds: return .nes
+        case .sfc: return .snes
+        case .genesis: return .megadrive
+        case .megacd: return .segacd
+        case .tg16, .supergrafx: return .pcengine
+        case .tgcd: return .pcenginecd
+        case .atomiswave: return .naomi
+        default: return self
+        }
+    }
 
     var name: String {
         switch self {
@@ -28,16 +45,25 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .cps1: return "CPS-1"
         case .cps2: return "CPS-2"
         case .cps3: return "CPS-3"
-        case .naomi: return "Naomi / Atomiswave"
+        case .naomi: return "Naomi"
+        case .atomiswave: return "Atomiswave"
         case .arcade: return "Arcade"
         case .n64: return "Nintendo 64"
         case .psp: return "PSP"
         case .nds: return "Nintendo DS"
         case .nes: return "NES"
-        case .segacd: return "Mega-CD"
+        case .segacd: return "Sega CD"
+        case .megacd: return "Mega-CD"
         case .sega32x: return "32X"
         case .pcengine: return "PC Engine"
         case .pcenginecd: return "PC Engine CD"
+        case .famicom: return "Famicom"
+        case .fds: return "Famicom Disk System"
+        case .sfc: return "Super Famicom"
+        case .genesis: return "Genesis"
+        case .tg16: return "TurboGrafx-16"
+        case .supergrafx: return "SuperGrafx"
+        case .tgcd: return "TurboGrafx-CD"
         }
     }
 
@@ -47,12 +73,12 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     /// Consoles qui ont besoin du JIT (StikDebug) sur iOS
     /// (Avec l'app ARMSX2 à côté, c'est elle qui demande le JIT, pas Rétrova.)
     var needsJIT: Bool {
-        [.dreamcast, .naomi, .gamecube, .wii].contains(self) || (self == .ps2 && core?.isExternal != true)
+        [.dreamcast, .naomi, .gamecube, .wii].contains(hardware) || (self == .ps2 && core?.isExternal != true)
     }
 
     /// Moteurs capables de faire tourner la console, le conseillé en premier
     var cores: [EmulatorCore] {
-        switch self {
+        switch hardware {
         case .dreamcast, .naomi: return [.flycast]
         case .ps1: return [.beetlePSX, .pcsxRearmed]
         case .ps2: return [.armsx2, .play]
@@ -68,6 +94,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .segacd: return [.genesisPlusGX, .picodrive]
         case .sega32x: return [.picodrive]
         case .pcengine, .pcenginecd: return [.beetlePCE]
+        default: return []   // consoles sœurs : moteurs de leur machine (voir hardware)
         }
     }
 
@@ -91,6 +118,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .ps1: return "psx"
         case .gamecube: return "gc"
+        case .tgcd: return "tg-cd"
         default: return rawValue
         }
     }
@@ -115,13 +143,16 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     var folderAliases: Set<String> {
         switch self {
         case .dreamcast: return ["dreamcast", "dc", "segadreamcast"]
-        case .naomi: return ["naomi", "naomi2", "naomigd", "seganaomi", "atomiswave", "awave", "sammyatomiswave"]
+        case .naomi: return ["naomi", "naomi2", "naomigd", "seganaomi"]
+        case .atomiswave: return ["atomiswave", "awave", "sammyatomiswave"]
         case .ps1: return ["psx", "ps1", "playstation", "playstation1", "sonyplaystation"]
         case .ps2: return ["ps2", "playstation2", "sonyplaystation2"]
         case .gamecube: return ["gc", "gamecube", "ngc", "nintendogamecube", "gcn"]
         case .wii: return ["wii", "nintendowii"]
-        case .snes: return ["snes", "sfc", "supernintendo", "superfamicom", "snesna", "superfami"]
-        case .megadrive: return ["megadrive", "genesis", "md", "segamegadrive", "segagenesis"]
+        case .snes: return ["snes", "supernintendo", "snesna"]
+        case .sfc: return ["sfc", "superfamicom", "superfami", "nintendosuperfamicom"]
+        case .megadrive: return ["megadrive", "md", "segamegadrive"]
+        case .genesis: return ["genesis", "segagenesis"]
         case .mastersystem: return ["mastersystem", "sms", "segamastersystem", "markiii"]
         case .gamegear: return ["gamegear", "gg", "segagamegear"]
         case .gba: return ["gba", "gameboyadvance", "nintendogameboyadvance"]
@@ -135,11 +166,17 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .n64: return ["n64", "nintendo64"]
         case .psp: return ["psp", "playstationportable", "sonypsp", "sonyplaystationportable"]
         case .nds: return ["nds", "ds", "nintendods"]
-        case .nes: return ["nes", "famicom", "fc", "nintendoentertainmentsystem", "fds", "famicomdisksystem"]
-        case .segacd: return ["segacd", "megacd", "segamegacd", "mcd", "scd"]
+        case .nes: return ["nes", "nintendoentertainmentsystem"]
+        case .famicom: return ["famicom", "fc", "nintendofamicom", "familycomputer"]
+        case .fds: return ["fds", "famicomdisksystem", "familycomputerdisksystem"]
+        case .segacd: return ["segacd", "scd"]
+        case .megacd: return ["megacd", "segamegacd", "mcd", "megacdjp"]
         case .sega32x: return ["sega32x", "32x", "megadrive32x", "genesis32x"]
-        case .pcengine: return ["pcengine", "pce", "tg16", "turbografx16", "turbografx", "supergrafx", "sgx", "necpcengine"]
-        case .pcenginecd: return ["pcenginecd", "pcecd", "tgcd", "turbografxcd", "turbografx16cd", "necpcenginecd"]
+        case .pcengine: return ["pcengine", "pce", "necpcengine"]
+        case .tg16: return ["tg16", "turbografx16", "turbografx"]
+        case .supergrafx: return ["supergrafx", "sgx", "necsupergrafx"]
+        case .pcenginecd: return ["pcenginecd", "pcecd", "necpcenginecd"]
+        case .tgcd: return ["tgcd", "turbografxcd", "turbografx16cd"]
         }
     }
 
@@ -159,39 +196,41 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .ps2: return ["chd", "iso", "cso", "isz", "cue", "elf"]
         case .gamecube: return ["rvz", "iso", "gcm", "gcz", "ciso", "wia", "dol", "elf"]
         case .wii: return ["rvz", "iso", "wbfs", "gcz", "ciso", "wia", "wad", "dol", "elf"]
-        case .snes: return ["sfc", "smc", "fig", "swc", "bs"]
-        case .megadrive: return ["md", "gen", "smd", "bin", "68k"]
+        case .snes, .sfc: return ["sfc", "smc", "fig", "swc", "bs"]
+        case .megadrive, .genesis: return ["md", "gen", "smd", "bin", "68k"]
         case .mastersystem: return ["sms", "sg"]
         case .gamegear: return ["gg"]
         case .gba: return ["gba"]
         case .gbc: return ["gbc"]
         case .gb: return ["gb", "sgb"]
         case .neogeo, .cps1, .cps2, .cps3, .arcade: return ["zip", "7z"]
-        case .naomi: return ["zip", "7z", "lst"]
+        case .naomi, .atomiswave: return ["zip", "7z", "lst"]
         case .n64: return ["n64", "z64", "v64"]
         case .psp: return ["iso", "cso", "pbp", "chd", "elf"]
         case .nds: return ["nds", "dsi"]
-        case .nes: return ["nes", "fds", "unf", "unif"]
-        case .segacd: return ["chd", "cue", "iso", "m3u"]
+        case .nes, .famicom: return ["nes", "fds", "unf", "unif"]
+        case .fds: return ["fds"]
+        case .segacd, .megacd: return ["chd", "cue", "iso", "m3u"]
         case .sega32x: return ["32x"]
-        case .pcengine: return ["pce", "sgx"]
-        case .pcenginecd: return ["chd", "cue", "ccd", "m3u"]
+        case .pcengine, .tg16: return ["pce", "sgx"]
+        case .supergrafx: return ["sgx", "pce"]
+        case .pcenginecd, .tgcd: return ["chd", "cue", "ccd", "m3u"]
         }
     }
 
     /// Jeux sur cartouche : un fichier ROM, pas de .cue/.bin ni de conversion CHD
     var isCartridge: Bool {
-        [.snes, .nes, .megadrive, .sega32x, .mastersystem, .gamegear, .pcengine, .gba, .gbc, .gb, .n64, .nds].contains(self)
+        [.snes, .nes, .megadrive, .sega32x, .mastersystem, .gamegear, .pcengine, .gba, .gbc, .gb, .n64, .nds].contains(hardware)
     }
 
     /// Jeux d'arcade (FBNeo) : l'archive EST le jeu, on la garde telle quelle
     var isArcade: Bool { [.neogeo, .cps1, .cps2, .cps3, .arcade].contains(self) }
     /// Archive = jeu (romset) : FBNeo et Naomi/Atomiswave (Flycast) la lisent telle quelle
-    var keepsArchives: Bool { isArcade || self == .naomi }
+    var keepsArchives: Bool { isArcade || hardware == .naomi }
 
     /// Images de disque convertibles en .chd par le moteur de MAME
     var chdConvertible: Set<String> {
-        switch self {
+        switch hardware {
         case .dreamcast: return ["cue", "gdi", "iso", "cdi"]
         case .ps1: return ["cue", "iso"]
         // PS2 : .iso de DVD → CHD « DVD », .cue de CD → CHD « CD » (lus par ARMSX2)
@@ -207,7 +246,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     /// Format compressé sans perte proposé pour gagner de la place : CHD (moteur de MAME) pour les CD et GD-ROM,
     /// RVZ (format de Dolphin) pour les disques GameCube et Wii, que Dolphin lit directement
     var compressedFormat: CompressedFormat? {
-        switch self {
+        switch hardware {
         case .dreamcast, .ps1, .ps2, .psp, .segacd, .pcenginecd: return .chd
         case .gamecube, .wii: return GCKit.isEmbedded ? .rvz : nil
         default: return nil
@@ -224,7 +263,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     }
 
     /// Dossier « système » passé au cœur (BIOS)
-    var systemDir: URL { self == .dreamcast || self == .naomi ? Storage.system : Storage.bios }
+    var systemDir: URL { hardware == .dreamcast || hardware == .naomi ? Storage.system : Storage.bios }
 
     /// Dossier de la base libretro-thumbnails
     var thumbnailSystem: String {
@@ -234,8 +273,8 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .ps2: return "Sony_-_PlayStation_2"
         case .gamecube: return "Nintendo_-_GameCube"
         case .wii: return "Nintendo_-_Wii"
-        case .snes: return "Nintendo_-_Super_Nintendo_Entertainment_System"
-        case .megadrive: return "Sega_-_Mega_Drive_-_Genesis"
+        case .snes, .sfc: return "Nintendo_-_Super_Nintendo_Entertainment_System"
+        case .megadrive, .genesis: return "Sega_-_Mega_Drive_-_Genesis"
         case .mastersystem: return "Sega_-_Master_System_-_Mark_III"
         case .gamegear: return "Sega_-_Game_Gear"
         case .gba: return "Nintendo_-_Game_Boy_Advance"
@@ -243,14 +282,17 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .gb: return "Nintendo_-_Game_Boy"
         case .neogeo, .cps1, .cps2, .cps3, .arcade: return "FBNeo_-_Arcade_Games"
         case .naomi: return "Sega_-_Naomi"
+        case .atomiswave: return "Sammy_-_Atomiswave"
         case .n64: return "Nintendo_-_Nintendo_64"
         case .psp: return "Sony_-_PlayStation_Portable"
         case .nds: return "Nintendo_-_Nintendo_DS"
-        case .nes: return "Nintendo_-_Nintendo_Entertainment_System"
-        case .segacd: return "Sega_-_Mega-CD_-_Sega_CD"
+        case .nes, .famicom: return "Nintendo_-_Nintendo_Entertainment_System"
+        case .fds: return "Nintendo_-_Family_Computer_Disk_System"
+        case .segacd, .megacd: return "Sega_-_Mega-CD_-_Sega_CD"
         case .sega32x: return "Sega_-_32X"
-        case .pcengine: return "NEC_-_PC_Engine_-_TurboGrafx_16"
-        case .pcenginecd: return "NEC_-_PC_Engine_CD_-_TurboGrafx-CD"
+        case .pcengine, .tg16: return "NEC_-_PC_Engine_-_TurboGrafx_16"
+        case .supergrafx: return "NEC_-_PC_Engine_SuperGrafx"
+        case .pcenginecd, .tgcd: return "NEC_-_PC_Engine_CD_-_TurboGrafx-CD"
         }
     }
 
@@ -261,10 +303,12 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .ps1: return core == .beetlePSX ? "scph5501.bin… (obligatoire avec Beetle)" : "scph5501.bin… (facultatif)"
         case .gba: return "gba_bios.bin (facultatif)"
         case .neogeo: return "neogeo.zip (obligatoire)"
-        case .naomi: return "naomi.zip, awbios.zip (obligatoires)"
-        case .segacd: return core == .picodrive ? "bios_CD_U.bin, bios_CD_E.bin, bios_CD_J.bin (un au moins, obligatoire)"
+        case .naomi: return "naomi.zip (naomi2.zip, naomigd.zip selon les jeux) (obligatoire)"
+        case .atomiswave: return "awbios.zip (obligatoire)"
+        case .fds: return "disksys.rom (obligatoire)"
+        case .segacd, .megacd: return core == .picodrive ? "bios_CD_U.bin, bios_CD_E.bin, bios_CD_J.bin (un au moins, obligatoire)"
                                                 : "bios_CD_U.bin, bios_CD_E.bin, bios_CD_J.bin (selon la région du jeu, obligatoire)"
-        case .pcenginecd: return "syscard3.pce (obligatoire)"
+        case .pcenginecd, .tgcd: return "syscard3.pce (obligatoire)"
         case .nds: return "bios7.bin, bios9.bin, firmware.bin (conseillés)"
         case .psp: return "aucun (polices et ressources de PPSSPP intégrées)"
         case .gamecube: return "iplusa.bin, iplpal.bin, ipl.bin (facultatif : intro et logo GameCube)"
@@ -285,7 +329,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     }
 
     /// Stick gauche de la manette recopié sur la croix (consoles sans stick analogique utile)
-    var stickDrivesDpad: Bool { ![.dreamcast, .ps2, .n64, .gamecube, .wii, .psp].contains(self) }
+    var stickDrivesDpad: Bool { ![.dreamcast, .ps2, .n64, .gamecube, .wii, .psp].contains(hardware) }
 }
 
 /// Formats compressés sans perte que Rétrova sait produire

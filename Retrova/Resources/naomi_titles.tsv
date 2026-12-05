@@ -7,25 +7,25 @@ alienfnt	Alien Front (Rev T)		naomi
 alienfnta	Alien Front (Rev A)	alienfnt	naomi
 alpilot	Airline Pilots (World, Rev B)		naomi
 alpilotj	Airline Pilots (Japan, Rev A)		naomi
-anmlbskt	Animal Basket / Hustle Tamaire Kyousou (24 Jan 2005)		naomi
-anmlbskta	Animal Basket / Hustle Tamaire Kyousou (19 Jan 2005)	anmlbskt	naomi
+anmlbskt	Animal Basket / Hustle Tamaire Kyousou (24 Jan 2005)		atomiswave
+anmlbskta	Animal Basket / Hustle Tamaire Kyousou (19 Jan 2005)	anmlbskt	atomiswave
 anpanman2	Soreike! Anpanman Popcorn Koujou 2 (Rev C)		naomi
 anpanman2a	Soreike! Anpanman Popcorn Koujou 2 (Rev A)	anpanman2	naomi
 asndynmt	Asian Dynamite / Dynamite Deka EX		naomi
 asndynmto	Asian Dynamite / Dynamite Deka EX (older)	asndynmt	naomi
 ausfache	Akatsuki Blitzkampf Ausf. Achse (Japan)		naomi
 azumanga	Azumanga Daioh Puzzle Bobble (GDL-0018)		naomi
-basschal	Sega Bass Fishing Challenge Version A		naomi
-basschalo	Sega Bass Fishing Challenge	basschal	naomi
+basschal	Sega Bass Fishing Challenge Version A		atomiswave
+basschalo	Sega Bass Fishing Challenge	basschal	atomiswave
 bdrdown	Border Down (Rev A) (GDL-0023A)		naomi
 beachspi	Beach Spikers (GDS-0014)		naomi
-blokpong	Block Pong-Pong		naomi
+blokpong	Block Pong-Pong		atomiswave
 capsnk	Capcom Vs. SNK: Millennium Fight 2000 (Rev C)		naomi
 capsnka	Capcom Vs. SNK: Millennium Fight 2000 (Rev A)	capsnk	naomi
 capsnkb	Capcom Vs. SNK: Millennium Fight 2000	capsnk	naomi
 cfield	Chaos Field (Japan) (GDL-0025)		naomi
 chocomk	Musapey's Choco Marker (Rev A) (GDL-0014A)		naomi
-claychal	Sega Clay Challenge		naomi
+claychal	Sega Clay Challenge		atomiswave
 cleoftp	Cleopatra Fortune Plus (GDL-0012)		naomi
 clubk2k3	Club Kart: European Session (2003, Rev A)		naomi
 clubk2kp	Club Kart: European Session (2003, prototype, set 1)	clubk2k3	naomi
@@ -52,16 +52,16 @@ cvsgd	Capcom Vs. SNK: Millennium Fight 2000 Pro (Japan) (GDL-0004)		naomi
 deathcox	Death Crimson OX (USA)		naomi
 deathcoxj	Death Crimson OX (Japan, Rev A)	deathcox	naomi
 deathcoxo	Death Crimson OX (Japan)	deathcox	naomi
-demofist	Demolish Fist		naomi
+demofist	Demolish Fist		atomiswave
 derbyo2k	Derby Owners Club 2000 Ver.2 (Japan, Rev A)		naomi
 derbyoc	Derby Owners Club (Japan, Rev B)		naomi
 derbyoc2	Derby Owners Club II Ver.2.1 (Japan, Rev B)		naomi
 derbyocw	Derby Owners Club World Edition EX (Rev D)		naomi
-dirtypig	Dirty Pigskin Football		naomi
+dirtypig	Dirty Pigskin Football		atomiswave
 doa2	Dead or Alive 2	doa2m	naomi
 doa2a	Dead or Alive 2 (Rev A)	doa2m	naomi
 doa2m	Dead or Alive 2 Millennium		naomi
-dolphin	Dolphin Blue		naomi
+dolphin	Dolphin Blue		atomiswave
 dragntr	Dragon Treasure (Rev B) (GDS-0030B)		naomi
 dragntr2	Dragon Treasure 2 (Rev A) (GDS-0037A)		naomi
 dragntr3	Dragon Treasure 3 (Rev A) (GDS-0041A)		naomi
@@ -79,12 +79,12 @@ f355p	Ferrari F355 Challenge (private show version)	f355	naomi
 f355twin	Ferrari F355 Challenge (twin/deluxe)		naomi
 f355twinp	Ferrari F355 Challenge (twin/deluxe, preview)	f355twin	naomi
 f355twn2	Ferrari F355 Challenge 2 - International Course Edition (twin/deluxe)		naomi
-fotns	Fist Of The North Star / Hokuto no Ken		naomi
-ftspeed	Faster Than Speed		naomi
-ggisuka	Guilty Gear Isuka		naomi
+fotns	Fist Of The North Star / Hokuto no Ken		atomiswave
+ftspeed	Faster Than Speed		atomiswave
+ggisuka	Guilty Gear Isuka		atomiswave
 ggram2	Giant Gram: All Japan Pro Wrestling 2 (Japan)		naomi
 ggx	Guilty Gear X		naomi
-ggx15	Guilty Gear X ver. 1.5		naomi
+ggx15	Guilty Gear X ver. 1.5		atomiswave
 ggxx	Guilty Gear XX (GDL-0011)		naomi
 ggxxac	Guilty Gear XX Accent Core (Japan) (GDL-0041)		naomi
 ggxxrl	Guilty Gear XX #Reload (Japan, Rev A) (GDL-0019A)		naomi
@@ -126,10 +126,10 @@ keyboard	La Keyboard (GDS-0017)		naomi
 kick4csh	Kick '4' Cash (Export)		naomi
 kingrt66	The King of Route 66 (Rev A)		naomi
 kingrt66p	The King of Route 66 (prototype)	kingrt66	naomi
-kofnw	The King of Fighters Neowave		naomi
-kofnwj	The King of Fighters Neowave (Japan)	kofnw	naomi
-kofxi	The King of Fighters XI		naomi
-kov7sprt	Knights of Valour - The Seven Spirits		naomi
+kofnw	The King of Fighters Neowave		atomiswave
+kofnwj	The King of Fighters Neowave (Japan)	kofnw	atomiswave
+kofxi	The King of Fighters XI		atomiswave
+kov7sprt	Knights of Valour - The Seven Spirits		atomiswave
 kurucham	Kurukuru Chameleon (Japan) (GDL-0034)		naomi
 lupinsho	Lupin The Third - The Shooting (Rev A) (GDS-0018A)		naomi
 lupinshoo	Lupin The Third - The Shooting (GDS-0018)	lupinsho	naomi
@@ -137,7 +137,7 @@ luptype	Lupin The Third - The Typing (Rev A) (GDS-0021A)		naomi
 mamonoro	Mamoru-kun wa Norowarete Shimatta! (Japan)		naomi
 manicpnc	Manic Panic Ghosts! (USA, Export)		naomi
 marstv	Kasei Channel Mars TV (Japan)		naomi
-maxspeed	Maximum Speed		naomi
+maxspeed	Maximum Speed		atomiswave
 mazan	Mazan: Flash of the Blade (World, MAZ2 Ver.A)		naomi
 mazanj	Mazan: Flash of the Blade (Japan, MAZ1 Ver.A)	mazan	naomi
 mazanu	Mazan: Flash of the Blade (US, MAZ3 Ver.A)	mazan	naomi
@@ -147,7 +147,7 @@ meltyb	Melty Blood Act Cadenza Version B2 (Japan) (GDL-0039A)		naomi
 meltybld	Melty Blood Act Cadenza Ver. A (Japan) (GDL-0028C)		naomi
 meltyblo	Melty Blood Act Cadenza (Japan) (GDL-0028)	meltybld	naomi
 meltybo	Melty Blood Act Cadenza Version B (Japan) (GDL-0039)	meltyb	naomi
-mirstad	Miracle Stadium		naomi
+mirstad	Miracle Stadium		atomiswave
 mj1	Sega Yonin Uchi Mahjong MJ Network Taisen Ver. (Update Disc Ver.3.000, Japan) (CDP-10002F)		naomi
 mj1a	Sega Yonin Uchi Mahjong MJ (Update Disc Ver.1.007, Japan) (CDP-10002A)	mj1	naomi
 mj1b	Sega Yonin Uchi Mahjong MJ (Update Disc Ver.1.008, Japan) (CDP-10002B)	mj1	naomi
@@ -157,7 +157,7 @@ mj1e	Sega Yonin Uchi Mahjong MJ Network Taisen Ver. (Update Disc Ver.2.002, Japa
 moeru	Moeru Casinyo (Japan) (GDL-0013)		naomi
 mok	The Maze of the Kings (GDS-0022)		naomi
 monkeyba	Monkey Ball (GDS-0008)		naomi
-mslug6	Metal Slug 6		naomi
+mslug6	Metal Slug 6		atomiswave
 mushi2eo	Mushiking The King Of Beetles - Mushiking II / III / III+ (Ver. 1.001) (World)	mushik2e	naomi
 mushi2k3	Mushiking The King Of Beetles 2003 Second (Japan)		naomi
 mushi2k4	Mushiking The King Of Beetles 2004 Second (Japan)		naomi
@@ -176,8 +176,8 @@ mushikk	Mushiking The King Of Beetle (2K3 2ND Ver. 1.000-, Korea)	mushike	naomi
 mvsc2	Marvel Vs. Capcom 2: New Age of Heroes (Export, Korea, Rev A)		naomi
 mvsc2u	Marvel Vs. Capcom 2: New Age of Heroes (USA, Rev A)	mvsc2	naomi
 ndcfboxa	Naomi DIMM Firmware Update for CF-BOX (4.01) (GDS-0042A)		naomi
-ngbc	NeoGeo Battle Coliseum		naomi
-ngbcj	NeoGeo Battle Coliseum (Japan)	ngbc	naomi
+ngbc	NeoGeo Battle Coliseum		atomiswave
+ngbcj	NeoGeo Battle Coliseum (Japan)	ngbc	atomiswave
 ngdup23a	Naomi DIMM Firmware Updater (2.13) (GDS-0023A)		naomi
 ngdup23c	Naomi DIMM Firmware Updater (2.17) (GDS-0023C)		naomi
 ngdup23e	Naomi DIMM Firmware Updater (3.17) (GDS-0023E)		naomi
@@ -191,7 +191,7 @@ otrigger	OutTrigger		naomi
 pjustic	Project Justice / Moero! Justice Gakuen (Rev B)		naomi
 pjustica	Project Justice / Moero! Justice Gakuen (Rev A)	pjustic	naomi
 pokasuka	Pokasuka Ghost! (Japan)	manicpnc	naomi
-prem11	Premier Eleven (prototype)		naomi
+prem11	Premier Eleven (prototype)		atomiswave
 pstone	Power Stone		naomi
 pstone2	Power Stone 2		naomi
 pstone2b	Power Stone 2 (bootleg)	pstone2	naomi
@@ -205,20 +205,20 @@ quizqgd	Quiz Keitai Q mode (GDL-0017)		naomi
 radirgy	Radirgy (Japan, Rev A) (GDL-0032A)		naomi
 radirgyn	Radirgy Noa (Japan)		naomi
 radirgyo	Radirgy (Japan) (GDL-0032)	radirgy	naomi
-rangrmsn	Ranger Mission		naomi
+rangrmsn	Ranger Mission		atomiswave
 rhytngk	Rhythm Tengoku (Japan)		naomi
 ringout	Ring Out 4x4 (Rev A)		naomi
 ringouto	Ring Out 4x4	ringout	naomi
-rumblef	The Rumble Fish		naomi
-rumblef2	The Rumble Fish 2		naomi
-rumblefp	The Rumble Fish (prototype)	rumblef	naomi
-rumblf2p	The Rumble Fish 2 (prototype)	rumblef2	naomi
-salmankt	Net@Select: Salaryman Kintaro		naomi
+rumblef	The Rumble Fish		atomiswave
+rumblef2	The Rumble Fish 2		atomiswave
+rumblefp	The Rumble Fish (prototype)	rumblef	atomiswave
+rumblf2p	The Rumble Fish 2 (prototype)	rumblef2	atomiswave
+salmankt	Net@Select: Salaryman Kintaro		atomiswave
 samba	Samba De Amigo (Rev B)		naomi
 samba2k	Samba de Amigo ver. 2000 (Japan)		naomi
 sambaa	Samba De Amigo (Rev A)	samba	naomi
 sambap	Samba De Amigo (USA, prototype)	samba	naomi
-samsptk	Samurai Spirits Tenkaichi Kenkakuden		naomi
+samsptk	Samurai Spirits Tenkaichi Kenkakuden		atomiswave
 senko	Senko no Ronde (Japan, Rev A) (GDL-0030A)		naomi
 senkoo	Senko no Ronde (Japan) (GDL-0030)	senko	naomi
 senkosp	Senko no Ronde Special (Export, Japan) (GDL-0038)		naomi
@@ -261,14 +261,14 @@ soulsurf	Soul Surfer (Rev A)		naomi
 spawn	Spawn: In the Demon's Hand (Rev B)		naomi
 spkrbtl	Spikers Battle (GDS-0005)		naomi
 sprtjam	Sports Jam (GDS-0003)		naomi
-sprtshot	Sports Shooting USA		naomi
+sprtshot	Sports Shooting USA		atomiswave
 ss2005	Super Shanghai 2005 (Japan, Rev A) (GDL-0031A)		naomi
 ss2005o	Super Shanghai 2005 (Japan) (GDL-0031)	ss2005	naomi
 sstrkfgt	Sega Strike Fighter (Rev A)		naomi
 sstrkfgta	Sega Strike Fighter (Rev A, no training mode)	sstrkfgt	naomi
 starseek	Doki Doki Idol Star Seeker (GDL-0005)		naomi
 suchie3	Idol Janshi Suchie-Pai 3 (Japan)		naomi
-sushibar	Sushi Bar / Toretore! Sushi		naomi
+sushibar	Sushi Bar / Toretore! Sushi		atomiswave
 takoron	Noukone Puzzle Takoron (Japan) (GDL-0042)		naomi
 tduno	Touch de Uno! / Unou Nouryoku Check Machine (Japan)		naomi
 tduno2	Touch de Uno! 2 (Japan)		naomi
@@ -296,7 +296,7 @@ vf4o	Virtua Fighter 4 (GDS-0012)	vf4	naomi
 vf4tuned	Virtua Fighter 4: Final Tuned (Ver. B) (GDS-0036F)		naomi
 vf4tuneda	Virtua Fighter 4: Final Tuned (Rev A) (GDS-0036A)	vf4tuned	naomi
 vf4tunedd	Virtua Fighter 4: Final Tuned (Ver. A) (GDS-0036D)	vf4tuned	naomi
-vfurlong	Net@Select: Horse Racing - Victory Furlong		naomi
+vfurlong	Net@Select: Horse Racing - Victory Furlong		atomiswave
 virnba	Virtua NBA (USA)		naomi
 virnbao	Virtua NBA	virnba	naomi
 virnbap	Virtua NBA (prototype)	virnba	naomi
@@ -311,7 +311,7 @@ vtenis2c	Virtua Tennis 2 / Power Smash 2 (Rev A)		naomi
 vtennis	Virtua Tennis / Power Smash		naomi
 vtennis2	Virtua Tennis 2 / Power Smash 2 (Rev A) (GDS-0015A)		naomi
 vtennisg	Virtua Tennis / Power Smash (GDS-0011)		naomi
-waidrive	WaiWai Drive		naomi
+waidrive	WaiWai Drive		atomiswave
 wccf116	World Club Champion Football Serie A 2001-2002 Ver.2 (Japan) (CDP-10001C)		naomi
 wccf1dup	World Club Champion Football Serie A 2001-2002 DIMM FIRM Ver.3.03 (CDP-10003)		naomi
 wccf212e	World Club Champion Football Serie A 2002-2003 Ver.2.12 (Italy) (CDV-10002)		naomi
@@ -334,8 +334,8 @@ wrungp	Wave Runner GP		naomi
 wrungpo	Wave Runner GP (USA, Rev A)	wrungp	naomi
 wsbbgd	World Series Baseball / Super Major League (GDS-0010)		naomi
 wwfroyal	WWF Royal Rumble		naomi
-xtrmhnt2	Extreme Hunting 2		naomi
-xtrmhunt	Extreme Hunting		naomi
+xtrmhnt2	Extreme Hunting 2		atomiswave
+xtrmhunt	Extreme Hunting		atomiswave
 zerogu2	Zero Gunner 2		naomi
 zombrvn	Zombie Revenge (Rev A)		naomi
 zombrvne	Zombie Revenge (Export)	zombrvn	naomi

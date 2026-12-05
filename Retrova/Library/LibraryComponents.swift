@@ -81,10 +81,11 @@ enum FolderName {
 extension Console {
     var maker: String {
         switch self {
-        case .dreamcast, .naomi, .megadrive, .segacd, .sega32x, .mastersystem, .gamegear: return "Sega"
+        case .dreamcast, .naomi, .megadrive, .genesis, .segacd, .megacd, .sega32x, .mastersystem, .gamegear: return "Sega"
+        case .atomiswave: return "Sammy"
         case .ps1, .ps2, .psp: return "Sony"
-        case .snes, .nes, .gba, .gbc, .gb, .n64, .nds, .gamecube, .wii: return "Nintendo"
-        case .pcengine, .pcenginecd: return "NEC"
+        case .snes, .sfc, .nes, .famicom, .fds, .gba, .gbc, .gb, .n64, .nds, .gamecube, .wii: return "Nintendo"
+        case .pcengine, .tg16, .supergrafx, .pcenginecd, .tgcd: return "NEC"
         case .neogeo: return "SNK"
         case .cps1, .cps2, .cps3: return "Capcom"
         case .arcade: return "Arcade"
@@ -114,11 +115,20 @@ extension Console {
         case .arcade: return "FinalBurn Neo"
         case .psp: return "2004"
         case .nds: return "2004"
-        case .nes: return "1983"
-        case .segacd: return "1991"
+        case .nes: return "1985"
+        case .famicom: return "1983"
+        case .fds: return "1986"
+        case .sfc: return "1990"
+        case .genesis: return "1989"
+        case .segacd: return "1992"
+        case .megacd: return "1991"
         case .sega32x: return "1994"
         case .pcengine: return "1987"
+        case .tg16: return "1989"
+        case .supergrafx: return "1989"
         case .pcenginecd: return "1988"
+        case .tgcd: return "1989"
+        case .atomiswave: return "2003"
         }
     }
 
@@ -147,10 +157,19 @@ extension Console {
         case .psp: return "PSP"
         case .nds: return "DS"
         case .nes: return "NES"
-        case .segacd: return "Mega-CD"
+        case .segacd: return "Sega CD"
+        case .megacd: return "Mega-CD"
         case .sega32x: return "32X"
         case .pcengine: return "PC Engine"
         case .pcenginecd: return "PCE CD"
+        case .famicom: return "Famicom"
+        case .fds: return "FDS"
+        case .sfc: return "Super Famicom"
+        case .genesis: return "Genesis"
+        case .tg16: return "TG-16"
+        case .supergrafx: return "SuperGrafx"
+        case .tgcd: return "TG-CD"
+        case .atomiswave: return "Atomiswave"
         }
     }
 }

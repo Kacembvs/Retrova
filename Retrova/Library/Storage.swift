@@ -186,7 +186,14 @@ enum Storage {
     /// BIOS présents pour une console (noms de fichiers)
     static func biosFiles(for console: Console) -> [String] {
         func has(_ name: String) -> Bool { fm.fileExists(atPath: bios.appendingPathComponent(name).path) }
+        // Consoles sœurs : BIOS de leur machine, sauf le Famicom Disk System et l'Atomiswave qui ont le leur
         switch console {
+        case .fds: return has("disksys.rom") ? ["disksys.rom"] : []
+        case .atomiswave: return has("awbios.zip") ? ["awbios.zip"] : []
+        case .naomi: return ["naomi.zip", "naomi2.zip", "naomigd.zip"].filter(has)
+        default: break
+        }
+        switch console.hardware {
         case .dreamcast: return has("dc_boot.bin") ? ["dc_boot.bin"] : []
         case .ps1: return ps1BIOSFiles
         case .gba: return ["gba_bios.bin", "gb_bios.bin", "gbc_bios.bin"].filter(has)
@@ -194,7 +201,6 @@ enum Storage {
         case .segacd: return segaCDBIOSNames.filter(has)
         case .pcenginecd: return has("syscard3.pce") ? ["syscard3.pce"] : []
         case .nds: return ["bios7.bin", "bios9.bin", "firmware.bin"].filter(has)
-        case .naomi: return ["naomi.zip", "naomi2.zip", "awbios.zip", "naomigd.zip"].filter(has)
         case .gamecube:
             return ["USA", "EUR", "JAP"].filter { fm.fileExists(atPath: gameCubeIPLURL(region: $0).path) }.map { "IPL \($0)" }
         case .ps2:
@@ -218,8 +224,10 @@ enum Storage {
         // GameCube / Wii : Dolphin démarre les jeux sans BIOS (celui de la GameCube ne sert qu'à son intro)
         if console == .gamecube || console == .wii { return true }
         // DS : melonDS démarre aussi sans BIOS (BIOS libres intégrés), mais les vrais sont conseillés
+        // Famicom Disk System : FCEUmm a besoin de disksys.rom, contrairement aux cartouches Famicom / NES
+        if console == .fds { return false }
         return [.snes, .nes, .megadrive, .sega32x, .mastersystem, .gamegear, .pcengine, .gb, .gbc, .n64, .psp,
-                .cps1, .cps2, .cps3, .arcade].contains(console)
+                .cps1, .cps2, .cps3, .arcade].contains(console.hardware)
     }
 
     static var hasBIOS: Bool {
