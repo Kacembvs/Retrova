@@ -39,6 +39,7 @@ enum BIOSScanner {
         if lower == "dc_boot.bin" || lower == "dc_flash.bin" { return Known(console: .dreamcast, name: lower) }
         if ["gba_bios.bin", "gb_bios.bin", "gbc_bios.bin", "sgb_bios.bin"].contains(lower) { return Known(console: .gba, name: lower) }
         if Storage.ps1BIOSNames.contains(lower) { return Known(console: .ps1, name: lower) }
+        if Storage.gameCubeIPLs[lower] != nil { return Known(console: .gamecube, name: lower) }
         return nil
     }
 
@@ -77,9 +78,15 @@ enum BIOSScanner {
 
         func store(_ file: URL, as target: Known) {
             // PS2 : rangé là où le moteur ARMSX2 intégré le cherche (Documents/PS2/bios)
-            let folder = target.console == .ps2 ? PS2Kit.biosDirectory : Storage.bios
-            try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
-            let destination = folder.appendingPathComponent(target.name)
+            // GameCube : GC/<région>/IPL.bin dans les données de Dolphin
+            let destination: URL
+            if target.console == .gamecube, let region = Storage.gameCubeIPLs[target.name] {
+                destination = Storage.gameCubeIPLURL(region: region)
+            } else {
+                let folder = target.console == .ps2 ? PS2Kit.biosDirectory : Storage.bios
+                destination = folder.appendingPathComponent(target.name)
+            }
+            try? fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? fm.removeItem(at: destination)
             if (try? fm.copyItem(at: file, to: destination)) != nil {
                 found[target.console, default: []].insert(target.name)
@@ -96,7 +103,8 @@ enum BIOSScanner {
                 progress("Recherche des BIOS… \(index + 1)/\(files.count)")
 
                 // 1. Nom exact (naomi.zip, awbios.zip, neogeo.zip, dc_boot.bin, scph5501.bin…)
-                if let target = byName(lower), size <= 64_000_000 {
+                if let target = byName(lower), size <= 64_000_000,
+                   target.console != .gamecube || size == Storage.gameCubeIPLSize {
                     if CloudFile.isInCloud(file) { try? CloudFile.download(file, cancellation: cancellation) }
                     store(file, as: target)
                     continue

@@ -46,8 +46,13 @@ struct Game: Identifiable, Hashable, Codable {
         if console.keepsArchives, let full = ArcadeTitles.shared.title(for: url.deletingPathExtension().lastPathComponent.lowercased()) {
             return Self.clean(full.components(separatedBy: " / ").first ?? full)
         }
-        return Self.clean(url.deletingPathExtension().lastPathComponent)
+        var base = url.deletingPathExtension().lastPathComponent
+        // « Jeu.nkit.rvz » / « Jeu.nkit.iso » : NKit est un format de réduction, pas une partie du titre
+        if base.lowercased().hasSuffix(nkitSuffix) { base = String(base.dropLast(nkitSuffix.count)) }
+        return Self.clean(base)
     }
+
+    private static let nkitSuffix = ".nkit"
 
     /// Titre sans numéro de rangement : « 0001 Sonic kid 3 » → « Sonic kid 3 »,
     /// « 349 RPG Final Fantasy 5 » → « Final Fantasy 5 », « 001 - Super Mario Bros. 3 » → « Super Mario Bros. 3 »

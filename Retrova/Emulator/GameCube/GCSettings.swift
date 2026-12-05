@@ -44,13 +44,18 @@ enum GCSettings {
                             SettingOption(value: "0", label: "Comme la console"),
                             SettingOption(value: "2", label: "Lissé partout")
                           ], defaultValue: "0", prefix: prefix),
+        ] + (console == .gamecube ? [
+            // Intro de la GameCube : seulement avec le BIOS (IPL) de la région du jeu ; sinon Dolphin la saute
+            EngineSetting(id: "skipIntro", group: .messages, title: "Passer l'intro de la GameCube", icon: "forward.end", file: main,
+                          section: "Core", key: "SkipIPL", kind: .bool, defaultValue: on, onValue: on, offValue: off, prefix: prefix)
+        ] : []) + [
             EngineSetting(id: "osdMessages", group: .messages, title: "Messages de Dolphin en jeu", icon: "text.bubble", file: main,
                           section: "Interface", key: "OnScreenDisplayMessages", kind: .bool, defaultValue: on,
                           onValue: on, offValue: off, prefix: prefix)
         ], footers: [
             .image: "Rendu CRT : télé cathodique d'époque (masque de phosphores, lignes de balayage, légère courbure). Valeurs d'origine de Dolphin tant que tu n'y touches pas. Appliquées tout de suite, même en jeu. Définition : « Native » garde l'image de la console (640 × 480 environ) ; ×2 (≈ 720p), ×3 (≈ 1080p) et ×4 la multiplient, plus belle mais plus lourde. Correctifs écran large : force le 16:9 dans les jeux en 4:3 (à combiner avec le format 16:9), au prix de défauts sur les bords dans certains jeux. Filtrage : « Comme la console » est le plus fidèle.",
             .speed: "Vraie vitesse : 50 ou 60 images/s selon le jeu (PAL ou NTSC), comme sur la console. Pour vérifier : Réglages › Affichage en jeu › Afficher les statistiques, puis regarde « vitesse … % » en jeu (100 % = vitesse réelle).",
-            .messages: "Messages de Dolphin : courtes infos en anglais en haut à gauche (état sauvegardé, carte mémoire…)."
+            .messages: (console == .gamecube ? "Intro de la GameCube : le cube et le logo au lancement ; il faut le BIOS (iplusa.bin, iplpal.bin ou ipl.bin) de la région du jeu, ajouté avec Réglages › BIOS. Sans BIOS, Dolphin démarre le jeu directement. " : "") + "Messages de Dolphin : courtes infos en anglais en haut à gauche (état sauvegardé, carte mémoire…)."
         ], render: { filter in
             [EngineValue(file: gfx, section: "Enhancements", key: "PostProcessingShader", kind: .string,
                          value: filter == "crt" ? crtShader : ""),

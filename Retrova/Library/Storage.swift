@@ -117,6 +117,15 @@ enum Storage {
         return false
     }
 
+    /// BIOS de la GameCube (IPL, 2 Mio), facultatif : il ne sert qu'à l'intro de la console. Nom courant → région
+    /// du dossier où Dolphin le cherche (Documents/GameCube/GC/<région>/IPL.bin)
+    static let gameCubeIPLs = ["iplusa.bin": "USA", "iplpal.bin": "EUR", "ipl.bin": "JAP"]
+    static let gameCubeIPLSize = 2_097_152
+
+    static func gameCubeIPLURL(region: String) -> URL {
+        GCKit.userDirectory.appendingPathComponent("GC/\(region)/IPL.bin")
+    }
+
     /// Taille d'un BIOS PS2 (ROM de 4 Mio)
     static let ps2BIOSSize = 4_194_304
     /// En-tête du répertoire interne d'une ROM PS2 (ROMDIR), dont la première entrée s'appelle « RESET »
@@ -150,6 +159,8 @@ enum Storage {
         case .gba: return ["gba_bios.bin", "gb_bios.bin", "gbc_bios.bin"].filter(has)
         case .neogeo: return has("neogeo.zip") ? ["neogeo.zip"] : []
         case .naomi: return ["naomi.zip", "naomi2.zip", "awbios.zip", "naomigd.zip"].filter(has)
+        case .gamecube:
+            return gameCubeIPLs.filter { fm.fileExists(atPath: gameCubeIPLURL(region: $0.value).path) }.keys.sorted()
         case .ps2:
             let folder = PS2Kit.biosDirectory
             return ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? [])
@@ -162,6 +173,8 @@ enum Storage {
     /// Consoles qui n'ont besoin d'aucun BIOS dans Rétrova (PS2 : seul ARMSX2 intégré en demande un)
     static func needsNoBIOS(_ console: Console) -> Bool {
         if console == .ps2 { return console.core?.runsInPS2Kit != true }
+        // GameCube / Wii : Dolphin démarre les jeux sans BIOS (celui de la GameCube ne sert qu'à son intro)
+        if console == .gamecube || console == .wii { return true }
         return [.snes, .megadrive, .mastersystem, .gamegear, .gb, .gbc, .cps1, .cps2, .cps3, .arcade].contains(console)
     }
 
