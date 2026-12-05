@@ -91,7 +91,7 @@ final class BuiltInJIT: ObservableObject {
     var unavailableReason: String? {
         if #unavailable(iOS 17.4) { return "Le JIT intégré demande iOS 17.4 ou plus récent." }
         if Self.inLiveContainer { return "Le JIT intégré ne fonctionne pas dans LiveContainer : choisis StikDebug." }
-        if !Self.helperInstalled { return "L'extension JIT de Rétrova est absente de cette version." }
+        if !Self.helperInstalled { return "L'extension « Rétrova JIT » n'est pas installée (retirée par AltStore). Rétrova passe par StikDebug. Pour le JIT intégré, réinstalle Rétrova en gardant les extensions (« Keep App Extensions »)." }
         return nil
     }
 

@@ -204,7 +204,12 @@ final class AppRouter: ObservableObject {
     /// Intégré : fenêtre d'attente, puis le jeu se lance tout seul dès que le JIT est actif.
     func activateJIT(then game: Game? = nil) {
         let jit = BuiltInJIT.shared
-        guard jit.method == .builtIn else { enableJITWithStikDebug(); return }
+        // Extension JIT retirée à l'installation (AltStore « Remove App Extensions ») ou LiveContainer :
+        // on garde l'ancien fonctionnement par StikDebug au lieu d'afficher une erreur
+        guard jit.method == .builtIn, BuiltInJIT.helperInstalled, !BuiltInJIT.inLiveContainer else {
+            enableJITWithStikDebug()
+            return
+        }
         jitActivation = JITActivation(game: game)
         jit.enable { [weak self] ok in
             guard let self else { return }
