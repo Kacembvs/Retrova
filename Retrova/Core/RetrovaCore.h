@@ -36,6 +36,9 @@ typedef NS_ENUM(NSInteger, RetrovaJITScriptStatus) {
     RetrovaJITScriptLegacy          // script legacy.js au lieu de universal.js
 };
 RetrovaJITScriptStatus RetrovaCheckJITScript(void);
+/// Le JIT est-il utilisable MAINTENANT ? Débogueur attaché et, sur iOS 26+, script universal.js encore actif
+/// (vérification sans cache : un moteur peut avoir détaché le script). À appeler avant de lancer un moteur.
+BOOL RetrovaJITScriptResponds(void);
 /// Message à montrer pour un statut en erreur (nil si tout va bien)
 NSString *_Nullable RetrovaJITScriptMessage(RetrovaJITScriptStatus status);
 

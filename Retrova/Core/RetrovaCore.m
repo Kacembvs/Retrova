@@ -111,6 +111,25 @@ static RetrovaJITProbe probeTXMJIT(void)
     return cached;
 }
 
+BOOL RetrovaJITScriptResponds(void)
+{
+    if (!RetrovaIsJITEnabled()) return NO;
+    if (RetrovaIOSMajorVersion() < 26) return YES;
+    // Même test que probeTXMJIT, mais sans cache : ARMSX2 « détache » le script après avoir préparé sa
+    // zone de code ; le débogueur reste marqué (CS_DEBUGGED) alors que plus personne ne sert les demandes.
+    // Le moteur suivant (Dreamcast, GameCube) planterait sur sa demande de zone : on le vérifie avant.
+    struct sigaction sa, old;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = probeTrapHandler;
+    sa.sa_flags = SA_SIGINFO;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGTRAP, &sa, &old);
+    gTrapHit = 0;
+    void *region = probePrepareRegion(NULL, 0x4000);
+    sigaction(SIGTRAP, &old, NULL);
+    return !gTrapHit && region != NULL && (uintptr_t)region != 0xE0000069;
+}
+
 RetrovaJITScriptStatus RetrovaCheckJITScript(void)
 {
     switch (probeTXMJIT()) {

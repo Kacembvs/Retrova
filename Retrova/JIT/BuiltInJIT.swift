@@ -49,6 +49,8 @@ final class BuiltInJIT: ObservableObject {
     private enum Tuning {
         /// Intervalle de vérification du débogueur pendant l'activation
         static let pollInterval: TimeInterval = 0.25
+        /// Intervalle minimal entre deux tests du script JIT
+        static let scriptProbeInterval: TimeInterval = 0.5
         /// Délai maximal d'activation, et délai allongé pendant le premier téléchargement de l'image développeur
         static let timeout: TimeInterval = 45
         static let downloadTimeout: TimeInterval = 300
@@ -63,6 +65,7 @@ final class BuiltInJIT: ObservableObject {
     private var pollTimer: Timer?
     private var deadline = Date()
     private var downloading = false
+    private var lastScriptProbe = Date.distantPast
 
     private init() {
         let defaults = UserDefaults.standard
@@ -135,7 +138,7 @@ final class BuiltInJIT: ObservableObject {
 
     /// Active le JIT pour ce processus. `completion(true)` dès que le débogueur est attaché.
     func enable(completion: @escaping (Bool) -> Void) {
-        if RetrovaIsJITEnabled() { phase = .ready; completion(true); return }
+        if RetrovaJITScriptResponds() { phase = .ready; completion(true); return }
         if let problem = preflightProblem() { phase = .failed(problem); completion(false); return }
         guard !isWorking else { return }
         guard let pairing = try? Data(contentsOf: Self.pairingURL) else {
@@ -219,13 +222,26 @@ final class BuiltInJIT: ObservableObject {
     }
 
     private func poll() {
-        if RetrovaIsJITEnabled() {
+        // Prêt quand le débogueur est attaché ET que le script répond (sinon le moteur démarrerait trop tôt
+        // et passerait en mode lent, « Recompiler is not enabled »). Le test du script n'est fait qu'une
+        // fois le débogueur attaché, et pas plus d'une fois toutes les demi-secondes.
+        guard RetrovaIsJITEnabled() else { checkDeadline(); return }
+        let now = Date()
+        guard now.timeIntervalSince(lastScriptProbe) >= Tuning.scriptProbeInterval else { return }
+        lastScriptProbe = now
+        if RetrovaJITScriptResponds() {
             stopPolling()
             phase = .ready
             let callback = completion
             completion = nil
             callback?(true)
-        } else if Date() > deadline {
+        } else {
+            checkDeadline()
+        }
+    }
+
+    private func checkDeadline() {
+        if Date() > deadline {
             fail("Le JIT ne s'est pas activé à temps. Vérifie que LocalDevVPN est connecté et que tu es en Wi-Fi (ou en mode avion).")
         }
     }
@@ -266,8 +282,9 @@ final class BuiltInJIT: ObservableObject {
     }
 
     fileprivate func received(finished ok: Bool, error: String?) {
-        // Le script s'arrête quand le moteur a fini ses demandes : seul un échec avant l'activation compte
-        guard !ok, !RetrovaIsJITEnabled() else { return }
+        // Le script s'arrête quand un moteur le détache (ARMSX2 après sa zone de code) : rien à signaler,
+        // il sera rattaché au prochain lancement qui en a besoin. Seul un échec pendant l'activation compte.
+        guard !ok, isWorking else { return }
         fail(Self.explain(error))
     }
 
