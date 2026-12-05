@@ -23,6 +23,7 @@ struct ConsoleSettingsPage: View {
     @AppStorage(SettingKey.pgxp) private var pgxp = true
     @AppStorage(SettingKey.armsx2Host) private var armsx2Host = EmulatorCore.armsx2Host?.rawValue ?? ""
     @AppStorage(SettingKey.ps2BIOS) private var ps2BIOS = ""
+    @AppStorage private var bootSequence: Bool
     /// Les réglages des moteurs intégrés sont lus dans UserDefaults : ce compteur redessine la page quand l'un change
     @State private var engineRevision = 0
 
@@ -31,6 +32,7 @@ struct ConsoleSettingsPage: View {
         _filter = AppStorage(wrappedValue: Self.defaultFilter(console), SettingKey.filter(console))
         _touchStick = AppStorage(wrappedValue: TouchLayout.defaultStick(console), SettingKey.touchStick(console))
         _coreRaw = AppStorage(wrappedValue: console.core?.rawValue ?? "", Console.coreKey(console))
+        _bootSequence = AppStorage(wrappedValue: true, BootRig.settingKey(console))
     }
 
     static func defaultFilter(_ console: Console) -> String {
@@ -134,6 +136,7 @@ struct ConsoleSettingsPage: View {
     private func resetConsoleSettings() {
         filter = Self.defaultFilter(console)
         touchStick = TouchLayout.defaultStick(console)
+        bootSequence = true
         // Moteur conseillé, puis rendu et options de chaque moteur installé pour cette console
         if let recommended = console.installedCores.first { coreRaw = recommended.rawValue }
         for core in console.installedCores {
@@ -279,14 +282,23 @@ struct ConsoleSettingsPage: View {
                                     engine.resetToDefaults()
                                     filter = ConsoleSettingsPage.defaultFilter(console)
                                     touchStick = TouchLayout.defaultStick(console)
+                                    bootSequence = true
                                     engineRevision += 1
                                 })
         return [
             SettingSection(id: "engineImage", title: "Image", footer: engine.footers[.image],
                            items: [renderItem] + engineItems(engine, .image)),
             section(.speed, id: "engineSpeed", title: "Vitesse"),
-            section(.messages, id: "engineMessages", title: "Démarrage et messages", extra: [reset])
+            section(.messages, id: "engineMessages", title: "Démarrage et messages", extra: bootItems + [reset])
         ].compactMap { $0 }
+    }
+
+    /// Séquence de démarrage de la console réelle (consoles qui en ont une)
+    private var bootItems: [SettingItem] {
+        guard BootRig.supports(console) else { return [] }
+        return [SettingItem(id: "bootSequence", title: "Séquence de démarrage",
+                            subtitle: "Le disque du jeu entre dans la console, puis Power et le vrai BIOS",
+                            icon: "opticaldisc", kind: .toggle($bootSequence))]
     }
 
     /// Rendu à l'écran : le même choix pour toutes les consoles (moteurs intégrés compris)

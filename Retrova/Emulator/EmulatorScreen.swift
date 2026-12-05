@@ -48,14 +48,29 @@ struct EmulatorScreen: View {
     @EnvironmentObject private var library: GameLibrary
     private let statsTimer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
+    /// Séquence de démarrage (console réelle) : jouée avant le moteur, qui ne démarre qu'à « Power »
+    private enum BootStage { case ritual, powered, done }
+    @State private var bootStage: BootStage
+    @State private var bootSkip = 0
+    private let bootRig: BootRig?
+
+    init(game: Game) {
+        self.game = game
+        let rig = BootRig.shouldPlay(for: game) ? BootRig.load(for: game.console) : nil
+        bootRig = rig
+        _bootStage = State(initialValue: rig == nil ? .done : .ritual)
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            EmulatorContainer(game: game, session: session)
-                .id(runID)
-                .ignoresSafeArea()
+            if bootStage != .ritual {
+                EmulatorContainer(game: game, session: session)
+                    .id(runID)
+                    .ignoresSafeArea()
+            }
 
-            if !session.started && session.error == nil {
+            if bootStage == .done && !session.started && session.error == nil {
                 VStack(spacing: 12) {
                     ProgressView().tint(.white)
                     Text("Démarrage de \(game.title)…").foregroundStyle(.secondary)
@@ -87,7 +102,7 @@ struct EmulatorScreen: View {
                     .onTapGesture { gamepads.usingController = false; revealHUD() }
             }
 
-            if showControls && !gamepads.usingController && session.error == nil {
+            if showControls && !gamepads.usingController && session.error == nil && bootStage == .done {
                 TouchControlsView(console: game.console)
             }
 
@@ -110,7 +125,7 @@ struct EmulatorScreen: View {
             }
 
             // Barre du haut centrée (pause, avance rapide, réglages) : masquée automatiquement en jeu
-            if showHUD {
+            if showHUD && bootStage == .done {
             VStack {
                 HStack(spacing: 10) {
                     Button { openMenu() } label: {
@@ -143,6 +158,14 @@ struct EmulatorScreen: View {
             .transition(.opacity)
             }
 
+            // Séquence de démarrage : la console réelle, au-dessus de l'émulateur jusqu'à ce qu'il tourne
+            if bootStage != .done, let rig = bootRig {
+                BootSequenceView(game: game, rig: rig, engineStarted: session.started, skipRequest: bootSkip,
+                                 onPower: { bootStage = .powered },
+                                 onFinished: { bootStage = .done; revealHUD() })
+                    .transition(.opacity)
+            }
+
             if let toast = session.toast {
                 Text(toast)
                     .font(.subheadline.weight(.semibold))
@@ -171,7 +194,7 @@ struct EmulatorScreen: View {
             .onDisappear { session.controller?.resumeEmulation() }
         }
         .onAppear {
-            sessionStart = Date(); revealHUD(); gamepads.playing = game.console
+            sessionStart = Date(); revealHUD(); gamepads.playing = overlayOpen ? nil : game.console
             // Manette connectée au lancement : on part sur elle ; un toucher rend la manette tactile
             gamepads.usingController = gamepads.connectedName != nil
         }
@@ -206,7 +229,7 @@ struct EmulatorScreen: View {
     // MARK: Menu pause
 
     /// Une fenêtre couvre le jeu : la manette pilote l'interface, plus le jeu
-    private var overlayOpen: Bool { showMenu || showSettings || slotsMode != nil }
+    private var overlayOpen: Bool { showMenu || showSettings || slotsMode != nil || bootStage == .ritual }
 
     private func openMenu() {
         session.controller?.pauseEmulation()
@@ -223,6 +246,15 @@ struct EmulatorScreen: View {
 
     /// Manette : Home ouvre le menu ; menu ouvert, haut / bas / A / B le pilotent
     private func handle(_ command: NavCommand) {
+        // Séquence de démarrage : A saute à « Power », B revient à la bibliothèque
+        if bootStage == .ritual {
+            switch command {
+            case .confirm: bootSkip += 1
+            case .back: quit()
+            default: break
+            }
+            return
+        }
         // Fenêtre de réglages ou d'états : B la referme
         if showSettings {
             SettingsNavigator.active?.handle(command)
