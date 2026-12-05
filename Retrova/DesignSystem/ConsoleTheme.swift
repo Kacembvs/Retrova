@@ -55,6 +55,28 @@ extension Console {
     /// Ton principal de la console (lueurs, focus de la page console)
     var primaryColor: Color { colors[0] }
 
+    /// Couleur dominante des cartes du carrousel, d'après le constructeur : Sony bleu nuit, Sega bleu électrique,
+    /// Nintendo gris, violet ou rouge selon la console, Atari orange foncé. Une couleur d'accent donnée dans
+    /// assets/consoles.json (ou Thèmes/consoles.json) passe avant.
+    @MainActor var cardColors: [Color] {
+        if let accent = ConsoleArt.shared.accent(self) { return [accent, Color(red: 0.02, green: 0.03, blue: 0.12)] }
+        switch self {
+        case .ps1, .ps2, .psp:
+            return [Color(red: 0.07, green: 0.13, blue: 0.40), Color(red: 0.02, green: 0.03, blue: 0.12)]
+        case .dreamcast, .naomi, .megadrive, .segacd, .sega32x, .mastersystem, .gamegear:
+            return [Color(red: 0.00, green: 0.40, blue: 1.00), Color(red: 0.00, green: 0.09, blue: 0.30)]
+        case .gamecube, .gba, .snes:
+            return [Color(red: 0.36, green: 0.25, blue: 0.68), Color(red: 0.10, green: 0.06, blue: 0.22)]
+        case .nes, .n64:
+            return [Color(red: 0.76, green: 0.09, blue: 0.12), Color(red: 0.17, green: 0.03, blue: 0.04)]
+        case .gb, .gbc, .nds, .wii:
+            return [Color(white: 0.56), Color(white: 0.16)]
+        default:
+            if maker == "Atari" { return [Color(red: 0.77, green: 0.32, blue: 0.04), Color(red: 0.23, green: 0.08, blue: 0.01)] }
+            return colors
+        }
+    }
+
     /// Dégradé de la console (cartes, vignettes sans jaquette)
     var gradient: LinearGradient {
         LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)

@@ -155,28 +155,35 @@ extension Console {
     }
 }
 
-/// Emblème de console : ton propre logo s'il est dans Fichiers › Rétrova › Thèmes › logos
-/// (psx.png, snes.png…), sinon un emblème typographique aux couleurs de la console.
+/// Emblème de console : le vrai logo de la console (Thèmes › logos du joueur, sinon assets/logos/consoles de
+/// l'app), proportions d'origine. Sans logo seulement, un emblème générique aux couleurs de la console.
 struct ConsoleEmblem: View {
     let console: Console
     var height: CGFloat = 24
+    @ObservedObject private var art = ConsoleArt.shared
 
     var body: some View {
-        if let image = Storage.customLogo(for: console) {
-            Image(uiImage: image).resizable().scaledToFit().frame(height: height)
-        } else {
-            HStack(spacing: height * 0.22) {
-                Image(systemName: console.symbol)
-                    .font(.system(size: height * 0.62, weight: .bold))
-                Text(console.shortName)
-                    .font(.system(size: height * 0.68, weight: .black, design: .rounded))
-                    .tracking(height * 0.02)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+        Group {
+            if let image = art.logos[console] {
+                Image(uiImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit).frame(height: height)
+                    .accessibilityLabel(console.name)
+            } else if let image = Storage.customLogo(for: console) {
+                Image(uiImage: image).resizable().scaledToFit().frame(height: height)
+            } else {
+                HStack(spacing: height * 0.22) {
+                    Image(systemName: console.symbol)
+                        .font(.system(size: height * 0.62, weight: .bold))
+                    Text(console.shortName)
+                        .font(.system(size: height * 0.68, weight: .black, design: .rounded))
+                        .tracking(height * 0.02)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+                .foregroundStyle(LinearGradient(colors: [.white, console.colors[0].opacity(0.95)],
+                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(height: height)
             }
-            .foregroundStyle(LinearGradient(colors: [.white, console.colors[0].opacity(0.95)],
-                                             startPoint: .topLeading, endPoint: .bottomTrailing))
-            .frame(height: height)
         }
+        .onAppear { art.load(console) }
     }
 }

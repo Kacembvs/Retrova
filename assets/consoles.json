@@ -1,0 +1,184 @@
+[
+  {
+    "id": "dreamcast",
+    "name": "Dreamcast",
+    "logo": "assets/logos/consoles/dreamcast.svg",
+    "heroBackground": "assets/backgrounds/dreamcast.webp",
+    "accentColor": null
+  },
+  {
+    "id": "ps1",
+    "name": "PlayStation",
+    "logo": "assets/logos/consoles/ps1.svg",
+    "heroBackground": "assets/backgrounds/ps1.webp",
+    "accentColor": null
+  },
+  {
+    "id": "ps2",
+    "name": "PlayStation 2",
+    "logo": "assets/logos/consoles/ps2.svg",
+    "heroBackground": "assets/backgrounds/ps2.webp",
+    "accentColor": "#0D2BFF"
+  },
+  {
+    "id": "psp",
+    "name": "PlayStation Portable",
+    "logo": "assets/logos/consoles/psp.svg",
+    "heroBackground": "assets/backgrounds/psp.webp",
+    "accentColor": null
+  },
+  {
+    "id": "gamecube",
+    "name": "Nintendo GameCube",
+    "logo": "assets/logos/consoles/gamecube.svg",
+    "heroBackground": "assets/backgrounds/gamecube.webp",
+    "accentColor": null
+  },
+  {
+    "id": "wii",
+    "name": "Wii",
+    "logo": "assets/logos/consoles/wii.svg",
+    "heroBackground": "assets/backgrounds/wii.webp",
+    "accentColor": null
+  },
+  {
+    "id": "n64",
+    "name": "Nintendo 64",
+    "logo": "assets/logos/consoles/n64.svg",
+    "heroBackground": "assets/backgrounds/n64.webp",
+    "accentColor": null
+  },
+  {
+    "id": "nds",
+    "name": "Nintendo DS",
+    "logo": "assets/logos/consoles/nds.svg",
+    "heroBackground": "assets/backgrounds/nds.webp",
+    "accentColor": null
+  },
+  {
+    "id": "snes",
+    "name": "Super Nintendo",
+    "logo": "assets/logos/consoles/snes.svg",
+    "heroBackground": "assets/backgrounds/snes.webp",
+    "accentColor": null
+  },
+  {
+    "id": "nes",
+    "name": "Nintendo Entertainment System",
+    "logo": "assets/logos/consoles/nes.svg",
+    "heroBackground": "assets/backgrounds/nes.webp",
+    "accentColor": null
+  },
+  {
+    "id": "megadrive",
+    "name": "Sega Mega Drive",
+    "logo": "assets/logos/consoles/megadrive.svg",
+    "heroBackground": "assets/backgrounds/megadrive.webp",
+    "accentColor": null
+  },
+  {
+    "id": "segacd",
+    "name": "Mega-CD",
+    "logo": "assets/logos/consoles/segacd.svg",
+    "heroBackground": "assets/backgrounds/segacd.webp",
+    "accentColor": null
+  },
+  {
+    "id": "sega32x",
+    "name": "32X",
+    "logo": "assets/logos/consoles/sega32x.svg",
+    "heroBackground": "assets/backgrounds/sega32x.webp",
+    "accentColor": null
+  },
+  {
+    "id": "mastersystem",
+    "name": "Master System",
+    "logo": "assets/logos/consoles/mastersystem.svg",
+    "heroBackground": "assets/backgrounds/mastersystem.webp",
+    "accentColor": null
+  },
+  {
+    "id": "gamegear",
+    "name": "Game Gear",
+    "logo": "assets/logos/consoles/gamegear.svg",
+    "heroBackground": "assets/backgrounds/gamegear.webp",
+    "accentColor": null
+  },
+  {
+    "id": "pcengine",
+    "name": "PC Engine",
+    "logo": "assets/logos/consoles/pcengine.svg",
+    "heroBackground": "assets/backgrounds/pcengine.webp",
+    "accentColor": null
+  },
+  {
+    "id": "pcenginecd",
+    "name": "PC Engine CD",
+    "logo": "assets/logos/consoles/pcenginecd.svg",
+    "heroBackground": "assets/backgrounds/pcenginecd.webp",
+    "accentColor": null
+  },
+  {
+    "id": "gba",
+    "name": "Game Boy Advance",
+    "logo": "assets/logos/consoles/gba.svg",
+    "heroBackground": "assets/backgrounds/gba.webp",
+    "accentColor": null
+  },
+  {
+    "id": "gbc",
+    "name": "Game Boy Color",
+    "logo": "assets/logos/consoles/gbc.svg",
+    "heroBackground": "assets/backgrounds/gbc.webp",
+    "accentColor": null
+  },
+  {
+    "id": "gb",
+    "name": "Game Boy",
+    "logo": "assets/logos/consoles/gb.svg",
+    "heroBackground": "assets/backgrounds/gb.webp",
+    "accentColor": null
+  },
+  {
+    "id": "neogeo",
+    "name": "Neo Geo",
+    "logo": "assets/logos/consoles/neogeo.svg",
+    "heroBackground": "assets/backgrounds/neogeo.webp",
+    "accentColor": null
+  },
+  {
+    "id": "cps1",
+    "name": "CPS-1",
+    "logo": "assets/logos/consoles/cps1.svg",
+    "heroBackground": "assets/backgrounds/cps1.webp",
+    "accentColor": null
+  },
+  {
+    "id": "cps2",
+    "name": "CPS-2",
+    "logo": "assets/logos/consoles/cps2.svg",
+    "heroBackground": "assets/backgrounds/cps2.webp",
+    "accentColor": null
+  },
+  {
+    "id": "cps3",
+    "name": "CPS-3",
+    "logo": "assets/logos/consoles/cps3.svg",
+    "heroBackground": "assets/backgrounds/cps3.webp",
+    "accentColor": null
+  },
+  {
+    "id": "naomi",
+    "name": "Naomi",
+    "logo": "assets/logos/consoles/naomi.svg",
+    "heroBackground": "assets/backgrounds/naomi.webp",
+    "accentColor": null
+  },
+  {
+    "id": "arcade",
+    "name": "Arcade",
+    "logo": "assets/logos/consoles/arcade.svg",
+    "heroBackground": "assets/backgrounds/arcade.webp",
+    "accentColor": null
+  }
+]

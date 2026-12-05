@@ -209,24 +209,48 @@ struct HomeView: View {
     }
 }
 
-/// Grande carte d'une console dans le carrousel
+/// Grande carte d'une console dans le carrousel : fond facultatif, couleur du constructeur, vrai logo de la console
+/// en grand et semi-transparent derrière, et en badge dans le coin inférieur gauche.
 struct SystemCard: View {
     let console: Console
     let count: Int
-    /// Grand pictogramme décoratif en filigrane
+    @ObservedObject private var art = ConsoleArt.shared
+    /// Filigrane : logo agrandi (proportions gardées), ou pictogramme générique s'il n'existe aucun logo
     private static let watermarkSize: CGFloat = 200
     private static let watermarkAngle: Double = -14
+    private static let watermarkOpacity: Double = 0.12
+    private static let backgroundDimming: Double = 0.55
 
     var body: some View {
         RoundedRectangle(cornerRadius: DS.Radius.hero)
-            .fill(LinearGradient(colors: console.colors + [Color.black.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .overlay(alignment: .topTrailing) {
-                Image(systemName: console.symbol)
-                    .font(.system(size: Self.watermarkSize, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.07))
-                    .rotationEffect(.degrees(Self.watermarkAngle))
-                    .offset(x: DS.Spacing.xxl + DS.Spacing.xs, y: -DS.Spacing.sm)
+            .fill(LinearGradient(colors: console.cardColors + [Color.black.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing))
+            .overlay {
+                if let hero = art.backgrounds[console] {
+                    Image(uiImage: hero).resizable().aspectRatio(contentMode: .fill)
+                        .overlay(Color.black.opacity(Self.backgroundDimming))
+                        .accessibilityHidden(true)
+                }
+            }
+            .overlay {
+                if let logo = art.logos[console] {
+                    GeometryReader { geo in
+                        Image(uiImage: logo).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                            .frame(width: geo.size.width * 0.85, height: geo.size.height * 0.62)
+                            .opacity(Self.watermarkOpacity)
+                            .position(x: geo.size.width * 0.62, y: geo.size.height * 0.36)
+                    }
                     .accessibilityHidden(true)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if art.logos[console] == nil {
+                    Image(systemName: console.symbol)
+                        .font(.system(size: Self.watermarkSize, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.07))
+                        .rotationEffect(.degrees(Self.watermarkAngle))
+                        .offset(x: DS.Spacing.xxl + DS.Spacing.xs, y: -DS.Spacing.sm)
+                        .accessibilityHidden(true)
+                }
             }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: DS.Spacing.sm - 2) {
@@ -244,8 +268,9 @@ struct SystemCard: View {
                 }
                 .padding(DS.Spacing.xl + 2)
             }
+            .onAppear { art.load(console) }
             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.hero))
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.hero).stroke(DS.Palette.stroke, lineWidth: 1))
-            .shadow(color: console.primaryColor.opacity(DS.Elevation.glowOpacity), radius: DS.Elevation.glowRadius, y: DS.Elevation.glowOffset)
+            .shadow(color: console.cardColors[0].opacity(DS.Elevation.glowOpacity), radius: DS.Elevation.glowRadius, y: DS.Elevation.glowOffset)
     }
 }

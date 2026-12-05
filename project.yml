@@ -17,6 +17,10 @@ targets:
       - path: Retrova
         excludes:
           - "Vendor/**"
+      # Logos et fonds des consoles (assets/logos/consoles, assets/backgrounds, assets/consoles.json), copiés tels quels
+      - path: assets
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.kacembvs.retrova

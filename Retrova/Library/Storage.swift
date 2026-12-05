@@ -17,6 +17,7 @@ enum Storage {
     static var states: URL { documents.appendingPathComponent("Etats", isDirectory: true) }
     static var logs: URL { documents.appendingPathComponent("Journaux", isDirectory: true) }
     /// Tes logos de consoles : Thèmes/logos/psx.png, snes.png… (remplacent les emblèmes de Rétrova)
+    static var themes: URL { documents.appendingPathComponent("Thèmes", isDirectory: true) }
     static var logos: URL { documents.appendingPathComponent("Thèmes/logos", isDirectory: true) }
 
     private static var logoCache: [Console: UIImage?] = [:]
