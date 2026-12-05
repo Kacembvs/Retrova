@@ -68,5 +68,54 @@ enum PS2Settings {
         [EngineValue(file: 0, section: "EmuCore/GS", key: "TVShader", kind: .int, value: filter == "crt" ? crtShader : noShader),
          EngineValue(file: 0, section: "EmuCore/GS", key: "linear_present_mode", kind: .int,
                      value: filter == "sharp" ? sharpPresent : smoothPresent)]
-    })
+    }, iniSources: [
+        // Configuration d'ARMSX2 (Documents › PS2 › inis), créée au premier lancement d'un jeu
+        EngineINISource(file: 0, url: Storage.documents.appendingPathComponent("PS2/inis/PCSX2.ini"),
+                        includes: { $0.hasPrefix("EmuCore") || $0 == "Framerate" || $0.hasPrefix("SPU2") })
+    ], catalog: catalog)
+
+    /// Réglages d'ARMSX2 connus : libellés en français et choix (les autres gardent leur nom d'origine)
+    static let catalog: [String: EngineOptionInfo] = [
+        "EmuCore/GS|deinterlace_mode": EngineOptionInfo(title: "Désentrelacement", options: [SettingOption(value: "0", label: "Automatique"), SettingOption(value: "1", label: "Désactivé"), SettingOption(value: "2", label: "Weave (trame haute)"), SettingOption(value: "3", label: "Weave (trame basse)"), SettingOption(value: "4", label: "Bob (trame haute)"), SettingOption(value: "5", label: "Bob (trame basse)"), SettingOption(value: "6", label: "Mélange (trame haute)"), SettingOption(value: "7", label: "Mélange (trame basse)"), SettingOption(value: "8", label: "Adaptatif (trame haute)"), SettingOption(value: "9", label: "Adaptatif (trame basse)")]),
+        "EmuCore/GS|MaxAnisotropy": EngineOptionInfo(title: "Filtrage anisotrope", options: [SettingOption(value: "0", label: "Désactivé"), SettingOption(value: "2", label: "2×"), SettingOption(value: "4", label: "4×"), SettingOption(value: "8", label: "8×"), SettingOption(value: "16", label: "16×")]),
+        "EmuCore/GS|TriFilter": EngineOptionInfo(title: "Filtrage trilinéaire", options: [SettingOption(value: "-1", label: "Automatique"), SettingOption(value: "0", label: "Désactivé"), SettingOption(value: "1", label: "Comme la PS2"), SettingOption(value: "2", label: "Forcé")]),
+        "EmuCore/GS|dithering_ps2": EngineOptionInfo(title: "Tramage des couleurs", options: [SettingOption(value: "0", label: "Désactivé"), SettingOption(value: "1", label: "Adapté à la définition"), SettingOption(value: "2", label: "Comme la PS2")]),
+        "EmuCore/GS|texture_preloading": EngineOptionInfo(title: "Préchargement des textures", options: [SettingOption(value: "0", label: "Aucun"), SettingOption(value: "1", label: "Partiel"), SettingOption(value: "2", label: "Complet")]),
+        "EmuCore/GS|FMVAspectRatioSwitch": EngineOptionInfo(title: "Format pendant les vidéos", options: [SettingOption(value: "0", label: "Comme le jeu"), SettingOption(value: "1", label: "Automatique (4:3 / 3:2)"), SettingOption(value: "2", label: "4:3"), SettingOption(value: "3", label: "16:9")]),
+        "EmuCore/GS|hw_mipmap": EngineOptionInfo(title: "Mipmaps"),
+        "EmuCore/GS|pcrtc_antiblur": EngineOptionInfo(title: "Anti-flou"),
+        "EmuCore/GS|pcrtc_offsets": EngineOptionInfo(title: "Décalages d'écran"),
+        "EmuCore/GS|pcrtc_overscan": EngineOptionInfo(title: "Afficher le débordement d'écran"),
+        "EmuCore/GS|IntegerScaling": EngineOptionInfo(title: "Mise à l'échelle entière"),
+        "EmuCore/GS|VsyncEnable": EngineOptionInfo(title: "Synchro verticale"),
+        "EmuCore/GS|fxaa": EngineOptionInfo(title: "Anticrénelage FXAA"),
+        "EmuCore/GS|ShadeBoost": EngineOptionInfo(title: "Réglage manuel des couleurs"),
+        "EmuCore/GS|UserHacks": EngineOptionInfo(title: "Correctifs manuels (avancé)"),
+        "EmuCore/GS|OsdShowFPS": EngineOptionInfo(title: "Afficher les images/s"),
+        "EmuCore/GS|OsdShowSpeed": EngineOptionInfo(title: "Afficher la vitesse"),
+        "EmuCore/GS|OsdShowCPU": EngineOptionInfo(title: "Afficher la charge du processeur"),
+        "EmuCore/GS|OsdShowGPU": EngineOptionInfo(title: "Afficher la charge graphique"),
+        "EmuCore/GS|OsdShowResolution": EngineOptionInfo(title: "Afficher la définition"),
+        "EmuCore/GS|OsdShowIndicators": EngineOptionInfo(title: "Afficher les indicateurs"),
+        "EmuCore/Speedhacks|EECycleRate": EngineOptionInfo(title: "Vitesse du processeur EE", options: [SettingOption(value: "-3", label: "50 %"), SettingOption(value: "-2", label: "60 %"), SettingOption(value: "-1", label: "75 %"), SettingOption(value: "0", label: "100 % (normal)"), SettingOption(value: "1", label: "130 %"), SettingOption(value: "2", label: "180 %"), SettingOption(value: "3", label: "300 %")]),
+        "EmuCore/Speedhacks|EECycleSkip": EngineOptionInfo(title: "Cycles EE sautés", options: [SettingOption(value: "0", label: "Aucun (normal)"), SettingOption(value: "1", label: "Léger"), SettingOption(value: "2", label: "Moyen"), SettingOption(value: "3", label: "Fort")]),
+        "EmuCore/Speedhacks|fastCDVD": EngineOptionInfo(title: "Lecture rapide du disque"),
+        "EmuCore/Speedhacks|IntcStat": EngineOptionInfo(title: "Détection des boucles INTC"),
+        "EmuCore/Speedhacks|WaitLoop": EngineOptionInfo(title: "Détection des boucles d'attente"),
+        "EmuCore/Speedhacks|vuFlagHack": EngineOptionInfo(title: "Astuce des drapeaux VU"),
+        "EmuCore/Speedhacks|vuThread": EngineOptionInfo(title: "Unités VU sur un fil à part (MTVU)"),
+        "EmuCore/Speedhacks|vu1Instant": EngineOptionInfo(title: "VU1 instantané"),
+        "EmuCore|EnableCheats": EngineOptionInfo(title: "Codes de triche"),
+        "EmuCore|EnablePatches": EngineOptionInfo(title: "Correctifs des jeux"),
+        "EmuCore|EnableGameFixes": EngineOptionInfo(title: "Corrections automatiques des jeux"),
+        "EmuCore|EnableNoInterlacingPatches": EngineOptionInfo(title: "Correctifs sans entrelacement"),
+        "EmuCore|EnablePerGameSettings": EngineOptionInfo(title: "Réglages par jeu"),
+        "EmuCore|HostFs": EngineOptionInfo(title: "Système de fichiers hôte"),
+        "EmuCore/CPU/Recompiler|EnableEE": EngineOptionInfo(title: "Recompilateur du processeur EE"),
+        "EmuCore/CPU/Recompiler|EnableIOP": EngineOptionInfo(title: "Recompilateur du processeur IOP"),
+        "EmuCore/CPU/Recompiler|EnableVU0": EngineOptionInfo(title: "Recompilateur VU0"),
+        "EmuCore/CPU/Recompiler|EnableVU1": EngineOptionInfo(title: "Recompilateur VU1"),
+        "Framerate|TurboScalar": EngineOptionInfo(title: "Vitesse en avance rapide", options: [SettingOption(value: "2", label: "×2"), SettingOption(value: "3", label: "×3"), SettingOption(value: "4", label: "×4")]),
+        "Framerate|SlomoScalar": EngineOptionInfo(title: "Vitesse au ralenti", options: [SettingOption(value: "0.5", label: "50 %"), SettingOption(value: "0.25", label: "25 %")]),
+    ]
 }

@@ -61,6 +61,50 @@ enum GCSettings {
                          value: filter == "crt" ? crtShader : ""),
              EngineValue(file: gfx, section: "Enhancements", key: "OutputResampling", kind: .int,
                          value: filter == "sharp" ? sharpResampling : smoothResampling)]
-        })
+        }, iniSources: [
+            // Configuration de Dolphin (Documents › GameCube › Config), créée au premier lancement d'un jeu
+            EngineINISource(file: main, url: GCKit.userDirectory.appendingPathComponent("Config/Dolphin.ini"),
+                            includes: { ["Core", "DSP"].contains($0) }),
+            EngineINISource(file: gfx, url: GCKit.userDirectory.appendingPathComponent("Config/GFX.ini"),
+                            includes: { $0 != "Stereoscopy" })
+        ], catalog: catalog)
     }
+
+    /// Réglages de Dolphin connus : libellés en français et choix (les autres gardent leur nom d'origine)
+    static let catalog: [String: EngineOptionInfo] = [
+        "Core|CPUThread": EngineOptionInfo(title: "Double cœur (processeur graphique sur un fil à part)"),
+        "Core|SyncOnSkipIdle": EngineOptionInfo(title: "Synchroniser en sautant les boucles d'attente"),
+        "Core|MMU": EngineOptionInfo(title: "Émulation de la MMU"),
+        "Core|FastDiscSpeed": EngineOptionInfo(title: "Lecture rapide du disque"),
+        "Core|DSPHLE": EngineOptionInfo(title: "Son rapide (DSP HLE)"),
+        "Core|OverclockEnable": EngineOptionInfo(title: "Surcadençage du processeur"),
+        "Core|Overclock": EngineOptionInfo(title: "Taux de surcadençage", options: [SettingOption(value: "0.5", label: "50 %"), SettingOption(value: "1", label: "100 %"), SettingOption(value: "1.5", label: "150 %"), SettingOption(value: "2", label: "200 %"), SettingOption(value: "3", label: "300 %")]),
+        "Core|EnableCheats": EngineOptionInfo(title: "Codes de triche"),
+        "Core|Fastmem": EngineOptionInfo(title: "Mémoire rapide"),
+        "Core|AccurateNaNs": EngineOptionInfo(title: "NaN exacts"),
+        "Core|FPRF": EngineOptionInfo(title: "Émulation du FPRF"),
+        "Core|AudioStretch": EngineOptionInfo(title: "Étirement du son"),
+        "Settings|ShowFPS": EngineOptionInfo(title: "Afficher les images/s"),
+        "Settings|SSAA": EngineOptionInfo(title: "Suréchantillonnage (SSAA)"),
+        "Settings|Crop": EngineOptionInfo(title: "Recadrer l'image"),
+        "Settings|EnableGPUTextureDecoding": EngineOptionInfo(title: "Décodage des textures par le GPU"),
+        "Settings|WaitForShadersBeforeStarting": EngineOptionInfo(title: "Compiler les shaders avant de démarrer"),
+        "Settings|BackendMultithreading": EngineOptionInfo(title: "Rendu sur plusieurs fils"),
+        "Settings|ShaderCompilationMode": EngineOptionInfo(title: "Compilation des shaders", options: [SettingOption(value: "0", label: "Synchrone"), SettingOption(value: "1", label: "Synchrone (ubershaders)"), SettingOption(value: "2", label: "Asynchrone (ubershaders)"), SettingOption(value: "3", label: "Asynchrone (sauter le rendu)")]),
+        "Enhancements|MaxAnisotropy": EngineOptionInfo(title: "Filtrage anisotrope", options: [SettingOption(value: "0", label: "1×"), SettingOption(value: "1", label: "2×"), SettingOption(value: "2", label: "4×"), SettingOption(value: "3", label: "8×"), SettingOption(value: "4", label: "16×")]),
+        "Enhancements|ArbitraryMipmapDetection": EngineOptionInfo(title: "Détection des mipmaps arbitraires"),
+        "Enhancements|DisableCopyFilter": EngineOptionInfo(title: "Désactiver le filtre de copie"),
+        "Enhancements|ForceTrueColor": EngineOptionInfo(title: "Couleurs 24 bits forcées"),
+        "Hacks|EFBAccessEnable": EngineOptionInfo(title: "Accès du processeur au tampon d'image"),
+        "Hacks|EFBToTextureEnable": EngineOptionInfo(title: "Copies EFB en texture seulement"),
+        "Hacks|XFBToTextureEnable": EngineOptionInfo(title: "Copies XFB en texture seulement"),
+        "Hacks|ImmediateXFBEnable": EngineOptionInfo(title: "XFB immédiat"),
+        "Hacks|SkipDuplicateXFBs": EngineOptionInfo(title: "Sauter les images en double"),
+        "Hacks|DeferEFBCopies": EngineOptionInfo(title: "Copies EFB différées"),
+        "Hacks|BBoxEnable": EngineOptionInfo(title: "Boîte englobante"),
+        "Hacks|EFBEmulateFormatChanges": EngineOptionInfo(title: "Changements de format EFB"),
+        "Hacks|VertexRounding": EngineOptionInfo(title: "Arrondi des sommets"),
+        "Hacks|FastDepthCalc": EngineOptionInfo(title: "Calcul de profondeur rapide"),
+        "Hardware|VSync": EngineOptionInfo(title: "Synchro verticale"),
+    ]
 }

@@ -64,6 +64,10 @@ struct EngineSettings {
     let footers: [EngineSetting.Group: String]
     /// Traduction du « Rendu » de Rétrova pour ce moteur
     let render: (_ filter: String) -> [EngineValue]
+    /// Fichiers de configuration du moteur, lus pour « Toutes les options »
+    var iniSources: [EngineINISource] = []
+    /// Libellés en français et choix des réglages connus du moteur (clé : section|clé)
+    var catalog: [String: EngineOptionInfo] = [:]
 
     func items(_ group: EngineSetting.Group) -> [EngineSetting] { all.filter { $0.group == group } }
 
@@ -74,7 +78,7 @@ struct EngineSettings {
     /// Valeurs à envoyer au moteur : réglages listés + rendu
     var values: [EngineValue] {
         all.map { EngineValue(file: $0.file, section: $0.section, key: $0.key, kind: $0.kind, value: $0.value) }
-            + render(renderFilter)
+            + render(renderFilter) + rawValues
     }
 
     /// Oublie les choix du joueur : chaque réglage reprend la valeur d'origine du moteur

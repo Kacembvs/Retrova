@@ -51,6 +51,7 @@ struct SettingsSheet: View {
                     switch destination {
                     case .console(let console): ConsoleSettingsPage(console: console)
                     case .coreOptions(let core): CoreOptionsPage(core: core)
+                    case .engineOptions(let console): EngineOptionsPage(console: console)
                     case .sources: SourcesPage()
                     case .source(let id): SourcePage(sourceID: id)
                     case .addFolderForConsole: AddFolderPage()

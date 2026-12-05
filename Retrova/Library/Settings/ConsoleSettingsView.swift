@@ -286,6 +286,7 @@ struct ConsoleSettingsPage: View {
                                 subtitle: "Image, vitesse et messages, comme au premier lancement", icon: "arrow.counterclockwise",
                                 kind: .destructive {
                                     engine.resetToDefaults()
+                                    engine.resetRaw()
                                     filter = ConsoleSettingsPage.defaultFilter(console)
                                     touchStick = TouchLayout.defaultStick(console)
                                     bootSequence = true
@@ -295,7 +296,12 @@ struct ConsoleSettingsPage: View {
             SettingSection(id: "engineImage", title: "Image", footer: engine.footers[.image],
                            items: [renderItem] + engineItems(engine, .image)),
             section(.speed, id: "engineSpeed", title: "Vitesse"),
-            section(.messages, id: "engineMessages", title: "Démarrage et messages", extra: bootItems + [reset])
+            section(.messages, id: "engineMessages", title: "Démarrage et messages", extra: bootItems + [reset]),
+            // Comme les moteurs libretro : tous les réglages fournis par le moteur
+            SettingSection(id: "engineAll", footer: "Tout ce que \(engine.engineName) sait régler, tel qu'il le garde dans sa configuration.", items: [
+                SettingItem(id: "engineOptions", title: "Toutes les options de \(engine.engineName)", icon: "slider.horizontal.3",
+                            kind: .link(.engineOptions(console)))
+            ])
         ].compactMap { $0 }
     }
 

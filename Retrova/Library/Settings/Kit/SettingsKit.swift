@@ -54,6 +54,7 @@ struct SettingSection: Identifiable {
 enum SettingsDestination: Hashable {
     case console(Console)
     case coreOptions(EmulatorCore)
+    case engineOptions(Console)
     case sources
     case source(String)
     case addFolderForConsole
