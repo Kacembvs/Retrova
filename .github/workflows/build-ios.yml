@@ -191,6 +191,15 @@ jobs:
           path: Vendor/PPSSPP.framework
           key: ppsspp-ios-${{ hashFiles('scripts/build_ppsspp_ios.sh') }}
 
+      # Objets de PPSSPP gardés d'une construction à l'autre : une retouche ne recompile que ce qui change
+      - name: PPSSPP work cache
+        if: steps.cache-ppsspp.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: build/ppsspp-src
+          key: ppsspp-work-${{ github.run_id }}
+          restore-keys: ppsspp-work-
+
       - name: Build PSP core (PPSSPP)
         if: steps.cache-ppsspp.outputs.cache-hit != 'true'
         continue-on-error: true
