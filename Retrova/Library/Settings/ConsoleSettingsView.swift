@@ -301,8 +301,7 @@ struct ConsoleSettingsPage: View {
 
     /// Séquence de démarrage de la console réelle (consoles qui en ont une)
     private var bootItems: [SettingItem] {
-        // Seulement quand les visuels de la vraie console sont dans l'app (jamais de console générique)
-        guard BootRig.load(for: console) != nil else { return [] }
+        guard BootRig.supports(console) else { return [] }
         return [SettingItem(id: "bootSequence", title: "Séquence de démarrage",
                             subtitle: "Le disque du jeu entre dans la console, puis Power et le vrai BIOS",
                             icon: "opticaldisc", kind: .toggle($bootSequence))]

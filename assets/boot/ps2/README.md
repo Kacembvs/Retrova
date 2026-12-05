@@ -1,6 +1,6 @@
 # Séquence de démarrage PS2 — visuels attendus
 
-Tant que `console.png` et `tray.png` ne sont pas ici, le jeu se lance directement (aucune console générique).
+Tant que `console.png` et `tray.png` ne sont pas ici, une maquette provisoire tient leur place dans la séquence.
 
 ## Calques (PNG transparents, tous à la même taille, même angle)
 PS2 d'origine (noire, à plat), vue de trois quarts face, caméra environ 20° au-dessus. Largeur conseillée : 2400 px.

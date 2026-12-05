@@ -190,10 +190,14 @@ struct BootSequenceView: View {
         .accessibilityHidden(true)
     }
 
+    /// Calque de la vraie console (assets/boot/ps2/<nom>.png, toute la toile). Tant que les visuels ne sont pas
+    /// fournis, une maquette provisoire tient leur place pour que la séquence reste jouée.
     @ViewBuilder
     private func layer(_ name: String) -> some View {
         if let image = rig.layers[name] {
             Image(uiImage: image).resizable().interpolation(.high)
+        } else if !rig.hasArtwork {
+            GeometryReader { geo in PS2Mockup.layer(name, geo.size) }
         }
     }
 
@@ -337,5 +341,89 @@ struct DiscView: View {
             }
             .frame(width: d, height: d)
         }
+    }
+}
+
+/// Maquette provisoire de la PS2 (formes simples) tant que les vrais calques ne sont pas dans assets/boot/ps2/ :
+/// elle sert à juger le déroulé et le rythme, pas l'apparence
+enum PS2Mockup {
+    @ViewBuilder
+    static func layer(_ name: String, _ c: CGSize) -> some View {
+        switch name {
+        case "console": body(c)
+        case "tray": tray(c)
+        case "eject_pressed": ejectPressed(c)
+        case "reset_pressed": resetPressed(c)
+        case "led_red": led(c, at: resetLED, color: .red)
+        case "led_green": led(c, at: resetLED, color: .green)
+        case "led_blue": led(c, at: ejectLED, color: Color(red: 0.2, green: 0.5, blue: 1))
+        default: EmptyView()
+        }
+    }
+
+    static let resetLED = CGPoint(x: 0.80, y: 0.36)
+    static let ejectLED = CGPoint(x: 0.80, y: 0.42)
+
+    static func body(_ c: CGSize) -> some View {
+        ZStack(alignment: .topLeading) {
+            // Dessus, vu en plongée
+            Path { p in
+                p.move(to: CGPoint(x: c.width * 0.14, y: c.height * 0.20))
+                p.addLine(to: CGPoint(x: c.width * 0.92, y: c.height * 0.20))
+                p.addLine(to: CGPoint(x: c.width * 0.88, y: c.height * 0.32))
+                p.addLine(to: CGPoint(x: c.width * 0.08, y: c.height * 0.32))
+                p.closeSubpath()
+            }
+            .fill(Color(white: 0.16))
+            // Façade
+            Rectangle().fill(Color(white: 0.09))
+                .frame(width: c.width * 0.80, height: c.height * 0.30)
+                .offset(x: c.width * 0.08, y: c.height * 0.32)
+            // Fente du tiroir
+            Rectangle().fill(Color.black)
+                .frame(width: c.width * 0.50, height: c.height * 0.035)
+                .offset(x: c.width * 0.16, y: c.height * 0.37)
+            // Boutons RESET et éjection
+            RoundedRectangle(cornerRadius: 2).fill(Color(white: 0.2))
+                .frame(width: c.width * 0.05, height: c.height * 0.035)
+                .offset(x: c.width * 0.775, y: c.height * 0.345)
+            RoundedRectangle(cornerRadius: 2).fill(Color(white: 0.2))
+                .frame(width: c.width * 0.05, height: c.height * 0.035)
+                .offset(x: c.width * 0.775, y: c.height * 0.405)
+        }
+    }
+
+    static func tray(_ c: CGSize) -> some View {
+        Path { p in
+            p.move(to: CGPoint(x: c.width * 0.17, y: c.height * 0.20))
+            p.addLine(to: CGPoint(x: c.width * 0.66, y: c.height * 0.20))
+            p.addLine(to: CGPoint(x: c.width * 0.66, y: c.height * 0.405))
+            p.addLine(to: CGPoint(x: c.width * 0.17, y: c.height * 0.405))
+            p.closeSubpath()
+        }
+        .fill(Color(white: 0.13))
+        .overlay(alignment: .topLeading) {
+            Ellipse().fill(Color(white: 0.07))
+                .frame(width: c.width * 0.31, height: c.width * 0.31 * 0.42)
+                .position(x: c.width * 0.42, y: c.height * 0.37)
+        }
+    }
+
+    static func ejectPressed(_ c: CGSize) -> some View {
+        RoundedRectangle(cornerRadius: 2).fill(Color(white: 0.32))
+            .frame(width: c.width * 0.05, height: c.height * 0.03)
+            .offset(x: c.width * 0.775, y: c.height * 0.41)
+    }
+
+    static func resetPressed(_ c: CGSize) -> some View {
+        RoundedRectangle(cornerRadius: 2).fill(Color(white: 0.32))
+            .frame(width: c.width * 0.05, height: c.height * 0.03)
+            .offset(x: c.width * 0.775, y: c.height * 0.35)
+    }
+
+    static func led(_ c: CGSize, at point: CGPoint, color: Color) -> some View {
+        Circle().fill(color)
+            .frame(width: c.width * 0.012, height: c.width * 0.012)
+            .position(x: c.width * point.x + c.width * 0.035, y: c.height * point.y + c.height * 0.002)
     }
 }
