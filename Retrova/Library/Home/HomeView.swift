@@ -219,17 +219,21 @@ struct SystemCard: View {
     private static let watermarkSize: CGFloat = 200
     private static let watermarkAngle: Double = -14
     private static let watermarkOpacity: Double = 0.12
+    private static let watermarkWidth: CGFloat = 0.80
+    private static let watermarkHeight: CGFloat = 0.40
+    private static let watermarkCenterY: CGFloat = 0.32
 
     var body: some View {
         RoundedRectangle(cornerRadius: DS.Radius.hero)
             .fill(LinearGradient(colors: console.cardColors + [Color.black.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing))
             .overlay {
                 if let logo = art.logos[console] {
+                    // Filigrane entièrement dans la carte : centré dans sa moitié haute, avec une marge tout autour
                     GeometryReader { geo in
                         Image(uiImage: logo).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
-                            .frame(width: geo.size.width * 0.85, height: geo.size.height * 0.62)
+                            .frame(width: geo.size.width * Self.watermarkWidth, height: geo.size.height * Self.watermarkHeight)
                             .opacity(Self.watermarkOpacity)
-                            .position(x: geo.size.width * 0.62, y: geo.size.height * 0.36)
+                            .position(x: geo.size.width / 2, y: geo.size.height * Self.watermarkCenterY)
                     }
                     .accessibilityHidden(true)
                 }
