@@ -32,6 +32,11 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
     private static let stopTimeout: TimeInterval = 15
     private static let bootTimeout: TimeInterval = 60
     private var monitor: CADisplayLink?
+    /// Le jeu est en pause (menu ouvert) : les réglages changés attendent la reprise pour s'appliquer
+    private var paused = false
+    private var settingsPending = false
+    /// Les réglages s'appliquent hors du fil principal : un moteur occupé ne fige jamais l'écran
+    private let settingsQueue = DispatchQueue(label: "com.kacembvs.retrova.engine.settings", qos: .userInitiated)
 
     init(engine: EmbeddedEngine, gamePath: String) {
         self.engine = engine
@@ -110,14 +115,31 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
         onError?(message)
     }
 
-    /// Réglages du moteur modifiés en jeu : appliqués tout de suite
+    /// Réglages du moteur modifiés en jeu : appliqués dès que le jeu tourne (tout de suite s'il ne
+    /// tourne pas en pause). Un moteur en pause ne traite pas toujours un changement de réglages (ARMSX2
+    /// attendait la reprise, et l'écran restait figé) : on attend donc la reprise.
     func applyLiveSettings() {
         guard booted else { return }
-        engine.applySettings()
+        settingsPending = true
+        if !paused { applyPendingSettings() }
     }
 
-    func pauseEmulation() { engine.setPaused(true) }
-    func resumeEmulation() { engine.setPaused(false) }
+    private func applyPendingSettings() {
+        guard settingsPending else { return }
+        settingsPending = false
+        settingsQueue.async { [engine] in engine.applySettings() }
+    }
+
+    func pauseEmulation() {
+        paused = true
+        engine.setPaused(true)
+    }
+
+    func resumeEmulation() {
+        paused = false
+        engine.setPaused(false)
+        applyPendingSettings()
+    }
 
     func stopEmulation() {
         monitor?.invalidate()

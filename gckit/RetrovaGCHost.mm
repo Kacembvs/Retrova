@@ -10,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <variant>
 #include <vector>
 
 #import <AVFoundation/AVFoundation.h>
@@ -249,6 +250,18 @@ RETROVA_EXPORT void retrova_gc_boot(const char* path)
       auto& system = Core::System::GetInstance();
       std::unique_ptr<BootParameters> boot =
           BootParameters::GenerateFromFile(std::vector<std::string>{game}, BootSessionData());
+      // Intro de la GameCube demandée sans le BIOS (IPL) de la région du jeu : Dolphin refuserait de
+      // démarrer. On passe l'intro pour cette partie (le réglage du joueur reste inchangé).
+      if (boot)
+      {
+        if (const auto* ipl = std::get_if<BootParameters::IPL>(&boot->parameters);
+            ipl && ipl->disc && !File::Exists(ipl->path))
+        {
+          fprintf(stderr, "Rétrova GC: BIOS absent (%s), intro passée\n", ipl->path.c_str());
+          Config::SetCurrent(Config::MAIN_SKIP_IPL, true);
+          boot = BootParameters::GenerateFromFile(std::vector<std::string>{game}, BootSessionData());
+        }
+      }
       if (!boot || !BootManager::BootCore(system, std::move(boot), wsi))
         SetLastError("Le jeu n'a pas pu démarrer.");
     });
@@ -377,19 +390,16 @@ RETROVA_EXPORT double retrova_gc_speed(void) { return g_perf_metrics.GetSpeed() 
 /// Dolphin garde ses valeurs sous forme de texte : un seul point d'entrée suffit pour tous les types.
 RETROVA_EXPORT void retrova_gc_set_setting(int system, const char* section, const char* key, const char* value)
 {
+  // Comme l'app DolphiniOS : écrit directement (la configuration de Dolphin est protégée par ses verrous ;
+  // passer par la file hôte pouvait bloquer l'écran si un réglage était changé en pleine partie)
   const Config::System target = system == 1 ? Config::System::GFX : Config::System::Main;
-  const std::string s(section), k(key), v(value);
-  DOLHostQueueRunSync(^{
-    Config::SetBase(Config::Info<std::string>{{target, s, k}, ""}, v);
-  });
+  Config::SetBase(Config::Info<std::string>{{target, section, key}, ""}, std::string(value));
 }
 
 /// Enregistre les réglages (le rendu suit tout seul les changements, même en jeu)
 RETROVA_EXPORT void retrova_gc_apply_settings(void)
 {
-  DOLHostQueueRunSync(^{
-    Config::Save();
-  });
+  Config::Save();
 }
 
 // MARK: Conversion en RVZ (format compressé sans perte de Dolphin)
