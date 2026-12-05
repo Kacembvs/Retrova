@@ -13,6 +13,9 @@ struct ConsoleBrowserView: View {
     /// Part de la largeur occupée par la liste en paysage, et du haut de l'écran par les détails en portrait
     private static let landscapeListRatio: CGFloat = 0.5
     private static let portraitDetailRatio: CGFloat = 0.3
+    /// Hauteur des touches du clavier manette
+    private static let keyHeightPortrait: CGFloat = 40
+    private static let keyHeightLandscape: CGFloat = 30
 
     private var console: Console { model.console }
 
@@ -30,8 +33,26 @@ struct ConsoleBrowserView: View {
                 .safeAreaInset(edge: .bottom, spacing: DS.Spacing.xs) {
                     if model.selecting {
                         selectionBar.padding(.bottom, DS.Spacing.xs)
-                    } else if gamepads.connectedName != nil {
-                        ControllerHintBar(hints: hints).padding(.bottom, DS.Spacing.xs)
+                    } else {
+                        VStack(spacing: DS.Spacing.xs) {
+                            // Clavier manette : en bas en portrait ; en paysage, à droite sur les détails,
+                            // pour que la liste filtrée reste visible à gauche
+                            if model.keyboardOpen {
+                                ControllerKeyboardView(keyboard: model.keyboard, text: model.search,
+                                                       placeholder: "Rechercher un jeu \(console.name)",
+                                                       keyHeight: landscape ? Self.keyHeightLandscape : Self.keyHeightPortrait) {
+                                    model.tapKey(row: $0, column: $1)
+                                }
+                                .frame(maxWidth: landscape ? geo.size.width * (1 - Self.landscapeListRatio) : .infinity,
+                                       alignment: .center)
+                                .frame(maxWidth: .infinity, alignment: landscape ? .trailing : .center)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                            }
+                            if gamepads.connectedName != nil {
+                                ControllerHintBar(hints: hints)
+                            }
+                        }
+                        .padding(.bottom, DS.Spacing.xs)
                     }
                 }
             }
@@ -56,6 +77,7 @@ struct ConsoleBrowserView: View {
                  : "Le jeu est supprimé de Rétrova. Tes sauvegardes et états sont gardés.")
         }
         .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: model.selecting)
+        .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: model.keyboardOpen)
         .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: model.folder)
         .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: model.layout)
     }
@@ -87,9 +109,15 @@ struct ConsoleBrowserView: View {
     }
 
     private var hints: [ControllerHintBar.Hint] {
-        [.init(button: "A", label: "Jouer"), .init(button: "B", label: "Retour"),
-         .init(button: "X", label: "Favori"), .init(button: "Y", label: model.layout == .list ? "Grille" : "Liste"),
-         .init(button: "L1 R1", label: "Console")]
+        if model.keyboardOpen {
+            return [.init(button: "A", label: "Taper"), .init(button: "B", label: "Effacer"),
+                    .init(button: "X", label: "Espace"), .init(button: "Y", label: "Tout effacer"),
+                    .init(button: "☰", label: "Valider")]
+        }
+        return [.init(button: "A", label: "Jouer"), .init(button: "B", label: "Retour"),
+                .init(button: "⧉", label: "Rechercher"), .init(button: "X", label: "Favori"),
+                .init(button: "Y", label: model.layout == .list ? "Grille" : "Liste"),
+                .init(button: "L1 R1", label: "Console")]
     }
 
     // MARK: Contenu
@@ -153,7 +181,7 @@ struct ConsoleBrowserView: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(DS.Palette.textSecondary)
             }
-            if model.searching { searchField }
+            if model.searching && !model.keyboardOpen { searchField }
             if model.showsBreadcrumb { breadcrumb }
             if let text = library.progressText {
                 Text(text).font(.caption.weight(.semibold)).foregroundStyle(DS.Palette.accent).lineLimit(1)

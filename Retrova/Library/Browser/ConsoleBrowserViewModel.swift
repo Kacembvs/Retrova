@@ -29,6 +29,9 @@ final class ConsoleBrowserViewModel: ObservableObject {
     @Published private(set) var focus = 0
     @Published var search = "" { didSet { if search != oldValue { focus = 0 } } }
     @Published var searching = false
+    /// Clavier à l'écran ouvert (recherche à la manette)
+    @Published private(set) var keyboardOpen = false
+    @Published private(set) var keyboard = ControllerKeyboard()
     /// Colonnes de la grille, données par la vue selon la largeur de l'écran
     var gridColumns = 3
 
@@ -145,7 +148,53 @@ final class ConsoleBrowserViewModel: ObservableObject {
 
     func toggleSearch() {
         searching.toggle()
-        if !searching { search = "" }
+        if !searching { search = ""; keyboardOpen = false }
+    }
+
+    // MARK: Recherche au clavier manette
+
+    /// Ouvre la recherche avec le clavier à l'écran (Select à la manette)
+    func openKeyboard() {
+        searching = true
+        keyboardOpen = true
+        FocusFeedback.shared.confirmed()
+    }
+
+    /// Valide la saisie : le clavier se range, la liste filtrée reste et se parcourt à la manette
+    func closeKeyboard() {
+        keyboardOpen = false
+        if query.isEmpty { toggleSearch() }
+        FocusFeedback.shared.confirmed()
+    }
+
+    /// Touche choisie au doigt sur le clavier à l'écran
+    func tapKey(row: Int, column: Int) {
+        keyboard.focus(row, column)
+        press(keyboard.key)
+    }
+
+    private func press(_ key: ControllerKeyboard.Key) {
+        switch key {
+        case .char(let c): search += c
+        case .space: if !search.isEmpty, !search.hasSuffix(" ") { search += " " }
+        case .delete: if !search.isEmpty { search.removeLast() }
+        case .done: closeKeyboard(); return
+        }
+        FocusFeedback.shared.moved()
+    }
+
+    private func handleKeyboard(_ command: NavCommand) {
+        if keyboard.move(command) { FocusFeedback.shared.moved(); return }
+        switch command {
+        case .confirm: press(keyboard.key)
+        case .back:
+            // B efface la dernière lettre ; sur une recherche vide, il ferme la recherche
+            if search.isEmpty { keyboardOpen = false; toggleSearch() } else { press(.delete) }
+        case .secondary: press(.space)
+        case .alternate: search = ""; FocusFeedback.shared.moved()
+        case .options, .search: closeKeyboard()
+        default: break
+        }
     }
 
     // MARK: Actions de sélection
@@ -227,6 +276,7 @@ final class ConsoleBrowserViewModel: ObservableObject {
     }
 
     func handle(_ command: NavCommand) {
+        if keyboardOpen { handleKeyboard(command); return }
         let list = entries
         let grid = FocusGrid(count: list.count, columns: layout == .grid ? gridColumns : 1)
         if let target = grid.move(from: focus, command) {
@@ -242,6 +292,7 @@ final class ConsoleBrowserViewModel: ObservableObject {
         case .alternate: toggleLayout()
         case .secondary: if let game = focusedGame(in: list) { toggleFavorite(game) }
         case .options: router?.openSettings()
+        case .search: openKeyboard()
         case .up, .down, .left, .right: break
         }
     }

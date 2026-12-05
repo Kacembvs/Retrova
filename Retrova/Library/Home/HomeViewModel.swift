@@ -10,6 +10,12 @@ final class HomeViewModel: ObservableObject {
     /// Sens du dernier déplacement (pour l'animation d'entrée de la carte)
     @Published private(set) var movingForward = true
 
+    /// Zone ciblée à la manette : le carrousel des consoles, ou la rangée « Reprendre ».
+    /// Les directions ne font que déplacer la sélection ; seul A ouvre ou lance.
+    enum Zone: Equatable { case carousel, recent }
+    @Published private(set) var zone: Zone = .carousel
+    @Published private(set) var recentFocus = 0
+
     /// Nombre de jeux de la rangée « Reprendre »
     static let recentLimit = 12
 
@@ -66,13 +72,46 @@ final class HomeViewModel: ObservableObject {
         router?.open(current)
     }
 
+    /// Select : ouvre la console affichée directement sur la recherche au clavier manette
+    func openSearch() {
+        guard !consoles.isEmpty else { return }
+        router?.browser(for: current).openKeyboard()
+        router?.open(current)
+    }
+
     func handle(_ command: NavCommand) {
+        let recent = recentGames
+        if zone == .recent, recent.isEmpty { zone = .carousel }
         switch command {
-        case .left, .previousTab: step(-1)
-        case .right, .nextTab: step(1)
-        case .confirm, .down: openCurrent()
+        case .previousTab: step(-1)
+        case .nextTab: step(1)
+        case .left, .right:
+            let delta = command == .left ? -1 : 1
+            if zone == .recent {
+                let target = min(max(recentFocus + delta, 0), recent.count - 1)
+                if target != recentFocus { recentFocus = target; FocusFeedback.shared.moved() }
+            } else {
+                step(delta)
+            }
+        case .down:
+            guard zone == .carousel, !recent.isEmpty else { return }
+            zone = .recent
+            recentFocus = min(recentFocus, recent.count - 1)
+            FocusFeedback.shared.moved()
+        case .up, .back:
+            guard zone == .recent else { return }
+            zone = .carousel
+            FocusFeedback.shared.moved()
+        case .confirm:
+            if zone == .recent, recentFocus < recent.count {
+                FocusFeedback.shared.confirmed()
+                router?.launch(recent[recentFocus])
+            } else {
+                openCurrent()
+            }
+        case .search: openSearch()
         case .options: router?.openSettings()
-        case .up, .back, .alternate, .secondary: break
+        case .alternate, .secondary: break
         }
     }
 }

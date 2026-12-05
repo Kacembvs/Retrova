@@ -12,6 +12,7 @@ enum NavCommand {
     case alternate    // Y / Triangle : changer d'affichage
     case secondary    // X / Carré : action secondaire (favori)
     case options      // Menu / Start : réglages
+    case search       // Select / Options (⧉) : rechercher un jeu au clavier manette
 }
 
 /// Manettes physiques (DualSense, Xbox, Razer Kishi, MFi…).
@@ -127,7 +128,8 @@ final class GamepadManager: ObservableObject {
             .nextTab: g.rightShoulder.isPressed,
             .alternate: g.buttonY.isPressed,
             .secondary: g.buttonX.isPressed,
-            .options: g.buttonMenu.isPressed
+            .options: g.buttonMenu.isPressed,
+            .search: g.buttonOptions?.isPressed ?? false
         ]
         for (command, pressed) in state {
             let was = held[command] ?? false

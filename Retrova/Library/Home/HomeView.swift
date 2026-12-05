@@ -19,6 +19,10 @@ struct HomeView: View {
     private static let carouselRatioPortrait: CGFloat = 0.44
     private static let carouselRatioLandscape: CGFloat = 0.58
     private static let carouselMinHeight: CGFloat = 220
+    /// Carte des consoles un peu effacée quand la manette est sur la rangée « Reprendre »
+    private static let unfocusedCardOpacity: Double = 0.6
+    private static let recentShelfID = "recentShelf"
+    private static let carouselID = "carousel"
 
     var body: some View {
         GeometryReader { geo in
@@ -32,33 +36,51 @@ struct HomeView: View {
                         emptyState
                         Spacer()
                     } else {
-                        ScrollView(showsIndicators: false) {
-                            VStack(alignment: .leading, spacing: DS.Spacing.md) {
-                                carousel(height: landscape
-                                         ? max(Self.carouselMinHeight, geo.size.height * Self.carouselRatioLandscape)
-                                         : geo.size.height * Self.carouselRatioPortrait)
-                                consolePills
-                                if let text = library.progressText {
-                                    Text(text).font(.caption.weight(.semibold)).foregroundStyle(DS.Palette.accent)
-                                        .lineLimit(1).padding(.horizontal, DS.Spacing.lg)
+                        ScrollViewReader { page in
+                            ScrollView(showsIndicators: false) {
+                                VStack(alignment: .leading, spacing: DS.Spacing.md) {
+                                    carousel(height: landscape
+                                             ? max(Self.carouselMinHeight, geo.size.height * Self.carouselRatioLandscape)
+                                             : geo.size.height * Self.carouselRatioPortrait)
+                                    .id(Self.carouselID)
+                                    consolePills
+                                    if let text = library.progressText {
+                                        Text(text).font(.caption.weight(.semibold)).foregroundStyle(DS.Palette.accent)
+                                            .lineLimit(1).padding(.horizontal, DS.Spacing.lg)
+                                    }
+                                    recentShelf
                                 }
-                                recentShelf
+                                .padding(.bottom, DS.Spacing.xxl * 2)
                             }
-                            .padding(.bottom, DS.Spacing.xxl * 2)
+                            .onChange(of: model.zone) { zone in
+                                withAnimation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion)) {
+                                    if zone == .recent { page.scrollTo(Self.recentShelfID, anchor: .bottom) } else { page.scrollTo(Self.carouselID, anchor: .top) }
+                                }
+                            }
                         }
                     }
                 }
                 .padding(.top, DS.Spacing.xs)
                 if gamepads.connectedName != nil && !model.consoles.isEmpty {
-                    ControllerHintBar(hints: [.init(button: "A", label: "Ouvrir"),
-                                              .init(button: "L1 R1", label: "Console"),
-                                              .init(button: "☰", label: "Réglages")])
+                    ControllerHintBar(hints: homeHints)
                         .frame(maxHeight: .infinity, alignment: .bottom)
                         .padding(.bottom, DS.Spacing.xs)
                 }
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+    }
+
+    /// Aide manette selon la zone ciblée (carrousel ou rangée « Reprendre »)
+    private var homeHints: [ControllerHintBar.Hint] {
+        if model.zone == .recent {
+            return [.init(button: "A", label: "Jouer"), .init(button: "▲", label: "Consoles"),
+                    .init(button: "◀ ▶", label: "Jeu")]
+        }
+        var hints: [ControllerHintBar.Hint] = [.init(button: "A", label: "Ouvrir"), .init(button: "◀ ▶", label: "Console")]
+        if !model.recentGames.isEmpty { hints.append(.init(button: "▼", label: "Reprendre")) }
+        hints += [.init(button: "⧉", label: "Rechercher"), .init(button: "☰", label: "Réglages")]
+        return hints
     }
 
     // MARK: En-tête
@@ -89,6 +111,7 @@ struct HomeView: View {
             removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity))
         return ZStack {
             SystemCard(console: model.current, count: library.games(for: model.current).count)
+                .opacity(model.zone == .recent ? Self.unfocusedCardOpacity : 1)
                 .id(model.current)
                 .transition(transition)
                 .offset(x: drag)
@@ -168,18 +191,33 @@ struct HomeView: View {
                 .font(.title3.weight(.bold))
                 .padding(.horizontal, DS.Spacing.lg)
                 .accessibilityAddTraits(.isHeader)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: DS.Spacing.sm) {
-                    ForEach(recent) { game in
-                        Button { router.launch(game) } label: {
-                            GameTile(game: game, stat: stats.stat(game), showConsole: true)
-                                .frame(width: DS.Size.shelfTileWidth)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: DS.Spacing.sm) {
+                        ForEach(Array(recent.enumerated()), id: \.element.id) { index, game in
+                            let focused = model.zone == .recent && index == model.recentFocus
+                            Button { router.launch(game) } label: {
+                                GameTile(game: game, stat: stats.stat(game), showConsole: true)
+                                    .frame(width: DS.Size.shelfTileWidth)
+                            }
+                            .buttonStyle(.plain)
+                            .focusHighlight(focused, cornerRadius: DS.Radius.medium + 2)
+                            .scaleEffect(focused && !reduceMotion ? DS.Focus.scale : 1)
+                            .animation(DS.Motion.resolve(DS.Motion.focus, reduceMotion: reduceMotion), value: focused)
+                            .id(game.id)
                         }
-                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, DS.Spacing.lg)
+                    .padding(.vertical, DS.Spacing.xs)
+                }
+                .onChange(of: model.recentFocus) { index in
+                    guard index < recent.count else { return }
+                    withAnimation(DS.Motion.resolve(DS.Motion.focus, reduceMotion: reduceMotion)) {
+                        proxy.scrollTo(recent[index].id, anchor: .center)
                     }
                 }
-                .padding(.horizontal, DS.Spacing.lg)
             }
+            .id(Self.recentShelfID)
         }
     }
 
