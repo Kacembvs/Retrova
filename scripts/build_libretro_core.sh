@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Construit un cœur libretro « simple » (sans JIT) pour iOS arm64 et l'emballe en Vendor/<Nom>.framework.
 #   bash scripts/build_libretro_core.sh snes9x | genesis | mgba | fbneo | beetle-psx | fceumm | pce | picodrive
-#                                       | mupen64 | ppsspp | melonds
+#                                       | mupen64 | melonds
+#   (PSP : scripts/build_ppsspp_ios.sh, à part pour ne pas recompiler les autres cœurs à chaque retouche)
 set -euo pipefail
 
 CORE="${1:?nom du cœur}"
@@ -19,7 +20,6 @@ case "$CORE" in
   pce)          REPO=libretro/beetle-pce-fast-libretro; SHA=2e08e70fdb558ad865b738d48ffab5b03c4716e7; NAME=BeetlePCEFast ;;
   picodrive)    REPO=libretro/picodrive;       SHA=1890c2932234c9d30f4cd3851d02228baae8f09e; NAME=PicoDrive ;;
   mupen64)      REPO=libretro/mupen64plus-libretro-nx; SHA=8623e490a8773fcb6c10f424cebbdb0ac44e88ea; NAME=Mupen64Plus ;;
-  ppsspp)       REPO=hrydgard/ppsspp;          SHA=35d5a3a11c52718c4b4fb2cac91f64f799b56412; NAME=PPSSPP ;;
   melonds)      REPO=libretro/melonDS;         SHA=4081e8358e66f1ea11879560be6b813dfeaab75a; NAME=melonDS ;;
   *) echo "cœur inconnu : $CORE" >&2; exit 1 ;;
 esac
@@ -76,25 +76,6 @@ case "$CORE" in
     make -C "$WORK" platform=ios-arm64 IOSSDK="$SDK" HAVE_PARALLEL_RDP=0 HAVE_PARALLEL_RSP=0 WITH_DYNAREC= \
       -j"$JOBS" 2>&1 | tail -n 40
     DYLIB="$(find "$WORK" -maxdepth 1 -name '*libretro*.dylib' | head -n 1)" ;;
-  ppsspp)
-    # Cœur libretro de PPSSPP (rendu OpenGL ES 3, FFmpeg compilé depuis ses sources). Sans JIT, PPSSPP passe par
-    # son interpréteur IR. Le bloc iOS du Makefile vise encore l'ARMv7 : on le corrige pour l'arm64.
-    python3 - "$WORK/libretro/Makefile" <<'PY'
-import re, sys
-p = sys.argv[1]; s = open(p).read()
-a = s.index("else ifneq (,$(findstring ios,$(platform)))"); b = s.index("else ifeq ($(platform), tvos-arm64)")
-blk = s[a:b]
-blk = blk.replace("LDFLAGS += -dynamiclib -marm", "LDFLAGS += -dynamiclib")
-blk = blk.replace("CPUFLAGS += -DARMv5_ONLY -DARM", "")
-blk = blk.replace("TARGET_ARCH = arm", "TARGET_ARCH = arm64")
-blk = re.sub(r"-miphoneos-version-min=[0-9.]+", "-miphoneos-version-min=16.0", blk)
-open(p, "w").write(s[:a] + blk + s[b:])
-PY
-    # Compilateurs imposés : sans cela, une partie du code partait avec le SDK macOS
-    make -C "$WORK/libretro" platform=ios-arm64 IOSSDK="$SDK" \
-      CC="clang -arch arm64 -isysroot $SDK -miphoneos-version-min=16.0" \
-      CXX="clang++ -arch arm64 -isysroot $SDK -miphoneos-version-min=16.0" -j"$JOBS" 2>&1 | grep -E "error|Error|\.dylib" | head -n 60
-    DYLIB="$(find "$WORK/libretro" -maxdepth 1 -name 'ppsspp_libretro*.dylib' | head -n 1)" ;;
   melonds)
     # melonDS (version libretro) : rendu logiciel, sans JIT
     make -C "$WORK" platform=ios-arm64 IOSSDK="$SDK" HAVE_OPENGL=0 HAVE_OPENGLES3=0 JIT_ARCH= -j"$JOBS" 2>&1 | tail -n 40
@@ -116,8 +97,6 @@ esac
 
 rm -rf "$OUT"; mkdir -p "$OUT"
 cp "$DYLIB" "$OUT/$NAME"
-# PPSSPP a besoin de ses ressources (polices, atlas de l'interface) dans system/PPSSPP
-if [ "$CORE" = ppsspp ] && [ -d "$WORK/assets" ]; then cp -R "$WORK/assets" "$OUT/assets"; fi
 install_name_tool -id "@rpath/$NAME.framework/$NAME" "$OUT/$NAME"
 cat > "$OUT/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

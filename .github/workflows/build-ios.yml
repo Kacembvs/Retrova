@@ -189,13 +189,13 @@ jobs:
         uses: actions/cache@v4
         with:
           path: Vendor/PPSSPP.framework
-          key: ppsspp-ios-${{ hashFiles('scripts/build_libretro_core.sh') }}
+          key: ppsspp-ios-${{ hashFiles('scripts/build_ppsspp_ios.sh') }}
 
       - name: Build PSP core (PPSSPP)
         if: steps.cache-ppsspp.outputs.cache-hit != 'true'
         continue-on-error: true
         timeout-minutes: 70
-        run: bash scripts/build_libretro_core.sh ppsspp
+        run: bash scripts/build_ppsspp_ios.sh
 
       - name: Cache Nintendo DS core (melonDS)
         id: cache-melonds
