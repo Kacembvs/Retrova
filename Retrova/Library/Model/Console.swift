@@ -198,6 +198,8 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .ps2: return ["iso", "cue"]
         // Mega-CD, PC Engine CD : .cue/.bin de CD → CHD « CD », lus par Genesis Plus GX et Beetle PCE
         case .segacd, .pcenginecd: return ["cue"]
+        // PSP : ISO brut et CSO (déjà compressé, mais en Deflate bloc par bloc) → CHD « DVD », lu par PPSSPP
+        case .psp: return ["iso", "cso"]
         default: return []
         }
     }
@@ -206,7 +208,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     /// RVZ (format de Dolphin) pour les disques GameCube et Wii, que Dolphin lit directement
     var compressedFormat: CompressedFormat? {
         switch self {
-        case .dreamcast, .ps1, .ps2, .segacd, .pcenginecd: return .chd
+        case .dreamcast, .ps1, .ps2, .psp, .segacd, .pcenginecd: return .chd
         case .gamecube, .wii: return GCKit.isEmbedded ? .rvz : nil
         default: return nil
         }

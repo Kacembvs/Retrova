@@ -122,7 +122,7 @@ struct GeneralSettingsPage: View {
                             icon: console.symbol, tint: console.primaryColor, kind: .link(.console(console)))
             }),
             SettingSection(id: "chd", title: "Gain de place (CHD, RVZ)",
-                           footer: "CHD pour la Dreamcast, la PlayStation et la PlayStation 2 (.cdi, .gdi, .cue, .iso) ; RVZ, le format de Dolphin, pour la GameCube et la Wii (.iso, .gcm, .wbfs…). Sans perte : chaque jeu est converti, contrôlé, puis remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Pour choisir des jeux : page de la console › … › Format CHD ou RVZ.",
+                           footer: "CHD pour la Dreamcast, la PlayStation, la PlayStation 2, la PSP (.iso, .cso), le Mega-CD et la PC Engine CD (.cdi, .gdi, .cue, .iso) ; RVZ, le format de Dolphin, pour la GameCube et la Wii (.iso, .gcm, .wbfs…). Sans perte : chaque jeu est converti, contrôlé, puis remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Pour choisir des jeux : page de la console › … › Format CHD ou RVZ.",
                            items: chdItems),
             SettingSection(id: "display", title: "Affichage en jeu", items: [
                 SettingItem(id: "fps", title: "Afficher les statistiques", subtitle: "Images par seconde, temps de calcul, résolution, moteur",

@@ -13,22 +13,51 @@ enum CHDConverter {
         init(_ handler: @escaping (Double, Double) -> Void) { self.handler = handler }
     }
 
-    /// Image de DVD (.iso de PS2) : convertie en CHD « DVD » (secteurs de 2048 octets), que lit ARMSX2.
-    /// Les autres (.cue, .gdi, .cdi, .iso de CD) deviennent des CHD « CD ».
+    /// Image de DVD (.iso de PS2) ou d'UMD (.iso / .cso de PSP) : convertie en CHD « DVD » (secteurs de 2048 octets),
+    /// que lisent ARMSX2 et PPSSPP. Les autres (.cue, .gdi, .cdi, .iso de CD) deviennent des CHD « CD ».
     static func isDVD(_ file: URL, console: Console) -> Bool {
-        console == .ps2 && file.pathExtension.lowercased() == "iso"
+        let ext = file.pathExtension.lowercased()
+        switch console {
+        case .ps2: return ext == "iso"
+        case .psp: return ext == "iso" || ext == "cso"
+        default: return false
+        }
+    }
+
+    /// Place de travail en plus du jeu : un .cso est d'abord remis en ISO (fichier temporaire)
+    static func extraWorkSpace(for file: URL) -> Int64 {
+        file.pathExtension.lowercased() == "cso" ? (CSODecoder.uncompressedSize(of: file) ?? 0) : 0
     }
 
     /// Convertit une image de disque en .chd. Renvoie nil si tout va bien, sinon le message d'erreur.
     static func convert(_ sheet: URL, to output: URL, console: Console,
                         onProgress: @escaping (Double, Double) -> Void) -> String? {
-        let box = ProgressBox(onProgress)
-        let context = Unmanaged.passRetained(box).toOpaque()
-        defer { Unmanaged<ProgressBox>.fromOpaque(context).release() }
         var err = [CChar](repeating: 0, count: 512)
         try? FileManager.default.removeItem(at: output)
+
+        // CSO (PSP) : décompressé en ISO temporaire à côté du .chd, puis compressé en CHD « DVD »
+        var source = sheet
+        var temporary: URL?
+        defer { if let temporary { try? FileManager.default.removeItem(at: temporary) } }
+        if sheet.pathExtension.lowercased() == "cso" {
+            let iso = output.deletingLastPathComponent()
+                .appendingPathComponent(".\(output.deletingPathExtension().lastPathComponent)-\(UUID().uuidString).iso")
+            temporary = iso
+            do {
+                // La décompression compte pour le premier quart de l'avancement
+                try CSODecoder.decode(sheet, to: iso) { onProgress($0 * 0.25, 0) }
+            } catch {
+                return "CSO : \(error.localizedDescription)"
+            }
+            source = iso
+        }
+        let fromCSO = temporary != nil
+        let box = ProgressBox { complete, ratio in onProgress(fromCSO ? 0.25 + complete * 0.75 : complete, ratio) }
+        let context = Unmanaged.passRetained(box).toOpaque()
+        defer { Unmanaged<ProgressBox>.fromOpaque(context).release() }
+
         let create = isDVD(sheet, console: console) ? retrova_chd_create_dvd : retrova_chd_create_cd
-        let rc = create(sheet.path, output.path, { ctx, complete, ratio in
+        let rc = create(source.path, output.path, { ctx, complete, ratio in
             guard let ctx else { return 1 }
             Unmanaged<ProgressBox>.fromOpaque(ctx).takeUnretainedValue().handler(complete, ratio)
             return 1
@@ -135,8 +164,9 @@ enum CHDConverter {
         try? fm.createDirectory(at: work, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: work) }
         if let free = try? work.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage,
-           free < before + spaceMargin {
-            return .failure(InPlaceError.message("pas assez de place sur l'iPhone (il faut environ \(ByteCountFormatter.string(fromByteCount: before, countStyle: .file)) de libre)."))
+           free < before + extraWorkSpace(for: sheet) + spaceMargin {
+            let needed = before + extraWorkSpace(for: sheet)
+            return .failure(InPlaceError.message("pas assez de place sur l'iPhone (il faut environ \(ByteCountFormatter.string(fromByteCount: needed, countStyle: .file)) de libre)."))
         }
 
         // 3. Conversion puis vérification complète
