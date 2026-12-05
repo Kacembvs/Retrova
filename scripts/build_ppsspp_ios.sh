@@ -57,6 +57,9 @@ s = s.replace("else ifneq ($(PLATFORM_EXT), win32)\nCOREFLAGS += -DHAVE_STRONG_G
               "else ifeq (,$(filter win32 darwin,$(PLATFORM_EXT)))\nCOREFLAGS += -DHAVE_STRONG_GETAUXVAL", 1)
 s = s.replace("$(filter win32,$(PLATFORM_EXT)))\nSOURCES_C += \\\n\t$(EXTDIR)/cpu_features/src/hwcaps.c",
               "$(filter win32 darwin,$(PLATFORM_EXT)))\nSOURCES_C += \\\n\t$(EXTDIR)/cpu_features/src/hwcaps.c", 1)
+# libpng en NEON : ses fonctions arm ne sont ajoutées que pour l'ARM 32 bits ; l'arm64 en a besoin aussi
+s = s.replace("DYNAFLAGS += -D_ARCH_64\n",
+              "DYNAFLAGS += -D_ARCH_64\n      SOURCES_C += $(EXTDIR)/libpng17/arm/arm_init.c $(EXTDIR)/libpng17/arm/filter_neon_intrinsics.c\n", 1)
 open(p, "w").write(s)
 PY
     # Éditeur de liens d'Apple : -dead_strip à la place de l'option GNU --gc-sections
