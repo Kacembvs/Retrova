@@ -140,7 +140,7 @@ targets:
         INFOPLIST_FILE: RetrovaJIT/Info.plist
         FRAMEWORK_SEARCH_PATHS: $(PROJECT_DIR)/Vendor
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
-        APPLICATION_EXTENSION_API_ONLY: NO
+        APPLICATION_EXTENSION_API_ONLY: YES
         CLANG_ENABLE_OBJC_ARC: YES
         CODE_SIGNING_ALLOWED: NO
         SKIP_INSTALL: YES
