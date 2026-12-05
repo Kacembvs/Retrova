@@ -24,6 +24,14 @@ find "$WORK" \( -name zutil.h -o -name pngpriv.h \) -not -path '*/.git/*' | whil
   sed -i '' -e 's/^#[[:space:]]*define fdopen(fd,mode) NULL.*$//' -e 's/ || defined(TARGET_OS_MAC)//' "$f"
 done
 
+# Lua (débogueur de PPSSPP) : os.execute appelle system(), interdit sur iOS ; ici il échoue proprement
+LOSLIB="$WORK/ext/lua/loslib.c"
+if [ -f "$LOSLIB" ] && ! grep -q retrova_no_system "$LOSLIB"; then
+  perl -pi -e 's/\bsystem\(/retrova_no_system(/g' "$LOSLIB"
+  printf '#include <stddef.h>\nstatic int retrova_no_system(const char *cmd) { return cmd ? -1 : 0; }\n' | cat - "$LOSLIB" > "$LOSLIB.tmp"
+  mv "$LOSLIB.tmp" "$LOSLIB"
+fi
+
 echo "== Compilation $NAME ($SHA)"
     # Cœur libretro de PPSSPP (rendu OpenGL ES 3, FFmpeg compilé depuis ses sources). Sans JIT, PPSSPP passe par
     # son interpréteur IR. Le bloc iOS du Makefile vise encore l'ARMv7 : on le corrige pour l'arm64.
