@@ -2,117 +2,33 @@ import SwiftUI
 import UIKit
 import WebKit
 
-// MARK: - Logos et fonds des consoles
+// MARK: - Logos des consoles
 
-/// Description d'une console pour l'habillage (assets/consoles.json, même forme que Thèmes/consoles.json) :
-/// `{ "id": "ps2", "name": "PlayStation 2", "logo": "assets/logos/consoles/ps2.svg",
-///    "heroBackground": "assets/backgrounds/ps2.webp", "accentColor": "#0D2BFF" }`
-struct ConsoleArtEntry: Decodable {
-    let id: String
-    let name: String?
-    let logo: String?
-    let heroBackground: String?
-    let accentColor: String?
-}
-
-/// Logo réel de chaque console (badge et filigrane des cartes) et fond facultatif.
-/// Ordre de recherche : Fichiers › Rétrova › Thèmes (logos / fonds du joueur), puis les fichiers livrés avec l'app
-/// (dossier assets du dépôt). Un SVG est rendu une fois en image (proportions d'origine) puis gardé en cache.
-/// Sans aucun fichier, rien n'est renvoyé et l'emblème générique de Rétrova prend le relais.
+/// Logo de chaque console, livré avec l'app : assets/logos/consoles/<id>.svg (ou .png), où <id> est
+/// l'identifiant de la console (ps1, ps2, psp, dreamcast, gamecube, n64, snes, nes, gba, megadrive…).
+/// Affiché en badge et en filigrane sur les cartes ; sans fichier, la carte garde son emblème actuel.
 @MainActor
 final class ConsoleArt: ObservableObject {
     static let shared = ConsoleArt()
 
     @Published private(set) var logos: [Console: UIImage] = [:]
-    @Published private(set) var backgrounds: [Console: UIImage] = [:]
     private var requested: Set<Console> = []
-    private let entries: [String: ConsoleArtEntry]
-
-    /// Hauteur en points du rendu d'un SVG (assez pour le filigrane plein cadre, en @3x)
+    /// Hauteur en points du rendu d'un SVG (assez pour le filigrane plein cadre)
     private static let svgRenderHeight: CGFloat = 400
-    private static let imageExtensions = ["svg", "pdf", "png", "webp", "jpg", "jpeg"]
 
-    private init() {
-        var map: [String: ConsoleArtEntry] = [:]
-        let sources = [Bundle.main.url(forResource: "consoles", withExtension: "json", subdirectory: "assets"),
-                       Storage.themes.appendingPathComponent("consoles.json")]
-        for url in sources.compactMap({ $0 }) {
-            guard let data = try? Data(contentsOf: url),
-                  let list = try? JSONDecoder().decode([ConsoleArtEntry].self, from: data) else { continue }
-            for entry in list { map[entry.id] = entry }   // le fichier du joueur passe après, donc l'emporte
-        }
-        entries = map
-    }
-
-    func entry(_ console: Console) -> ConsoleArtEntry? { entries[console.rawValue] }
-
-    /// Couleur d'accent imposée par le manifeste (sinon celle du constructeur)
-    func accent(_ console: Console) -> Color? { entry(console)?.accentColor.flatMap(Color.init(hex:)) }
-
-    /// Charge (une fois) le logo et le fond de la console ; la vue se redessine quand ils arrivent
+    /// Charge (une fois) le logo de la console ; la carte se redessine quand il arrive
     func load(_ console: Console) {
         guard !requested.contains(console) else { return }
         requested.insert(console)
-        if let file = logoFile(console) {
-            Self.image(at: file, height: Self.svgRenderHeight) { [weak self] image in
+        guard let folder = Bundle.main.resourceURL?.appendingPathComponent("assets/logos/consoles") else { return }
+        let svg = folder.appendingPathComponent("\(console.rawValue).svg")
+        let png = folder.appendingPathComponent("\(console.rawValue).png")
+        if FileManager.default.fileExists(atPath: svg.path) {
+            SVGRasterizer.shared.render(svg, height: Self.svgRenderHeight) { [weak self] image in
                 if let image { self?.logos[console] = image }
             }
-        }
-        if let file = backgroundFile(console), let image = UIImage(contentsOfFile: file.path) {
-            backgrounds[console] = image
-        }
-    }
-
-    // MARK: Fichiers
-
-    private func candidates(in folder: URL, console: Console) -> [URL] {
-        let names = Array(Set([console.rawValue, console.folderName]))
-        return names.flatMap { name in Self.imageExtensions.map { folder.appendingPathComponent("\(name).\($0)") } }
-    }
-
-    private func bundled(_ relative: String?) -> URL? {
-        guard let relative, let base = Bundle.main.resourceURL else { return nil }
-        let url = base.appendingPathComponent(relative)
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
-    }
-
-    private func logoFile(_ console: Console) -> URL? {
-        let fm = FileManager.default
-        if let own = candidates(in: Storage.logos, console: console).first(where: { fm.fileExists(atPath: $0.path) }) { return own }
-        if let listed = bundled(entry(console)?.logo) { return listed }
-        let folder = Bundle.main.resourceURL?.appendingPathComponent("assets/logos/consoles")
-        return folder.flatMap { candidates(in: $0, console: console).first(where: { fm.fileExists(atPath: $0.path) }) }
-    }
-
-    private func backgroundFile(_ console: Console) -> URL? {
-        let fm = FileManager.default
-        let own = Storage.themes.appendingPathComponent("fonds")
-        if let file = candidates(in: own, console: console).first(where: { fm.fileExists(atPath: $0.path) }) { return file }
-        return bundled(entry(console)?.heroBackground)
-    }
-
-    // MARK: Rendu
-
-    private static func image(at url: URL, height: CGFloat, completion: @escaping (UIImage?) -> Void) {
-        switch url.pathExtension.lowercased() {
-        case "svg": SVGRasterizer.shared.render(url, height: height, completion: completion)
-        case "pdf": completion(pdfImage(url, height: height))
-        default: completion(UIImage(contentsOfFile: url.path))
-        }
-    }
-
-    /// Première page d'un PDF vectoriel, dessinée à la hauteur voulue sans déformer
-    private static func pdfImage(_ url: URL, height: CGFloat) -> UIImage? {
-        guard let document = CGPDFDocument(url as CFURL), let page = document.page(at: 1) else { return nil }
-        let box = page.getBoxRect(.mediaBox)
-        guard box.height > 0 else { return nil }
-        let size = CGSize(width: box.width * height / box.height, height: height)
-        return UIGraphicsImageRenderer(size: size).image { context in
-            let cg = context.cgContext
-            cg.translateBy(x: 0, y: size.height)
-            cg.scaleBy(x: size.width / box.width, y: -size.height / box.height)
-            cg.translateBy(x: -box.minX, y: -box.minY)
-            cg.drawPDFPage(page)
+        } else if let image = UIImage(contentsOfFile: png.path) {
+            logos[console] = image
         }
     }
 }

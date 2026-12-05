@@ -56,10 +56,8 @@ extension Console {
     var primaryColor: Color { colors[0] }
 
     /// Couleur dominante des cartes du carrousel, d'après le constructeur : Sony bleu nuit, Sega bleu électrique,
-    /// Nintendo gris, violet ou rouge selon la console, Atari orange foncé. Une couleur d'accent donnée dans
-    /// assets/consoles.json (ou Thèmes/consoles.json) passe avant.
-    @MainActor var cardColors: [Color] {
-        if let accent = ConsoleArt.shared.accent(self) { return [accent, Color(red: 0.02, green: 0.03, blue: 0.12)] }
+    /// Nintendo gris, violet ou rouge selon la console, Atari orange foncé
+    var cardColors: [Color] {
         switch self {
         case .ps1, .ps2, .psp:
             return [Color(red: 0.07, green: 0.13, blue: 0.40), Color(red: 0.02, green: 0.03, blue: 0.12)]

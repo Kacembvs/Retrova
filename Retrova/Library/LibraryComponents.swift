@@ -155,8 +155,8 @@ extension Console {
     }
 }
 
-/// Emblème de console : le vrai logo de la console (Thèmes › logos du joueur, sinon assets/logos/consoles de
-/// l'app), proportions d'origine. Sans logo seulement, un emblème générique aux couleurs de la console.
+/// Emblème de console : le logo livré avec l'app (assets/logos/consoles), proportions d'origine.
+/// Sans logo seulement, l'emblème actuel aux couleurs de la console.
 struct ConsoleEmblem: View {
     let console: Console
     var height: CGFloat = 24

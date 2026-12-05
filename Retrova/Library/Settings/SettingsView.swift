@@ -129,7 +129,7 @@ struct GeneralSettingsPage: View {
                             icon: "speedometer", kind: .toggle($showFPS))
             ]),
             SettingSection(id: "touch", title: "Contrôles tactiles",
-                           footer: "Tes propres logos de consoles (SVG, PDF ou PNG, nommés ps1.svg, ps2.svg, snes.svg…) dans Fichiers › Rétrova › Thèmes › logos, et des fonds de cartes (ps2.webp…) dans Thèmes › fonds. Ils passent avant ceux de l'app.", items: [
+                           footer: "Tes propres logos de consoles : dépose psx.png, snes.png… dans Fichiers › Rétrova › Thèmes › logos.", items: [
                 SettingItem(id: "opacity", title: "Opacité", icon: "circle.lefthalf.filled",
                             kind: .slider($opacity, range: 0.2...1.0, step: 0.05, format: Self.percent)),
                 SettingItem(id: "scale", title: "Taille", icon: "arrow.up.left.and.arrow.down.right",

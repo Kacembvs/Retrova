@@ -329,8 +329,8 @@ jobs:
           else
             echo "::warning title=GameCube intégrée::DolphinKit.framework absent (pas encore construit)"
           fi
-          # Habillage des consoles (manifeste, logos et fonds livrés avec l'app)
-          test -f "$APP/assets/consoles.json" && echo "Habillage : consoles.json présent, $(ls "$APP/assets/logos/consoles" 2>/dev/null | grep -c -E '\.(svg|pdf|png|webp|jpe?g)$') logo(s)" || { echo "::error title=Habillage::assets/consoles.json absent de l'IPA"; exit 1; }
+          # Logos des consoles livrés avec l'app (assets/logos/consoles)
+          echo "Logos des consoles : $(ls "$APP/assets/logos/consoles" 2>/dev/null | grep -c -E '\.(svg|png)$' || true)"
           # Nouveaux cœurs libretro : présents et exportant retro_run (sinon la console est masquée)
           for fw in FCEUmm BeetlePCEFast PicoDrive Mupen64Plus PPSSPP melonDS; do
             F="$APP/Frameworks/$fw.framework/$fw"

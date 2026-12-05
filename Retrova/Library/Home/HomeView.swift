@@ -209,7 +209,7 @@ struct HomeView: View {
     }
 }
 
-/// Grande carte d'une console dans le carrousel : fond facultatif, couleur du constructeur, vrai logo de la console
+/// Grande carte d'une console dans le carrousel : couleur du constructeur, vrai logo de la console
 /// en grand et semi-transparent derrière, et en badge dans le coin inférieur gauche.
 struct SystemCard: View {
     let console: Console
@@ -219,18 +219,10 @@ struct SystemCard: View {
     private static let watermarkSize: CGFloat = 200
     private static let watermarkAngle: Double = -14
     private static let watermarkOpacity: Double = 0.12
-    private static let backgroundDimming: Double = 0.55
 
     var body: some View {
         RoundedRectangle(cornerRadius: DS.Radius.hero)
             .fill(LinearGradient(colors: console.cardColors + [Color.black.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .overlay {
-                if let hero = art.backgrounds[console] {
-                    Image(uiImage: hero).resizable().aspectRatio(contentMode: .fill)
-                        .overlay(Color.black.opacity(Self.backgroundDimming))
-                        .accessibilityHidden(true)
-                }
-            }
             .overlay {
                 if let logo = art.logos[console] {
                     GeometryReader { geo in

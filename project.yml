@@ -17,7 +17,7 @@ targets:
       - path: Retrova
         excludes:
           - "Vendor/**"
-      # Logos et fonds des consoles (assets/logos/consoles, assets/backgrounds, assets/consoles.json), copiés tels quels
+      # Ressources embarquées, rangées comme dans un projet Flutter (assets/logos/consoles/<id>.svg…)
       - path: assets
         type: folder
         buildPhase: resources
