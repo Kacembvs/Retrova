@@ -168,7 +168,7 @@ struct ConsoleSettingsPage: View {
             ])]
         case .n64:
             return [SettingSection(id: "render", title: "Rendu 3D (GLideN64)",
-                                   footer: "Sans JIT, la N64 tourne en interpréteur : si un jeu ralentit, repasse en définition native.",
+                                   footer: "La définition multiplie celle de la N64 (320 × 240).",
                                    items: [
                 coreChoice(id: "n64Res", title: "Définition", core: .mupen64, key: "mupen64plus-43screensize", fallback: "640x480", options: [
                     ("320x240", "Native (320 × 240)"), ("640x480", "×2 (640 × 480) — d'origine du moteur"),
@@ -177,7 +177,7 @@ struct ConsoleSettingsPage: View {
             ])]
         case .psp:
             return [SettingSection(id: "render", title: "Rendu 3D",
-                                   footer: "Sans JIT, PPSSPP passe par son interpréteur IR : si un jeu ralentit, repasse en définition native.",
+                                   footer: "La définition multiplie celle de la PSP (480 × 272).",
                                    items: [
                 coreChoice(id: "pspRes", title: "Définition", core: .ppsspp, key: "ppsspp_internal_resolution", fallback: "960x544", options: [
                     ("480x272", "Native (480 × 272)"), ("960x544", "×2 (960 × 544) — conseillé"),
