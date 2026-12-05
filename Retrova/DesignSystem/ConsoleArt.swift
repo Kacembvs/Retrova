@@ -51,7 +51,7 @@ final class SVGRasterizer: NSObject, WKNavigationDelegate {
 
     private func cacheURL(for job: Job) -> URL {
         let date = (try? job.url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)?.timeIntervalSince1970 ?? 0
-        let key = "\(job.url.path)|\(Int(date))|\(Int(job.height))".data(using: .utf8)!.base64EncodedString()
+        let key = "v2|\(job.url.path)|\(Int(date))|\(Int(job.height))".data(using: .utf8)!.base64EncodedString()
             .replacingOccurrences(of: "/", with: "_")
         return Self.cacheFolder.appendingPathComponent(String(key.suffix(120)) + ".png")
     }
@@ -89,6 +89,8 @@ final class SVGRasterizer: NSObject, WKNavigationDelegate {
         v.backgroundColor = .clear
         v.scrollView.backgroundColor = .clear
         v.scrollView.isScrollEnabled = false
+        // Sans cela, WebKit décale le contenu sous la barre d'état et coupe le bas du logo
+        v.scrollView.contentInsetAdjustmentBehavior = .never
         v.navigationDelegate = self
         let box = UIView(frame: CGRect(x: -20_000, y: 0, width: 4_000, height: 4_000))
         box.isUserInteractionEnabled = false
