@@ -45,13 +45,16 @@ final class SVGRasterizer: NSObject, WKNavigationDelegate {
     private var webView: WKWebView?
     private var holder: UIView?
 
+    /// Largeur maximale d'un rendu, en points (×3 à l'écran : environ 3 600 pixels)
+    private static let maxRenderWidth: CGFloat = 1200
+
     private static var cacheFolder: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Logos", isDirectory: true)
     }
 
     private func cacheURL(for job: Job) -> URL {
         let date = (try? job.url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)?.timeIntervalSince1970 ?? 0
-        let key = "v2|\(job.url.path)|\(Int(date))|\(Int(job.height))".data(using: .utf8)!.base64EncodedString()
+        let key = "v3|\(job.url.path)|\(Int(date))|\(Int(job.height))".data(using: .utf8)!.base64EncodedString()
             .replacingOccurrences(of: "/", with: "_")
         return Self.cacheFolder.appendingPathComponent(String(key.suffix(120)) + ".png")
     }
@@ -124,7 +127,11 @@ final class SVGRasterizer: NSObject, WKNavigationDelegate {
         view.evaluateJavaScript(script) { [weak self] value, _ in
             guard let self else { return }
             guard let dims = value as? [Double], dims.count == 2, dims[1] > 0 else { self.finish(nil); return }
-            let size = CGSize(width: (job.height * dims[0] / dims[1]).rounded(.up), height: job.height)
+            // Logos très larges (« GAME BOY ADVANCE », « NINTENDO DS »…) : WebKit ne capture pas au-delà
+            // d'environ 8 000 pixels, on réduit donc la hauteur pour rester sous la largeur maximale
+            let aspect = dims[0] / dims[1]
+            let height = min(job.height, (Self.maxRenderWidth / aspect).rounded(.down))
+            let size = CGSize(width: (height * aspect).rounded(.up), height: height)
             view.frame = CGRect(origin: .zero, size: size)
             // Laisser WebKit reprendre la mise en page à la nouvelle taille avant la capture
             view.evaluateJavaScript("document.body.offsetHeight") { _, _ in
