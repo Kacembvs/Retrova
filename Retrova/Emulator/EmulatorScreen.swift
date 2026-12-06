@@ -46,6 +46,8 @@ struct EmulatorScreen: View {
     @State private var settingsSnapshot: [String: String] = [:]
     @State private var launchCardVisible = true
     @State private var launchCardShownAt: Date?
+    /// Disque montré avant la séquence de démarrage d'une console réelle (vrai d'emblée sans séquence)
+    @State private var introDone: Bool
     @AppStorage("retrova.showFPS") private var showFPS = false
     @EnvironmentObject private var library: GameLibrary
     private let statsTimer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
@@ -61,6 +63,7 @@ struct EmulatorScreen: View {
         let rig = BootRig.shouldPlay(for: game) ? BootRig.load(for: game.console) : nil
         bootRig = rig
         _bootStage = State(initialValue: rig == nil ? .done : .ritual)
+        _introDone = State(initialValue: rig == nil)
     }
 
     /// Le moteur a démarré : la carte de lancement reste jusqu'à sa durée minimale (le jeu attend en pause
@@ -187,7 +190,7 @@ struct EmulatorScreen: View {
             }
 
             // Séquence de démarrage : la console réelle, au-dessus de l'émulateur jusqu'à ce qu'il tourne
-            if bootStage != .done, let rig = bootRig {
+            if bootStage != .done, let rig = bootRig, introDone {
                 BootSequenceView(game: game, rig: rig, engineStarted: session.started, skipRequest: bootSkip,
                                  onPower: { bootStage = .powered },
                                  onFinished: { bootStage = .done; revealHUD() })
@@ -196,7 +199,6 @@ struct EmulatorScreen: View {
 
             // Carte de lancement façon ES-DE : jaquette, disque (ou cartouche) qui arrive puis tourne pendant le
             // chargement ; affichée au moins LaunchCard.minimumDuration, même quand le moteur est prêt avant
-            // (pas après la séquence de démarrage d'une console réelle : c'est elle, le spectacle)
             if bootRig == nil && launchCardVisible && session.error == nil {
                 LaunchCard(game: game, engineReady: session.started)
                     .transition(.opacity.combined(with: .scale(scale: 1.04)))
@@ -204,6 +206,18 @@ struct EmulatorScreen: View {
                     .onAppear {
                         launchCardShownAt = Date()
                         if session.started { finishLaunchCard() }
+                    }
+            }
+            // Console avec séquence de démarrage (PS2) : le disque du jeu d'abord, puis la console en 3D
+            // (demande de Kacem, 6 déc. : « le disque en premier, après tu passes à la 3D »)
+            if bootRig != nil && !introDone {
+                LaunchCard(game: game, engineReady: false)
+                    .transition(.opacity)
+                    .zIndex(10)
+                    .onAppear {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + LaunchCard.introDuration) {
+                            withAnimation(.easeInOut(duration: LaunchCard.exitDuration)) { introDone = true }
+                        }
                     }
             }
 
@@ -518,6 +532,8 @@ struct LaunchCard: View {
     /// Durée minimale d'affichage, même si le moteur est prêt avant
     static let minimumDuration: TimeInterval = 2.6
     static let exitDuration: TimeInterval = 0.45
+    /// Avant une séquence de démarrage (PS2) : le disque arrive, tourne un moment, puis la console prend le relais
+    static let introDuration: TimeInterval = 2.4
     /// Arrivée du disque, puis temps avant de passer de « Insertion » à « Chargement »
     private static let arrivalDuration: TimeInterval = 0.75
     private static let insertDuration: TimeInterval = 1.1
@@ -618,35 +634,85 @@ struct LaunchCard: View {
             .opacity(arrived ? 1 : 0)
     }
 
+    /// Plastique de la cartouche, d'après la console (noir Mega Drive, gris Super Nintendo / NES…)
+    private var cartridgePlastic: Color {
+        switch game.console.hardware {
+        case .megadrive, .sega32x, .mastersystem, .neogeo: return Color(white: 0.11)
+        case .n64: return Color(white: 0.26)
+        case .pcengine: return Color(white: 0.92)
+        default: return Color(white: 0.62)
+        }
+    }
+
+    /// Une vraie cartouche : coque en plastique avec stries de prise en haut, étiquette (la jaquette) encastrée,
+    /// et les contacts dorés qui dépassent en bas. Retour de Kacem (6 déc.) : la version précédente
+    /// ressemblait à une boîte, pas à une cartouche.
     private func cartridge(_ size: CGFloat) -> some View {
-        let width = size * 0.78
-        let height = size
-        return ZStack {
-            RoundedRectangle(cornerRadius: size * 0.05).fill(Color(white: 0.16))
-            Group {
-                if let cover {
-                    Image(uiImage: cover).resizable().aspectRatio(contentMode: .fill)
-                } else {
-                    ZStack {
-                        accent.opacity(0.6)
-                        Text(game.title).font(.system(size: size * 0.08, weight: .bold)).foregroundStyle(.white)
-                            .multilineTextAlignment(.center).padding(size * 0.1)
+        let width = size * 0.82
+        let height = size * 0.9
+        let plastic = cartridgePlastic
+        return VStack(spacing: 0) {
+            ZStack(alignment: .top) {
+                // Coque en plastique
+                RoundedRectangle(cornerRadius: size * 0.045)
+                    .fill(LinearGradient(colors: [plastic.opacity(1), plastic.opacity(0.82)],
+                                         startPoint: .top, endPoint: .bottom))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: size * 0.045)
+                            .stroke(Color.white.opacity(0.18), lineWidth: max(1, size * 0.006))
+                    )
+                VStack(spacing: size * 0.02) {
+                    // Stries de prise
+                    VStack(spacing: size * 0.012) {
+                        ForEach(0..<4, id: \.self) { _ in
+                            Capsule().fill(Color.black.opacity(0.28)).frame(width: width * 0.5, height: size * 0.008)
+                        }
                     }
+                    .padding(.top, size * 0.03)
+                    // Étiquette encastrée : la jaquette
+                    ZStack {
+                        RoundedRectangle(cornerRadius: size * 0.02).fill(Color.black.opacity(0.35))
+                        Group {
+                            if let cover {
+                                Image(uiImage: cover).resizable().aspectRatio(contentMode: .fill)
+                            } else {
+                                ZStack {
+                                    accent.opacity(0.7)
+                                    Text(game.title).font(.system(size: size * 0.07, weight: .bold))
+                                        .foregroundStyle(.white).multilineTextAlignment(.center).padding(size * 0.06)
+                                }
+                            }
+                        }
+                        .frame(width: width * 0.74, height: height * 0.56)
+                        .clipShape(RoundedRectangle(cornerRadius: size * 0.015))
+                        // Reflet qui balaie l'étiquette
+                        LinearGradient(colors: [.clear, .white.opacity(0.32), .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: width * 0.22, height: height * 0.56)
+                            .offset(x: sheen * width * 0.45)
+                            .blendMode(.screen)
+                            .clipShape(Rectangle())
+                    }
+                    .frame(width: width * 0.8, height: height * 0.62)
+                    .clipped()
                 }
             }
-            .frame(width: width * 0.9, height: height * 0.9)
-            .clipShape(RoundedRectangle(cornerRadius: size * 0.035))
-            // Reflet qui balaie la cartouche
-            LinearGradient(colors: [.clear, .white.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing)
-                .frame(width: width * 0.35)
-                .offset(x: sheen * width)
-                .blendMode(.screen)
-                .clipShape(RoundedRectangle(cornerRadius: size * 0.05))
+            .frame(width: width, height: height)
+            // Contacts dorés
+            HStack(spacing: size * 0.008) {
+                ForEach(0..<14, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(LinearGradient(colors: [Color(red: 0.95, green: 0.8, blue: 0.4), Color(red: 0.75, green: 0.55, blue: 0.2)],
+                                             startPoint: .top, endPoint: .bottom))
+                        .frame(width: size * 0.028, height: size * 0.06)
+                }
+            }
+            .padding(.horizontal, size * 0.03)
+            .padding(.vertical, size * 0.012)
+            .background(Color(red: 0.12, green: 0.32, blue: 0.18), in: Rectangle())
         }
-        .frame(width: width, height: height)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.05))
         .shadow(color: .black.opacity(0.6), radius: size * 0.08, y: size * 0.05)
-        .rotation3DEffect(.degrees(arrived ? -14 : 70), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
+        // Arrivée : la cartouche monte en pivotant puis se présente, légèrement de trois quarts
+        .rotation3DEffect(.degrees(arrived ? -12 : 70), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
         .scaleEffect(arrived ? 1 : 0.6)
         .offset(y: arrived ? 0 : size * 0.6)
         .opacity(arrived ? 1 : 0)

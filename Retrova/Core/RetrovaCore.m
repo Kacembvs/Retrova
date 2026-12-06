@@ -117,9 +117,22 @@ NSString *RetrovaMemorySnapshot(void)
         void *probe = mmap(NULL, size, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0);
         if (probe != MAP_FAILED) { munmap(probe, size); largest = size; break; }
     }
-    return [NSString stringWithFormat:@"virtuelle %.1f Go, réelle %.0f Mo, plus grand bloc libre ≥ %.2f Go%s",
+    // Place libre au total : blocs de 256 Mo réservés un à un jusqu'au refus, puis rendus (journal du 6 déc. :
+    // l'appli occupe déjà ~448 Go d'adresses, il n'en reste que quelques Go pour tous les moteurs)
+    enum { kChunkCount = 128 };
+    const size_t chunk = (size_t)256 << 20;
+    void *chunks[kChunkCount];
+    int taken = 0;
+    while (taken < kChunkCount) {
+        void *probe = mmap(NULL, chunk, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0);
+        if (probe == MAP_FAILED) break;
+        chunks[taken++] = probe;
+    }
+    for (int i = 0; i < taken; i++) munmap(chunks[i], chunk);
+    NSString *reserve = getenv("RETROVA_PS2_FASTMEM_REGION") ? @", réserve fastmem PS2 gardée" : @"";
+    return [NSString stringWithFormat:@"virtuelle %.1f Go, réelle %.0f Mo, plus grand bloc libre ≥ %.2f Go, libre au total ≈ %.2f Go%@",
             virtualSize / 1073741824.0, footprint / 1048576.0, largest / 1073741824.0,
-            getenv("RETROVA_PS2_FASTMEM_REGION") ? ", réserve fastmem PS2 gardée" : ""];
+            taken * (chunk / 1073741824.0), reserve];
 }
 
 NSString *RetrovaCodeRegionsDescription(void)

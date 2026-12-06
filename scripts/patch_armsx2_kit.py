@@ -140,3 +140,19 @@ if "Rétrova : réserve fastmem" not in text:
         text = "#include <cstdio>\n" + text
     hostsys.write_text(text)
     print("LnxHostSys.cpp : fastmem dans la réserve de Rétrova")
+
+# 6. Avertissement « Fastmem is not enabled » : il n'apparaît que lorsque la PS2 démarre après un autre moteur
+#    lourd dans la même session (place mémoire insuffisante, voir 5). Journaux du 6 déc. (build-131) :
+#    GTA San Andreas tourne alors quand même à 57-60 i/s. Le message reste dans ps2.log, plus à l'écran.
+vmm = ios.parent.parent / "pcsx2" / "VMManager.cpp"
+text = vmm.read_text()
+if "Rétrova : fastmem absent" not in text:
+    old = '\tif (!EmuConfig.Cpu.Recompiler.EnableFastmem)\n\t\tappend(ICON_FA_CIRCLE_EXCLAMATION, TRANSLATE_SV("VMManager", "Fastmem is not enabled, this will reduce performance."));\n'
+    if text.count(old) != 1:
+        sys.exit("VMManager.cpp : avertissement fastmem introuvable")
+    new = '\tif (!EmuConfig.Cpu.Recompiler.EnableFastmem) // Rétrova : fastmem absent, noté dans le journal seulement\n\t\tstd::fprintf(stderr, "@@RETROVA_FASTMEM@@ unavailable (on-screen warning hidden)\\n");\n'
+    text = text.replace(old, new, 1)
+    if "#include <cstdio>" not in text:
+        text = "#include <cstdio>\n" + text
+    vmm.write_text(text)
+    print("VMManager.cpp : avertissement fastmem dans le journal seulement")
