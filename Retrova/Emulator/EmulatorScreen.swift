@@ -70,8 +70,9 @@ struct EmulatorScreen: View {
     /// derrière, moteurs libretro), puis s'efface. PS2, GameCube, Wii : pas de pause pendant leur démarrage.
     private func finishLaunchCard() {
         guard launchCardVisible else { return }
-        let elapsed = launchCardShownAt.map { Date().timeIntervalSince($0) } ?? LaunchCard.minimumDuration
-        let remaining = LaunchCard.minimumDuration - elapsed
+        let minimum = LaunchCard.minimumDuration(for: game.console)
+        let elapsed = launchCardShownAt.map { Date().timeIntervalSince($0) } ?? minimum
+        let remaining = minimum - elapsed
         let hide = { withAnimation(.easeInOut(duration: LaunchCard.exitDuration)) { launchCardVisible = false } }
         guard remaining > 0.15 else { hide(); return }
         let embedded = game.console.core?.runsInPS2Kit == true || game.console.hardware == .gamecube
@@ -207,7 +208,7 @@ struct EmulatorScreen: View {
             }
 
             // Carte de lancement façon ES-DE : jaquette, disque (ou cartouche) qui arrive puis tourne pendant le
-            // chargement ; affichée au moins LaunchCard.minimumDuration, même quand le moteur est prêt avant
+            // chargement ; affichée au moins LaunchCard.minimumDuration(for:), même quand le moteur est prêt avant
             if bootRig == nil && launchCardVisible && session.error == nil {
                 LaunchCard(game: game, engineReady: session.started)
                     .transition(.opacity.combined(with: .scale(scale: 1.04)))
@@ -538,20 +539,29 @@ private struct SlotsRequest: Identifiable {
 struct LaunchCard: View {
     let game: Game
     let engineReady: Bool
-    /// Durée minimale d'affichage, même si le moteur est prêt avant
-    static let minimumDuration: TimeInterval = 2.6
+    /// Durée minimale d'affichage, même si le moteur est prêt avant. Disque (demande de Kacem, 6 déc.) : on le voit
+    /// d'abord immobile, puis il tourne doucement le temps du chargement, et au moins un moment même si ça charge vite
+    static func minimumDuration(for console: Console) -> TimeInterval {
+        usesDisc(console) ? stillDuration + minimumSpin : 2.6
+    }
     static let exitDuration: TimeInterval = 0.45
-    /// Avant une séquence de démarrage (PS2) : le disque arrive, tourne un moment, puis la console prend le relais
-    static let introDuration: TimeInterval = 2.4
-    /// Arrivée du disque, puis temps avant de passer de « Insertion » à « Chargement »
+    /// Avant une séquence de démarrage (PS2) : le disque arrive, reste immobile, tourne un moment, puis la console
+    /// prend le relais
+    static let introDuration: TimeInterval = stillDuration + 2.2
+    /// Arrivée du disque, puis temps où il reste immobile (image figée) avant de se mettre à tourner
     private static let arrivalDuration: TimeInterval = 0.75
-    private static let insertDuration: TimeInterval = 1.1
-    /// Un tour de disque pendant le chargement
-    private static let spinPeriod: TimeInterval = 1.4
+    static let stillDuration: TimeInterval = 1.6
+    /// Rotation minimale avant de lancer le jeu, même si le moteur est prêt avant
+    private static let minimumSpin: TimeInterval = 2.6
+    /// Un tour de disque, lent (lecteur qui lit), atteint progressivement
+    private static let spinPeriod: TimeInterval = 2.2
+    private static let spinRamp: TimeInterval = 1.2
 
     @State private var cover: UIImage?
     @State private var arrived = false
-    @State private var spin: Double = 0
+    /// Début de la rotation (fin de l'image figée) ; la rotation est calculée à chaque image d'après l'heure, elle ne
+    /// dépend donc d'aucune animation SwiftUI (build-142 : le disque restait figé quand la jaquette arrivait)
+    @State private var spinStart: Date?
     @State private var inserted = false
     @State private var sheen: CGFloat = -1
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -633,7 +643,9 @@ struct LaunchCard: View {
     }
 
     private func disc(_ size: CGFloat) -> some View {
-        DiscView(cover: cover, underside: underside, title: game.title, spin: spin)
+        TimelineView(.animation(paused: spinStart == nil)) { timeline in
+            DiscView(cover: cover, underside: underside, title: game.title, spin: spinAngle(at: timeline.date))
+        }
             .frame(width: size, height: size)
             .shadow(color: .black.opacity(0.6), radius: size * 0.08, y: size * 0.05)
             // Arrivée : le disque descend en tournant, incliné, et se pose à plat
@@ -744,6 +756,15 @@ struct LaunchCard: View {
         return "Chargement…"
     }
 
+    /// Angle du disque : immobile, puis il démarre en douceur et tourne lentement, à vitesse constante
+    private func spinAngle(at date: Date) -> Double {
+        guard let spinStart else { return 0 }
+        let t = max(0, date.timeIntervalSince(spinStart))
+        let speed = 360 / Self.spinPeriod
+        let ramp = Self.spinRamp
+        return t < ramp ? speed * t * t / (2 * ramp) : speed * (t - ramp / 2)
+    }
+
     private func start() {
         if reduceMotion {
             arrived = true
@@ -751,11 +772,11 @@ struct LaunchCard: View {
             return
         }
         withAnimation(.spring(response: Self.arrivalDuration, dampingFraction: 0.78)) { arrived = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.insertDuration) {
+        // Image figée le temps de bien voir le disque, puis il se met à tourner jusqu'à la fin du chargement
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.stillDuration) {
             inserted = true
+            if isDisc { spinStart = Date() }
         }
-        // Le disque tourne dès son arrivée et ne s'arrête plus jusqu'à la fin du chargement
-        withAnimation(.linear(duration: Self.spinPeriod).repeatForever(autoreverses: false)) { spin = 360 }
         withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: false).delay(Self.arrivalDuration)) { sheen = 1 }
     }
 }
