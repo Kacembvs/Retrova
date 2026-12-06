@@ -118,7 +118,7 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
                 phase = .running(marker: engine.frameMarker)
                 onStarted?()
             } else if let error = engine.bootError {
-                fail(error)
+                if engine.recoverBoot(path: gamePath) { phase = .booting(since: Date()) } else { fail(error) }
             } else if Date().timeIntervalSince(since) > Self.bootTimeout {
                 fail("Le jeu ne démarre pas. Le détail est dans Documents › Journaux.")
             }

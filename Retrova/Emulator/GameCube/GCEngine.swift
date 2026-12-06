@@ -27,11 +27,27 @@ final class GCEngine: EmbeddedEngine {
     func boot(path: String) {
         // BIOS rangé dans Rétrova › BIOS : copié là où Dolphin le cherche avant chaque partie (logo au démarrage)
         Storage.syncGameCubeIPLs()
+        skippedIntroForMissingIPL = false
         path.withCString { GCKit.api?.boot($0) }
     }
     func stop() { GCKit.api?.stop() }
     var isRunning: Bool { GCKit.api?.isRunning() ?? false }
     var isIdle: Bool { GCKit.api?.isIdle() ?? true }
+
+    /// BIOS de la région du jeu absent alors que l'intro est demandée : Dolphin refuse de démarrer
+    /// (« GC IPL could not be found »). Le jeu se lance quand même, sans l'intro, pour cette partie seulement
+    /// (les réglages du joueur sont réappliqués au lancement suivant).
+    private var skippedIntroForMissingIPL = false
+
+    func recoverBoot(path: String) -> Bool {
+        guard !skippedIntroForMissingIPL,
+              let text = GCKit.api?.lastError().map({ String(cString: $0) }), text.contains("IPL") else { return false }
+        skippedIntroForMissingIPL = true
+        write(EngineValue(file: 0, section: "Core", key: "SkipIPL", kind: .bool, value: "True"))
+        commitSettings()
+        path.withCString { GCKit.api?.boot($0) }
+        return true
+    }
 
     var bootError: String? {
         guard let text = GCKit.api?.lastError().map({ String(cString: $0) }), !text.isEmpty, isIdle else { return nil }

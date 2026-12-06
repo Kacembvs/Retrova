@@ -119,40 +119,97 @@ enum Storage {
         return false
     }
 
-    /// BIOS de la GameCube (IPL, 2 Mio), facultatif : il ne sert qu'à l'intro de la console. Nom courant → région
-    /// du dossier où Dolphin le cherche (Documents/GameCube/GC/<région>/IPL.bin)
-    static let gameCubeIPLs = ["iplusa.bin": "USA", "iplpal.bin": "EUR", "ipl.bin": "JAP"]
+    /// BIOS de la GameCube (IPL, 2 Mio) : logo et intro de la console. Dolphin le cherche dans
+    /// Documents/GameCube/GC/<région>/IPL.bin, une copie par région (USA, EUR, JAP).
+    static let gameCubeIPLs = ["iplusa.bin": "USA", "iplpal.bin": "EUR", "ipljap.bin": "JAP", "ipljpn.bin": "JAP"]
     static let gameCubeIPLSize = 2_097_152
+    static let gameCubeIPLRegions = ["USA", "EUR", "JAP"]
 
     static func gameCubeIPLURL(region: String) -> URL {
         GCKit.userDirectory.appendingPathComponent("GC/\(region)/IPL.bin")
     }
 
-    /// Région d'un IPL GameCube d'après son nom (iplusa.bin, iplpal.bin, gc-ntsc-12.bin, gc-pal-12.bin…)
-    static func gameCubeIPLRegion(forFileName name: String) -> String? {
+    /// Nom de fichier d'un IPL GameCube (IPL.bin, iplusa.bin, iplpal.bin, gc-ntsc-12.bin, gc-pal-12.bin…)
+    static func isGameCubeIPLName(_ name: String) -> Bool {
+        let lower = name.lowercased()
+        return lower.hasSuffix(".bin") && (lower.hasPrefix("ipl") || lower.hasPrefix("gc-") || lower.hasPrefix("gc_"))
+    }
+
+    /// Région écrite dans un nom (fichier ou dossier) : iplpal, gc-ntsc-u, EUR, USA, JAP, NTSC-J…
+    private static func gameCubeRegion(inName name: String) -> String? {
         let lower = name.lowercased()
         if let region = gameCubeIPLs[lower] { return region }
-        guard lower.hasSuffix(".bin"), lower.hasPrefix("gc-") || lower.hasPrefix("ipl") else { return nil }
-        if lower.contains("pal") || lower.contains("eur") { return "EUR" }
-        if lower.contains("jap") || lower.contains("jpn") { return "JAP" }
-        if lower.contains("ntsc") || lower.contains("usa") { return "USA" }
+        let words = Set(lower.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init))
+        if !words.isDisjoint(with: ["eur", "pal", "europe", "eu", "uk", "fr", "fra", "ger", "de", "esp", "ita"]) { return "EUR" }
+        if !words.isDisjoint(with: ["jap", "jpn", "japan", "jp", "ntscj", "j"]) || lower.contains("ntsc-j") || lower.contains("ntsc_j") { return "JAP" }
+        if !words.isDisjoint(with: ["usa", "us", "ntscu", "america", "u"]) || lower.contains("ntsc-u") || lower.contains("ntsc_u") { return "USA" }
         return nil
     }
 
-    /// Le BIOS de la GameCube est rangé avec les autres (Rétrova › BIOS) : on le met là où Dolphin le cherche
-    /// (GameCube/GC/<région>/IPL.bin), comme pour toutes les consoles. Appelé au démarrage et avant chaque partie.
+    /// Région écrite dans l'en-tête de l'IPL : ses 256 premiers octets sont en clair (« … PAL Revision 1.0 »
+    /// ou « … NTSC Revision 1.0 »). PAL → EUR ; NTSC ne dit pas si c'est USA ou JAP.
+    static func gameCubeIPLHeaderIsPAL(_ url: URL) -> Bool? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let head = try? handle.read(upToCount: 256), let text = String(data: head, encoding: .isoLatin1),
+              text.contains("Nintendo") else { return nil }
+        if text.contains("PAL") { return true }
+        if text.contains("NTSC") { return false }
+        return nil
+    }
+
+    /// Région d'un IPL GameCube trouvé n'importe où : d'abord son nom (iplpal.bin…), puis les dossiers qui le
+    /// contiennent (BIOS/EUR/IPL.bin, rangement habituel de Dolphin), puis son en-tête (PAL → EUR).
+    /// nil quand rien ne permet de savoir : il n'est alors pas rangé au hasard.
+    static func gameCubeIPLRegion(for url: URL) -> String? {
+        let fromName = gameCubeRegion(inName: url.deletingPathExtension().lastPathComponent)
+        var fromFolder: String?
+        var folder = url.deletingLastPathComponent()
+        for _ in 0..<3 where fromFolder == nil && folder.pathComponents.count > 1 {
+            fromFolder = gameCubeRegion(inName: folder.lastPathComponent)
+            folder = folder.deletingLastPathComponent()
+        }
+        let region = fromName ?? fromFolder
+        switch gameCubeIPLHeaderIsPAL(url) {
+        case true?: return "EUR"                              // l'en-tête l'emporte : un IPL PAL va toujours dans EUR
+        case false?: return region == "EUR" ? nil : region     // NTSC rangé dans « EUR » : incohérent, on ne devine pas
+        case nil: return region
+        }
+    }
+
+    /// Range un IPL GameCube là où Dolphin le cherche ; renvoie sa région s'il a été rangé (ou y était déjà)
+    @discardableResult
+    static func installGameCubeIPL(_ file: URL) -> String? {
+        guard fileSize(file) == gameCubeIPLSize, let region = gameCubeIPLRegion(for: file) else { return nil }
+        let target = gameCubeIPLURL(region: region)
+        if fm.contentsEqual(atPath: file.path, andPath: target.path) { return region }
+        try? fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? fm.removeItem(at: target)
+        return (try? fm.copyItem(at: file, to: target)) != nil ? region : nil
+    }
+
+    /// Le BIOS de la GameCube est rangé avec les autres (Rétrova › BIOS, à n'importe quelle profondeur) : on le met
+    /// là où Dolphin le cherche, comme pour toutes les consoles. Appelé au démarrage et avant chaque partie.
+    /// Répare aussi un IPL rangé dans la mauvaise région par une version précédente (en-tête PAL hors d'EUR).
     static func syncGameCubeIPLs() {
-        let folders = [bios] + (((try? fm.contentsOfDirectory(at: bios, includingPropertiesForKeys: [.isDirectoryKey])) ?? [])
-            .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true })
-        for folder in folders {
-            for file in (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
-                guard let region = gameCubeIPLRegion(forFileName: file.lastPathComponent),
-                      fileSize(file) == gameCubeIPLSize else { continue }
-                let target = gameCubeIPLURL(region: region)
-                guard !fm.fileExists(atPath: target.path) else { continue }
-                try? fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? fm.copyItem(at: file, to: target)
+        for region in gameCubeIPLRegions {
+            let placed = gameCubeIPLURL(region: region)
+            guard fm.fileExists(atPath: placed.path), let isPAL = gameCubeIPLHeaderIsPAL(placed) else { continue }
+            if isPAL != (region == "EUR") {
+                let right = gameCubeIPLURL(region: isPAL ? "EUR" : "USA")
+                if isPAL, !fm.fileExists(atPath: right.path) {
+                    try? fm.createDirectory(at: right.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try? fm.moveItem(at: placed, to: right)
+                } else {
+                    try? fm.removeItem(at: placed)
+                }
             }
+        }
+        guard let walker = fm.enumerator(at: bios, includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey]) else { return }
+        for case let file as URL in walker {
+            guard fileSize(file) == gameCubeIPLSize,
+                  isGameCubeIPLName(file.lastPathComponent) || gameCubeIPLHeaderIsPAL(file) != nil else { continue }
+            installGameCubeIPL(file)
         }
     }
 

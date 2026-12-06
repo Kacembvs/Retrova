@@ -48,7 +48,7 @@ enum BIOSScanner {
         if lower == "dc_boot.bin" || lower == "dc_flash.bin" { return Known(console: .dreamcast, name: lower) }
         if ["gba_bios.bin", "gb_bios.bin", "gbc_bios.bin", "sgb_bios.bin"].contains(lower) { return Known(console: .gba, name: lower) }
         if Storage.ps1BIOSNames.contains(lower) { return Known(console: .ps1, name: lower) }
-        if Storage.gameCubeIPLRegion(forFileName: lower) != nil { return Known(console: .gamecube, name: lower) }
+        if Storage.isGameCubeIPLName(lower) { return Known(console: .gamecube, name: lower) }
         if let cd = Storage.segaCDBIOSNames.first(where: { $0.lowercased() == lower }) { return Known(console: .segacd, name: cd) }
         if lower == "syscard3.pce" { return Known(console: .pcenginecd, name: lower) }
         if ["bios7.bin", "bios9.bin", "firmware.bin"].contains(lower) { return Known(console: .nds, name: lower) }
@@ -91,13 +91,13 @@ enum BIOSScanner {
         func store(_ file: URL, as target: Known) {
             // PS2 : rangé là où le moteur ARMSX2 intégré le cherche (Documents/PS2/bios)
             // GameCube : GC/<région>/IPL.bin dans les données de Dolphin
-            let destination: URL
-            if target.console == .gamecube, let region = Storage.gameCubeIPLRegion(forFileName: target.name) {
-                destination = Storage.gameCubeIPLURL(region: region)
-            } else {
-                let folder = target.console == .ps2 ? PS2Kit.biosDirectory : Storage.bios
-                destination = folder.appendingPathComponent(target.name)
+            // (région lue dans le nom, le dossier qui le contient — EUR/USA/JAP — ou son en-tête)
+            if target.console == .gamecube {
+                if let region = Storage.installGameCubeIPL(file) { found[.gamecube, default: []].insert("IPL \(region)") }
+                return
             }
+            let folder = target.console == .ps2 ? PS2Kit.biosDirectory : Storage.bios
+            let destination = folder.appendingPathComponent(target.name)
             try? fm.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? fm.removeItem(at: destination)
             if (try? fm.copyItem(at: file, to: destination)) != nil {
@@ -164,13 +164,14 @@ enum BIOSScanner {
         progress("")
 
         guard !found.isEmpty else {
-            return "Aucun BIOS reconnu dans ta sélection.\n\nRecherchés : dc_boot.bin / dc_flash.bin (Dreamcast), naomi.zip (Naomi), awbios.zip (Atomiswave), disksys.rom (Famicom Disk System), scph5500/5501/5502… (PlayStation), BIOS PS2 de 4 Mo (PlayStation 2), gba_bios.bin (GBA), neogeo.zip (Neo Geo), bios_CD_U/E/J.bin (Mega-CD), syscard3.pce (PC Engine CD), bios7.bin / bios9.bin / firmware.bin (DS)."
+            return "Aucun BIOS reconnu dans ta sélection.\n\nRecherchés : dc_boot.bin / dc_flash.bin (Dreamcast), IPL.bin dans EUR / USA / JAP ou iplpal / iplusa (GameCube), naomi.zip (Naomi), awbios.zip (Atomiswave), disksys.rom (Famicom Disk System), scph5500/5501/5502… (PlayStation), BIOS PS2 de 4 Mo (PlayStation 2), gba_bios.bin (GBA), neogeo.zip (Neo Geo), bios_CD_U/E/J.bin (Mega-CD), syscard3.pce (PC Engine CD), bios7.bin / bios9.bin / firmware.bin (DS)."
         }
         var lines = Console.allCases.compactMap { console -> String? in
             guard let names = found[console] else { return nil }
             return "✓ \(console.name) : \(names.sorted().joined(separator: ", "))"
         }
-        let consoles = [Console.dreamcast, .naomi, .atomiswave, .ps1] + (PS2Kit.isEmbedded ? [.ps2] : []) + [.gba, .neogeo]
+        let consoles = [Console.dreamcast, .naomi, .atomiswave, .ps1] + (PS2Kit.isEmbedded ? [.ps2] : [])
+            + (GCKit.isEmbedded ? [.gamecube] : []) + [.gba, .neogeo]
             + [Console.segacd, .pcenginecd, .fds].filter(\.available)
         let missing = consoles.filter { found[$0] == nil && Storage.biosFiles(for: $0).isEmpty }
         if !missing.isEmpty { lines.append("\nToujours sans BIOS : " + missing.map(\.name).joined(separator: ", ")) }

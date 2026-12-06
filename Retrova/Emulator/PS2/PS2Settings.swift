@@ -69,8 +69,9 @@ enum PS2Settings {
          EngineValue(file: 0, section: "EmuCore/GS", key: "linear_present_mode", kind: .int,
                      value: filter == "sharp" ? sharpPresent : smoothPresent)]
     }, iniSources: [
-        // Configuration d'ARMSX2 (Documents › PS2 › inis), créée au premier lancement d'un jeu
-        EngineINISource(file: 0, url: Storage.documents.appendingPathComponent("PS2/inis/PCSX2.ini"),
+        // Configuration d'ARMSX2 : Documents › PS2 › PCSX2-iOS.ini (nom et place de l'app ARMSX2, SceneDelegate.mm),
+        // créée au premier lancement d'un jeu. Le chemin « inis/PCSX2.ini » de PCSX2 sur ordinateur n'existe pas ici.
+        EngineINISource(file: 0, url: Storage.documents.appendingPathComponent("PS2/PCSX2-iOS.ini"),
                         includes: { $0.hasPrefix("EmuCore") || $0 == "Framerate" || $0.hasPrefix("SPU2") })
     ], catalog: catalog)
 

@@ -24,6 +24,8 @@ protocol EmbeddedEngine: AnyObject {
     var isIdle: Bool { get }
     /// Erreur du moteur pendant le démarrage, s'il y en a une
     var bootError: String? { get }
+    /// Le moteur peut contourner cette erreur de démarrage (vrai : il relance lui-même, on attend de nouveau)
+    func recoverBoot(path: String) -> Bool
     /// Repère d'images affichées, pour savoir quand la première image du jeu est à l'écran
     var frameMarker: UInt64 { get }
     func hasShownFrame(since marker: UInt64) -> Bool
@@ -72,4 +74,8 @@ final class EngineCompletion<T> {
         guard let context else { return }
         Unmanaged<EngineCompletion<T>>.fromOpaque(context).takeRetainedValue().done(value)
     }
+}
+
+extension EmbeddedEngine {
+    func recoverBoot(path: String) -> Bool { false }
 }
