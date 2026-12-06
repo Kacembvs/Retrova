@@ -48,7 +48,7 @@ struct PhotoBootScene {
     }
 }
 
-/// Démarrage PS2 en photos : la console de face sous un projecteur, éjection (le bouton s'éclaire en bleu),
+/// Démarrage PS2 en photos : la console de face sous un projecteur, bouton rouge (veille), éjection,
 /// la caméra monte au-dessus de la console tiroir ouvert, le disque du jeu (sa jaquette en étiquette) descend
 /// en tournant et se pose dans le logement, la caméra redescend en face, l'allumage s'éclaire en vert.
 /// Le moteur ne démarre qu'à ce moment (`onPower`) ; à son signal réel (`engineStarted`) l'écran s'allume
@@ -195,7 +195,7 @@ struct PhotoBootSequenceView: View {
         return ZStack(alignment: .topLeading) {
             // L'image détourée garde l'ombre de la console au sol
             Image(uiImage: scene.front).resizable().interpolation(.high)
-            buttonGlow(scene.ejectButton, color: Color(red: 0.25, green: 0.55, blue: 1), on: ejectLit, size: size)
+            // Éjection : pas de halo dessiné (carré bleu artificiel, retour de Kacem) ; seul le bouton d'allumage s'éclaire
             if let red = scene.ledRed, let green = scene.ledGreen {
                 // Vraies photos du bouton : rouge en veille, puis vert à l'allumage
                 ledPatch(red, color: .red, size: size).opacity(powerLit ? 0 : 1)

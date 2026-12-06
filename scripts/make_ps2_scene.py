@@ -2,7 +2,6 @@
 fond blanc retiré (l'ombre grise devient une ombre noire translucide), logo « PS2 » en miroir effacé
 du dessus de la vue de face. Sources : artwork/ps2 ; résultats : assets/boot/ps2/scene."""
 import sys
-from collections import deque
 from pathlib import Path
 from PIL import Image
 
@@ -11,41 +10,49 @@ source = root / "artwork/ps2"
 out = root / "assets/boot/ps2/scene"
 out.mkdir(parents=True, exist_ok=True)
 
-LIGHT = 200          # au-dessus : fond ou ombre (relié au bord de l'image)
-WHITE = 246          # luminosité du fond blanc
+import numpy as np
+from scipy import ndimage
 
-def cutout(image: Image.Image) -> Image.Image:
-    rgb = image.convert("RGB")
-    w, h = rgb.size
-    px = rgb.load()
-    lum = lambda p: (p[0] * 299 + p[1] * 587 + p[2] * 114) // 1000
-    background = bytearray(w * h)
-    queue = deque()
-    for x in range(w):
-        queue.append((x, 0)); queue.append((x, h - 1))
-    for y in range(h):
-        queue.append((0, y)); queue.append((w - 1, y))
-    while queue:
-        x, y = queue.popleft()
-        i = y * w + x
-        if background[i] or lum(px[x, y]) < LIGHT:
-            continue
-        background[i] = 1
-        for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
-            if 0 <= nx < w and 0 <= ny < h and not background[ny * w + nx]:
-                queue.append((nx, ny))
-    result = Image.new("RGBA", (w, h))
-    rp = result.load()
-    for y in range(h):
-        for x in range(w):
-            p = px[x, y]
-            if background[y * w + x]:
-                # fond blanc → transparent ; ombre grise → noir translucide
-                a = max(0, min(255, (WHITE - lum(p)) * 255 // 60))
-                rp[x, y] = (0, 0, 0, a)
-            else:
-                rp[x, y] = (p[0], p[1], p[2], 255)
-    return result
+LIGHT = 105          # au-dessus, et presque sans couleur : fond blanc ou ombre grise
+NEUTRAL = 28         # écart maximal entre les canaux d'un gris
+WHITE = 246          # luminosité du fond blanc
+SHADOW = 0.8         # opacité de l'ombre la plus sombre
+MIN_AREA = 1500      # zone claire enclavée assez grande (trou du tiroir, ombre) : du fond aussi
+
+def cutout(image: Image.Image, light_min: int = LIGHT, floor_from: int | None = None) -> Image.Image:
+    """Fond et ombre retirés de la photo : toute zone grise claire reliée au bord (ou assez grande pour ne pas
+    être une inscription de la console) devient transparente, son gris devenant une ombre noire translucide."""
+    rgb = np.asarray(image.convert("RGB")).astype(np.int32)
+    lum = (rgb[..., 0] * 299 + rgb[..., 1] * 587 + rgb[..., 2] * 114) // 1000
+    sat = rgb.max(axis=2) - rgb.min(axis=2)
+    light = (lum >= light_min) & (sat <= NEUTRAL)
+    labels, count = ndimage.label(light)
+    sizes = ndimage.sum(light, labels, range(1, count + 1))
+    brightest = ndimage.maximum(lum, labels, range(1, count + 1))
+    border = set(np.unique(np.concatenate([labels[0], labels[-1], labels[:, 0], labels[:, -1]]))) - {0}
+    keep = np.zeros(count + 1, dtype=bool)
+    for i in range(1, count + 1):
+        keep[i] = i in border or (sizes[i - 1] >= MIN_AREA and brightest[i - 1] >= 220)
+    background = keep[labels]
+    # Le liseré clair (anti-crénelage) laissé autour de la console passe aussi dans l'ombre
+    # (seuil propre à chaque vue : le dessus de la console de face est un gris à 130)
+    # Le liseré clair laissé autour de la console par l'anti-crénelage passe aussi dans l'ombre
+    background |= ndimage.binary_dilation(background, iterations=1) & (lum >= 90) & (sat <= NEUTRAL)
+    shadow = np.clip((WHITE - lum) / (WHITE - light_min), 0, 1) * SHADOW * 255
+    if floor_from is not None:
+        # Vue de face : sous le bas du châssis (dernier pixel sombre de chaque colonne), tout est le sol et son
+        # ombre de contact, même plus sombre que le dessus gris de la console
+        h = lum.shape[0]
+        rows = np.arange(h)[:, None]
+        dark = (lum < 45) & (rows >= floor_from)
+        lowest = np.where(dark.any(axis=0), h - 1 - np.argmax(dark[::-1], axis=0), floor_from - 1)
+        floor = (rows > lowest[None, :]) & (rows >= floor_from) & (sat <= NEUTRAL) & (lum >= 60)
+        background |= floor
+        shadow = np.where(floor, np.clip((WHITE - lum) / (WHITE - 60), 0, 1) * SHADOW * 255, shadow)
+    out = np.zeros(rgb.shape[:2] + (4,), dtype=np.uint8)
+    out[..., :3] = np.where(background[..., None], 0, rgb).astype(np.uint8)
+    out[..., 3] = np.where(background, shadow, 255).astype(np.uint8)
+    return Image.fromarray(out, "RGBA")
 
 def erase_top_logo(image: Image.Image) -> Image.Image:
     # Logo « PS2 » et texte « PlayStation 2 » en miroir sur le dessus : remplacés par la surface voisine (à gauche)
@@ -61,7 +68,7 @@ def erase_top_logo(image: Image.Image) -> Image.Image:
     return img
 
 front = erase_top_logo(Image.open(source / "front-closed.jpg").convert("RGB"))
-cutout(front).save(out / "front.png", optimize=True)
+cutout(front, light_min=150, floor_from=560).save(out / "front.png", optimize=True)
 cutout(Image.open(source / "top-tray-open.jpg")).save(out / "top_open.png", optimize=True)
 print("Vues PS2 prêtes :", sorted(p.name for p in out.iterdir()))
 
