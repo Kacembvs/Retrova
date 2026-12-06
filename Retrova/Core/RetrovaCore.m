@@ -536,6 +536,16 @@ static _Atomic int16_t gAnalog[4][2][2];
 static _Atomic int16_t gTriggers[4][2];
 static _Atomic int16_t gPointerX, gPointerY;
 static _Atomic int gPointerPressed;
+// Téléphone debout : bande où centrer l'image (fractions de la hauteur de la vue, 0/0 = tout l'écran).
+// Fixée par Rétrova (GameScreenLayout) : entre la barre du haut et les gâchettes de la manette tactile.
+static float gPortraitBandTop = 0.f, gPortraitBandBottom = 0.f;
+
+void RetrovaSetPortraitBand(float top, float bottom)
+{
+    gPortraitBandTop = top;
+    gPortraitBandBottom = bottom;
+}
+
 static float gAspect = 4.f / 3.f;      // rapport d'aspect de l'image du jeu (cadrage et écran tactile)
 
 static _Atomic(RetrovaButtonListener) gButtonListener;
@@ -1679,9 +1689,13 @@ static bool environment(unsigned cmd, void *data)
     if (gFrameW == 0 || gFrameH == 0) return;
 
     float dw = (float)view.drawableWidth, dh = (float)view.drawableHeight;
+    // Debout avec une bande fixée : l'image tient dans la bande et y est centrée ; sinon tout l'écran
+    BOOL banded = dh > dw && gPortraitBandBottom > gPortraitBandTop;
+    float areaTop = banded ? gPortraitBandTop * dh : 0, areaHeight = banded ? (gPortraitBandBottom - gPortraitBandTop) * dh : dh;
     float w = dw, h = dw / gAspect;
-    if (h > dh) { h = dh; w = dh * gAspect; }
-    GLint x0 = (GLint)((dw - w) / 2), y0 = (GLint)((dh - h) / 2);
+    if (h > areaHeight) { h = areaHeight; w = areaHeight * gAspect; }
+    // Origine OpenGL en bas : on convertit la position depuis le haut de l'écran
+    GLint x0 = (GLint)((dw - w) / 2), y0 = (GLint)(dh - (areaTop + (areaHeight - h) / 2) - h);
     GLint x1 = x0 + (GLint)w, y1 = y0 + (GLint)h;
 
     // CRT : passe de shader ; sinon copie directe, lissée ou aux pixels francs

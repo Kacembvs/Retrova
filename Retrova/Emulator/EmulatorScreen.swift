@@ -61,6 +61,14 @@ struct EmulatorScreen: View {
         _bootStage = State(initialValue: rig == nil ? .done : .ritual)
     }
 
+    /// Transmet au moteur libretro la bande où centrer l'image, téléphone debout (GameScreenLayout)
+    private func placePortraitImage(_ geo: GeometryProxy) {
+        let screenHeight = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
+        guard game.console != .nds, screenHeight > 0 else { RetrovaSetPortraitBand(0, 0); return }
+        let band = GameScreenLayout.portraitBand(screenHeight: screenHeight, safeTop: geo.safeAreaInsets.top)
+        RetrovaSetPortraitBand(Float(band.lowerBound / screenHeight), Float(band.upperBound / screenHeight))
+    }
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -69,6 +77,14 @@ struct EmulatorScreen: View {
                     .id(runID)
                     .ignoresSafeArea()
             }
+            // Place de l'image debout (moteurs libretro) : même règle que les moteurs intégrés.
+            // Nintendo DS : deux écrans superposés, elle garde tout l'écran.
+            GeometryReader { geo in
+                Color.clear
+                    .onAppear { placePortraitImage(geo) }
+                    .onChange(of: geo.size) { _ in placePortraitImage(geo) }
+            }
+            .allowsHitTesting(false)
 
             if bootStage == .done && !session.started && session.error == nil {
                 VStack(spacing: 12) {

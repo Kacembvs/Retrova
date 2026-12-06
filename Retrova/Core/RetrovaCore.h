@@ -39,6 +39,8 @@ RetrovaJITScriptStatus RetrovaCheckJITScript(void);
 /// Le JIT est-il utilisable MAINTENANT ? Débogueur attaché et, sur iOS 26+, script universal.js encore actif
 /// (vérification sans cache : un moteur peut avoir détaché le script). À appeler avant de lancer un moteur.
 BOOL RetrovaJITScriptResponds(void);
+/// Téléphone debout : bande où centrer l'image, en fractions de la hauteur de l'écran (0, 0 = tout l'écran)
+void RetrovaSetPortraitBand(float top, float bottom);
 /// Message à montrer pour un statut en erreur (nil si tout va bien)
 NSString *_Nullable RetrovaJITScriptMessage(RetrovaJITScriptStatus status);
 

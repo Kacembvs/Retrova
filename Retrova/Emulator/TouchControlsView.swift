@@ -89,7 +89,7 @@ struct TouchControlsView: View {
                             .scaleEffect(scale, anchor: .topTrailing)
                         }
                         .padding(.horizontal, 20)
-                        .padding(.top, landscape ? 12 : geo.size.height * 0.52)
+                        .padding(.top, landscape ? 12 : geo.size.height * GameScreenLayout.controlsTopFraction)
                         Spacer()
                     }
                 }

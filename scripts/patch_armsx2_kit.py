@@ -69,3 +69,39 @@ if "Rétrova : attendre jusqu'à 30 secondes" not in text:
     text = text.replace(wait, "\t\t\t// Rétrova : attendre jusqu'à 30 secondes\n\t\t\tfor (int i = 0; i < 300; i++)", 1)
     darwin.write_text(text)
     print("DarwinMisc.cpp : délai de préparation JIT 30 s")
+
+# 4. Zone de code PS2 dans les 64 premiers Go d'adresses. Journaux du 6 déc. : chaque fois que mmap a placé la
+#    zone haut (0x70xxxxxxxx), le script l'a bien préparée mais le test d'exécution d'ARMSX2 a échoué
+#    (SIGBUS) et la PS2 est passée en mode lent ; placée bas (0x151d00000), tout marchait. Rétrova demande
+#    donc d'abord une adresse basse (indice, sans MAP_FIXED), puis laisse le système choisir en dernier recours.
+text = darwin.read_text()
+if "Rétrova : zone de code basse" not in text:
+    old = "\tvoid* rx_ptr = mmap(nullptr, size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);\n\tif (rx_ptr == MAP_FAILED)\n\t{\n\t\tstd::fprintf(stderr, \"@@JIT_ALLOC@@ dualmap_rx_fail"
+    if text.count(old) != 1:
+        sys.exit("DarwinMisc.cpp : réservation de la zone de code (dualmap) introuvable")
+    new = """\t// Rétrova : zone de code basse (sous 64 Go), là où le test d'exécution TXM réussit
+\tconstexpr uintptr_t kRetrovaLowLimit = 0x1000000000ull;
+\tconstexpr uintptr_t kRetrovaHintStep = 0x40000000ull;
+\tvoid* rx_ptr = MAP_FAILED;
+\tfor (uintptr_t hint = 0x140000000ull; hint + size <= kRetrovaLowLimit; hint += kRetrovaHintStep)
+\t{
+\t\tvoid* candidate = mmap(reinterpret_cast<void*>(hint), size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);
+\t\tif (candidate == MAP_FAILED)
+\t\t\tcontinue;
+\t\tif (reinterpret_cast<uintptr_t>(candidate) + size <= kRetrovaLowLimit)
+\t\t{
+\t\t\trx_ptr = candidate;
+\t\t\tbreak;
+\t\t}
+\t\tmunmap(candidate, size);
+\t}
+\tif (rx_ptr == MAP_FAILED)
+\t\trx_ptr = mmap(nullptr, size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);
+\tstd::fprintf(stderr, "@@JIT_ALLOC@@ retrova_rx_placement rx=%p low=%d\\n", rx_ptr,
+\t\trx_ptr != MAP_FAILED && reinterpret_cast<uintptr_t>(rx_ptr) + size <= kRetrovaLowLimit);
+\tif (rx_ptr == MAP_FAILED)
+\t{
+\t\tstd::fprintf(stderr, "@@JIT_ALLOC@@ dualmap_rx_fail"""
+    text = text.replace(old, new, 1)
+    darwin.write_text(text)
+    print("DarwinMisc.cpp : zone de code basse")

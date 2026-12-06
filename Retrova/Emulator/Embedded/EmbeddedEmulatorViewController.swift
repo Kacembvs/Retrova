@@ -61,13 +61,9 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
 
     // MARK: Place de l'image
 
-    /// Téléphone debout : l'image 4:3 juste sous la Dynamic Island, sur toute la largeur (comme les cœurs
-    /// libretro), au lieu de tout l'écran où le moteur la collait en haut, sous l'île, et en petit.
-    /// Couché : tout l'écran, le moteur centre lui-même l'image.
-    private enum Layout {
-        static let portraitAspect: CGFloat = 3.0 / 4.0
-        static let portraitGap: CGFloat = 8
-    }
+    /// Téléphone debout : l'image 4:3 centrée entre la barre du haut et les gâchettes L / R
+    /// (GameScreenLayout, la même règle que les moteurs libretro). Couché : tout l'écran.
+    private static let portraitAspect: CGFloat = 4.0 / 3.0
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
@@ -81,9 +77,8 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
             if gameView.frame != bounds { gameView.frame = bounds }
             return
         }
-        let top = max(view.safeAreaInsets.top, view.window?.safeAreaInsets.top ?? 0) + Layout.portraitGap
-        let height = min(bounds.width * Layout.portraitAspect, bounds.height - top)
-        let frame = CGRect(x: 0, y: top, width: bounds.width, height: height)
+        let safeTop = max(view.safeAreaInsets.top, view.window?.safeAreaInsets.top ?? 0)
+        let frame = GameScreenLayout.portraitRect(screen: bounds.size, safeTop: safeTop, aspect: Self.portraitAspect)
         if gameView.frame != frame { gameView.frame = frame }
     }
 

@@ -97,7 +97,22 @@ if "Rétrova : taille de zone JIT adaptée" not in text:
   kern_return_t retval = KERN_NO_SPACE;
   for (; size >= MIN_EXECUTABLE_REGION_SIZE; size /= 2)
   {
-    void* mapped = mmap(nullptr, size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);
+    // Adresse basse d'abord (sous 64 Go) : plus haut, l'exécution TXM échoue (constaté avec ARMSX2)
+    void* mapped = MAP_FAILED;
+    for (uintptr_t hint = 0x140000000ull; hint + size <= 0x1000000000ull; hint += 0x40000000ull)
+    {
+      void* candidate = mmap(reinterpret_cast<void*>(hint), size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);
+      if (candidate == MAP_FAILED)
+        continue;
+      if (reinterpret_cast<uintptr_t>(candidate) + size <= 0x1000000000ull)
+      {
+        mapped = candidate;
+        break;
+      }
+      munmap(candidate, size);
+    }
+    if (mapped == MAP_FAILED)
+      mapped = mmap(nullptr, size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);
     if (mapped == MAP_FAILED)
       continue;
     rx_ptr = static_cast<u8*>(mapped);
