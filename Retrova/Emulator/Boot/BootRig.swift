@@ -29,6 +29,9 @@ struct BootRig {
     /// led_green.png, led_blue.png) et sons facultatifs (eject, tray_open, tray_close, disc, power : .wav / .caf / .m4a)
     let layers: [String: UIImage]
     let sounds: [String: URL]
+    /// Scène photo en deux vues (assets/boot/<id>/scene/front.png et top_open.png) : quand elle est fournie,
+    /// elle remplace les calques animés (voir PhotoBootSequenceView)
+    var scene: PhotoBootScene? = nil
 
     static let layerNames = ["console", "tray", "eject_pressed", "reset_pressed", "led_red", "led_green", "led_blue"]
     static let soundNames = ["eject", "tray_open", "tray_close", "disc", "power"]
@@ -68,6 +71,7 @@ struct BootRig {
                 }
             }
         }
+        let scene = PhotoBootScene.load(for: console, folder: folder)
         let aspect = layers["console"].map { $0.size.width / max($0.size.height, 1) } ?? 1.6
         switch console {
         case .ps2:
@@ -80,7 +84,7 @@ struct BootRig {
                                discCenter: CGPoint(x: 0.42, y: 0.37),
                                discDiameter: 0.30, discPerspective: 0.42,
                                discUnderside: Color(red: 0.16, green: 0.30, blue: 0.78),
-                               layers: layers, sounds: sounds)
+                               layers: layers, sounds: sounds, scene: scene)
             }
             return BootRig(console: console, canvasAspect: aspect,
                            trayTravel: CGSize(width: -0.0989, height: 0.1132),
@@ -89,7 +93,7 @@ struct BootRig {
                            discCenter: CGPoint(x: 0.6116, y: 0.5016),
                            discDiameter: 0.32, discPerspective: 0.42,
                            discUnderside: Color(red: 0.16, green: 0.30, blue: 0.78),
-                           layers: layers, sounds: sounds)
+                           layers: layers, sounds: sounds, scene: scene)
         default:
             return nil
         }

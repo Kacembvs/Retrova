@@ -191,10 +191,19 @@ struct EmulatorScreen: View {
 
             // Séquence de démarrage : la console réelle, au-dessus de l'émulateur jusqu'à ce qu'il tourne
             if bootStage != .done, let rig = bootRig, introDone {
-                BootSequenceView(game: game, rig: rig, engineStarted: session.started, skipRequest: bootSkip,
-                                 onPower: { bootStage = .powered },
-                                 onFinished: { bootStage = .done; revealHUD() })
-                    .transition(.opacity)
+                Group {
+                    if let scene = rig.scene {
+                        PhotoBootSequenceView(game: game, rig: rig, scene: scene, engineStarted: session.started,
+                                              skipRequest: bootSkip,
+                                              onPower: { bootStage = .powered },
+                                              onFinished: { bootStage = .done; revealHUD() })
+                    } else {
+                        BootSequenceView(game: game, rig: rig, engineStarted: session.started, skipRequest: bootSkip,
+                                         onPower: { bootStage = .powered },
+                                         onFinished: { bootStage = .done; revealHUD() })
+                    }
+                }
+                .transition(.opacity)
             }
 
             // Carte de lancement façon ES-DE : jaquette, disque (ou cartouche) qui arrive puis tourne pendant le
