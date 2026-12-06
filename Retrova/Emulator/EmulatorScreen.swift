@@ -44,6 +44,8 @@ struct EmulatorScreen: View {
     /// Change à chaque relance : SwiftUI recrée alors l'émulateur avec les réglages du moment
     @State private var runID = 0
     @State private var settingsSnapshot: [String: String] = [:]
+    @State private var launchCardVisible = true
+    @State private var launchCardShownAt: Date?
     @AppStorage("retrova.showFPS") private var showFPS = false
     @EnvironmentObject private var library: GameLibrary
     private let statsTimer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
@@ -59,6 +61,22 @@ struct EmulatorScreen: View {
         let rig = BootRig.shouldPlay(for: game) ? BootRig.load(for: game.console) : nil
         bootRig = rig
         _bootStage = State(initialValue: rig == nil ? .done : .ritual)
+    }
+
+    /// Le moteur a démarré : la carte de lancement reste jusqu'à sa durée minimale (le jeu attend en pause
+    /// derrière, moteurs libretro), puis s'efface. PS2, GameCube, Wii : pas de pause pendant leur démarrage.
+    private func finishLaunchCard() {
+        guard launchCardVisible else { return }
+        let elapsed = launchCardShownAt.map { Date().timeIntervalSince($0) } ?? LaunchCard.minimumDuration
+        let remaining = LaunchCard.minimumDuration - elapsed
+        let hide = { withAnimation(.easeInOut(duration: LaunchCard.exitDuration)) { launchCardVisible = false } }
+        guard remaining > 0.15 else { hide(); return }
+        let embedded = game.console.core?.runsInPS2Kit == true || game.console.hardware == .gamecube
+        if !embedded { session.controller?.pauseEmulation() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + remaining) {
+            if !embedded && !showMenu { session.controller?.resumeEmulation() }
+            hide()
+        }
     }
 
     /// Transmet au moteur libretro la bande où centrer l'image, téléphone debout (GameScreenLayout)
@@ -86,16 +104,6 @@ struct EmulatorScreen: View {
             }
             .allowsHitTesting(false)
 
-            if bootStage == .done && !session.started && session.error == nil {
-                VStack(spacing: 12) {
-                    if LoadingDisc.applies(to: game.console) {
-                        LoadingDisc(game: game).frame(width: 150, height: 150)
-                    } else {
-                        ProgressView().tint(.white)
-                    }
-                    Text("Démarrage de \(game.title)…").foregroundStyle(.secondary)
-                }
-            }
 
             // Toucher l'écran (hors boutons) fait réapparaître la barre, comme un lecteur vidéo, et la manette tactile.
             // Nintendo DS : c'est aussi l'écran tactile de la console (stylet au doigt sur l'écran du bas).
@@ -186,6 +194,19 @@ struct EmulatorScreen: View {
                     .transition(.opacity)
             }
 
+            // Carte de lancement façon ES-DE : jaquette, disque (ou cartouche) qui arrive puis tourne pendant le
+            // chargement ; affichée au moins LaunchCard.minimumDuration, même quand le moteur est prêt avant
+            // (pas après la séquence de démarrage d'une console réelle : c'est elle, le spectacle)
+            if bootRig == nil && launchCardVisible && session.error == nil {
+                LaunchCard(game: game, engineReady: session.started)
+                    .transition(.opacity.combined(with: .scale(scale: 1.04)))
+                    .zIndex(10)
+                    .onAppear {
+                        launchCardShownAt = Date()
+                        if session.started { finishLaunchCard() }
+                    }
+            }
+
             if let toast = session.toast {
                 Text(toast)
                     .font(.subheadline.weight(.semibold))
@@ -198,6 +219,8 @@ struct EmulatorScreen: View {
         }
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
+        .onChange(of: session.started) { started in if started { finishLaunchCard() } }
+        .onChange(of: session.error) { error in if error != nil { launchCardVisible = false } }
         .overlay {
             if showMenu {
                 PauseMenuView(game: game, mode: menuMode, touchVisible: showControls, focus: $pauseFocus) { perform($0) }
@@ -485,22 +508,37 @@ private struct SlotsRequest: Identifiable {
 }
 
 
-/// Attente du démarrage d'un jeu sur disque : le disque du jeu (sa jaquette en étiquette) tourne,
-/// comme dans le lecteur de la console (demande de Kacem, 6 déc.)
-struct LoadingDisc: View {
+/// Carte de lancement d'un jeu, façon ES-DE : fond tiré de la jaquette, le disque du jeu (jaquette en étiquette)
+/// qui descend se poser puis tourne pendant le chargement — ou la cartouche qui s'incline avec un reflet —,
+/// le titre et le logo de la console. Demande de Kacem (6 déc.) : un temps pour voir le disque apparaître,
+/// et la carte reste même quand la console démarre très vite.
+struct LaunchCard: View {
     let game: Game
+    let engineReady: Bool
+    /// Durée minimale d'affichage, même si le moteur est prêt avant
+    static let minimumDuration: TimeInterval = 2.6
+    static let exitDuration: TimeInterval = 0.45
+    /// Arrivée du disque, puis temps avant de passer de « Insertion » à « Chargement »
+    private static let arrivalDuration: TimeInterval = 0.75
+    private static let insertDuration: TimeInterval = 1.1
+    /// Un tour de disque pendant le chargement
+    private static let spinPeriod: TimeInterval = 1.4
+
     @State private var cover: UIImage?
+    @State private var arrived = false
     @State private var spin: Double = 0
+    @State private var inserted = false
+    @State private var sheen: CGFloat = -1
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static func applies(to console: Console) -> Bool {
+    static func usesDisc(_ console: Console) -> Bool {
         switch console.hardware {
         case .dreamcast, .ps1, .ps2, .gamecube, .wii, .segacd, .pcenginecd: return true
         default: return false
         }
     }
 
-    /// Couleur du dessous du disque : noir pour la PlayStation, bleuté pour la PS2, argent ailleurs
+    /// Dessous du disque : noir pour la PlayStation, bleuté pour la PS2, argent ailleurs
     private var underside: Color {
         switch game.console.hardware {
         case .ps1: return Color(white: 0.08)
@@ -509,13 +547,140 @@ struct LoadingDisc: View {
         }
     }
 
+    private var accent: Color { game.console.colors.first ?? DS.Palette.accent }
+    private var isDisc: Bool { Self.usesDisc(game.console) }
+
     var body: some View {
-        DiscView(cover: cover, underside: underside, title: game.title, spin: spin)
-            .task(id: game.key) { cover = await CoverLoader.shared.cover(for: game, size: .medium) }
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) { spin = 360 }
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height)
+            let item = min(side * 0.55, 260)
+            ZStack {
+                background(geo.size)
+                VStack(spacing: side * 0.05) {
+                    Spacer(minLength: 0)
+                    ZStack {
+                        // Halo aux couleurs de la console derrière le disque
+                        Circle().fill(accent.opacity(0.45)).frame(width: item * 1.15, height: item * 1.15)
+                            .blur(radius: item * 0.22)
+                            .opacity(arrived ? 1 : 0)
+                        if isDisc { disc(item) } else { cartridge(item) }
+                    }
+                    .frame(height: item * 1.1)
+                    VStack(spacing: 10) {
+                        Text(game.title)
+                            .font(.system(size: min(28, side * 0.065), weight: .bold))
+                            .foregroundStyle(.white)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(2)
+                            .padding(.horizontal, 24)
+                        ConsoleEmblem(console: game.console, height: 26)
+                            .opacity(0.9)
+                        status
+                    }
+                    .opacity(arrived ? 1 : 0)
+                    .offset(y: arrived ? 0 : 14)
+                    Spacer(minLength: 0)
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
             }
-            .accessibilityHidden(true)
+        }
+        .ignoresSafeArea()
+        .task(id: game.key) { cover = await CoverLoader.shared.cover(for: game, size: .large) }
+        .onAppear(perform: start)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Démarrage de \(game.title)")
+    }
+
+    private func background(_ size: CGSize) -> some View {
+        ZStack {
+            Color.black
+            if let cover {
+                Image(uiImage: cover).resizable().aspectRatio(contentMode: .fill)
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
+                    .blur(radius: 38)
+                    .opacity(0.55)
+                    .transition(.opacity)
+            }
+            LinearGradient(colors: [.black.opacity(0.35), .black.opacity(0.15), .black.opacity(0.85)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+    }
+
+    private func disc(_ size: CGFloat) -> some View {
+        DiscView(cover: cover, underside: underside, title: game.title, spin: spin)
+            .frame(width: size, height: size)
+            .shadow(color: .black.opacity(0.6), radius: size * 0.08, y: size * 0.05)
+            // Arrivée : le disque descend en tournant, incliné, et se pose à plat
+            .rotation3DEffect(.degrees(arrived ? 0 : 55), axis: (x: 1, y: 0, z: 0), perspective: 0.6)
+            .scaleEffect(arrived ? 1 : 0.55)
+            .offset(y: arrived ? 0 : -size * 0.9)
+            .opacity(arrived ? 1 : 0)
+    }
+
+    private func cartridge(_ size: CGFloat) -> some View {
+        let width = size * 0.78
+        let height = size
+        return ZStack {
+            RoundedRectangle(cornerRadius: size * 0.05).fill(Color(white: 0.16))
+            Group {
+                if let cover {
+                    Image(uiImage: cover).resizable().aspectRatio(contentMode: .fill)
+                } else {
+                    ZStack {
+                        accent.opacity(0.6)
+                        Text(game.title).font(.system(size: size * 0.08, weight: .bold)).foregroundStyle(.white)
+                            .multilineTextAlignment(.center).padding(size * 0.1)
+                    }
+                }
+            }
+            .frame(width: width * 0.9, height: height * 0.9)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.035))
+            // Reflet qui balaie la cartouche
+            LinearGradient(colors: [.clear, .white.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing)
+                .frame(width: width * 0.35)
+                .offset(x: sheen * width)
+                .blendMode(.screen)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.05))
+        }
+        .frame(width: width, height: height)
+        .clipShape(RoundedRectangle(cornerRadius: size * 0.05))
+        .shadow(color: .black.opacity(0.6), radius: size * 0.08, y: size * 0.05)
+        .rotation3DEffect(.degrees(arrived ? -14 : 70), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
+        .scaleEffect(arrived ? 1 : 0.6)
+        .offset(y: arrived ? 0 : size * 0.6)
+        .opacity(arrived ? 1 : 0)
+    }
+
+    private var status: some View {
+        HStack(spacing: 8) {
+            ProgressView().tint(.white.opacity(0.8)).scaleEffect(0.8)
+            Text(statusText)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.white.opacity(0.75))
+                .contentTransition(.opacity)
+        }
+        .animation(.easeInOut(duration: 0.3), value: statusText)
+    }
+
+    private var statusText: String {
+        if engineReady { return "C'est parti !" }
+        if !inserted { return isDisc ? "Insertion du disque…" : "Insertion de la cartouche…" }
+        return "Chargement…"
+    }
+
+    private func start() {
+        if reduceMotion {
+            arrived = true
+            inserted = true
+            return
+        }
+        withAnimation(.spring(response: Self.arrivalDuration, dampingFraction: 0.78)) { arrived = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.insertDuration) {
+            inserted = true
+        }
+        // Le disque tourne dès son arrivée et ne s'arrête plus jusqu'à la fin du chargement
+        withAnimation(.linear(duration: Self.spinPeriod).repeatForever(autoreverses: false)) { spin = 360 }
+        withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: false).delay(Self.arrivalDuration)) { sheen = 1 }
     }
 }

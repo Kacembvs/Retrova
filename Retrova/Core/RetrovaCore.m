@@ -100,6 +100,28 @@ void RetrovaReleasePS2FastmemReserve(void)
     unsetenv("RETROVA_PS2_FASTMEM_SIZE");
 }
 
+NSString *RetrovaMemorySnapshot(void)
+{
+    // Mémoire virtuelle de l'appli (journal jit.log, avant chaque lancement) : taille réservée, mémoire réelle,
+    // et plus grand bloc d'un seul tenant encore réservable (sonde PROT_NONE, rendue aussitôt). C'est ce qui
+    // décide si la PS2 obtient ses 4 Go de fastmem et si Flycast / Dolphin trouvent leur place.
+    task_vm_info_data_t info;
+    mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    uint64_t virtualSize = 0, footprint = 0;
+    if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) == KERN_SUCCESS) {
+        virtualSize = info.virtual_size;
+        footprint = info.phys_footprint;
+    }
+    size_t largest = 0;
+    for (size_t size = (size_t)16 << 30; size >= ((size_t)128 << 20); size /= 2) {
+        void *probe = mmap(NULL, size, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0);
+        if (probe != MAP_FAILED) { munmap(probe, size); largest = size; break; }
+    }
+    return [NSString stringWithFormat:@"virtuelle %.1f Go, réelle %.0f Mo, plus grand bloc libre ≥ %.2f Go%s",
+            virtualSize / 1073741824.0, footprint / 1048576.0, largest / 1073741824.0,
+            getenv("RETROVA_PS2_FASTMEM_REGION") ? ", réserve fastmem PS2 gardée" : ""];
+}
+
 NSString *RetrovaCodeRegionsDescription(void)
 {
     NSMutableArray *parts = [NSMutableArray array];

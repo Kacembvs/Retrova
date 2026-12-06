@@ -52,6 +52,8 @@ BOOL RetrovaHasGetTaskAllow(void);
 
 /// Zones de code JIT réservées au démarrage pour chaque moteur lourd (journal)
 NSString *RetrovaCodeRegionsDescription(void);
+/// Mémoire virtuelle de l'appli et plus grand bloc encore réservable (journal)
+NSString *RetrovaMemorySnapshot(void);
 /// Rend la place du fastmem PS2 gardée au démarrage si la PS2 ne l'a pas prise (avant Flycast ou Dolphin)
 void RetrovaReleasePS2FastmemReserve(void);
 

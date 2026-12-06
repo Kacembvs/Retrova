@@ -214,6 +214,7 @@ final class AppRouter: ObservableObject {
             if ps2Ready, RetrovaJITDetachScript() { BuiltInJIT.trace("Script JIT détaché avant la reprise de la PS2") }
             let responds = ps2Ready ? RetrovaIsJITEnabled() : RetrovaJITScriptResponds()
             BuiltInJIT.trace("Lancement \(game.console.rawValue) « \(game.title) » : JIT \(responds ? "prêt" : "à activer")")
+            BuiltInJIT.trace("Mémoire avant lancement : \(RetrovaMemorySnapshot())")
             guard responds else { activateJIT(then: game); return }
         }
         guard library.preparing == nil else { return }
