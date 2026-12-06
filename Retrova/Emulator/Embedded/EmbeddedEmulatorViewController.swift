@@ -59,6 +59,34 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
         start()
     }
 
+    // MARK: Place de l'image
+
+    /// Téléphone debout : l'image 4:3 juste sous la Dynamic Island, sur toute la largeur (comme les cœurs
+    /// libretro), au lieu de tout l'écran où le moteur la collait en haut, sous l'île, et en petit.
+    /// Couché : tout l'écran, le moteur centre lui-même l'image.
+    private enum Layout {
+        static let portraitAspect: CGFloat = 3.0 / 4.0
+        static let portraitGap: CGFloat = 8
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        layoutGameView()
+    }
+
+    private func layoutGameView() {
+        guard let gameView = engine.gameView, gameView.superview === view else { return }
+        let bounds = view.bounds
+        guard bounds.height > bounds.width else {
+            if gameView.frame != bounds { gameView.frame = bounds }
+            return
+        }
+        let top = max(view.safeAreaInsets.top, view.window?.safeAreaInsets.top ?? 0) + Layout.portraitGap
+        let height = min(bounds.width * Layout.portraitAspect, bounds.height - top)
+        let frame = CGRect(x: 0, y: top, width: bounds.width, height: height)
+        if gameView.frame != frame { gameView.frame = frame }
+    }
+
     private func start() {
         // iOS 26 : sans le script universal.js, la demande de zone JIT du moteur ferait planter ou bloquer le jeu
         if RetrovaIsJITEnabled(), let message = RetrovaJITScriptMessage(RetrovaCheckJITScript()) {
@@ -71,9 +99,8 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
         }
         engine.applySettings()
         if let gameView = engine.gameView {
-            gameView.frame = view.bounds
-            gameView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             view.addSubview(gameView)
+            layoutGameView()
         }
         engine.connectInput(true)
         phase = .waitingForIdle(since: Date())

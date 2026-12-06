@@ -77,3 +77,58 @@ if "0xf00d" not in text:
                 "brk #0xf00d" :: "r" (rx_ptr), "r" (size) : "x0", "x1", "x16", "memory");"""
     txm.write_text(text.replace(old, new, 1))
     print("MemoryUtil_iOS_LuckTXM.cpp : JIT par universal.js")
+
+# 4. Zone de code JIT (TXM) : DolphiniOS réserve 512 Mo d'un bloc. Après une partie PS2 ou Dreamcast dans
+#    le même processus (ARMSX2 et Flycast gardent leurs grandes réservations), ce bloc ne trouve plus de
+#    place : mmap échoue (MAP_FAILED, non testé par l'original), puis vm_remap renvoie 0x4 et le jeu
+#    GameCube plante. Rétrova essaie 512 Mo, puis 256, 128 et 64 Mo, et ne garde que la taille obtenue.
+text = txm.read_text()
+if "Rétrova : taille de zone JIT adaptée" not in text:
+    start = text.find("  const size_t size = EXECUTABLE_REGION_SIZE;\n")
+    end_marker = "  u8* rw_ptr = reinterpret_cast<u8*>(rw_region);\n"
+    end = text.find(end_marker)
+    if start < 0 or end < 0 or end < start:
+        sys.exit("MemoryUtil_iOS_LuckTXM.cpp : réservation de la zone JIT introuvable")
+    new = """  // Rétrova : taille de zone JIT adaptée à la place restante (512, 256, 128 puis 64 Mo)
+  constexpr size_t MIN_EXECUTABLE_REGION_SIZE = 64 * 1024 * 1024;
+  size_t size = EXECUTABLE_REGION_SIZE;
+  u8* rx_ptr = nullptr;
+  vm_address_t rw_region = 0;
+  kern_return_t retval = KERN_NO_SPACE;
+  for (; size >= MIN_EXECUTABLE_REGION_SIZE; size /= 2)
+  {
+    void* mapped = mmap(nullptr, size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);
+    if (mapped == MAP_FAILED)
+      continue;
+    rx_ptr = static_cast<u8*>(mapped);
+
+    // Convention du script universal.js (préparer la zone : x16 = 1)
+    asm volatile ("mov x0, %0\\n"
+                  "mov x1, %1\\n"
+                  "mov x16, #1\\n"
+                  "brk #0xf00d" :: "r" (rx_ptr), "r" (size) : "x0", "x1", "x16", "memory");
+
+    vm_address_t target = reinterpret_cast<vm_address_t>(rx_ptr);
+    vm_prot_t cur_protection = 0;
+    vm_prot_t max_protection = 0;
+    rw_region = 0;
+    retval = vm_remap(mach_task_self(), &rw_region, size, 0, true, mach_task_self(), target, false,
+                      &cur_protection, &max_protection, VM_INHERIT_DEFAULT);
+    if (retval == KERN_SUCCESS)
+      break;
+    munmap(rx_ptr, size);
+    rx_ptr = nullptr;
+  }
+  if (rx_ptr == nullptr)
+  {
+    PanicAlertFmt("AllocateExecutableMemoryRegion failed! no room for the JIT region (last vm_remap {0:#x})", retval);
+    return;
+  }
+  std::fprintf(stderr, "Rétrova GC: zone JIT de %zu Mo\\n", size / (1024 * 1024));
+
+"""
+    text = text[:start] + new + text[end:]
+    if "#include <cstdio>" not in text:
+        text = text.replace("#include ", "#include <cstdio>\n#include ", 1)
+    txm.write_text(text)
+    print("MemoryUtil_iOS_LuckTXM.cpp : taille de zone JIT adaptée")
