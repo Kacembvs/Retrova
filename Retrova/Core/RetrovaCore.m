@@ -54,16 +54,15 @@ static RetrovaCodeReserve gCodeReserves[] = {
     { "PS2",      "CODE",    0x14000000,  true,  NULL },  // ARMSX2 : 320 Mo (il en demande 0x13100000)
     { "DOLPHIN",  "CODE",    0x20000000,  true,  NULL },  // Dolphin (GameCube, Wii) : 512 Mo
     { "FLYCAST",  "CODE",    0x02000000,  true,  NULL },  // Flycast (Dreamcast, Naomi, Atomiswave) : 32 Mo
-    // Accès mémoire rapide de la PS2 (« fastmem ») : 4 Go + 64 Ko de garde d'un seul tenant, sans mémoire réelle.
-    // Réservé ici car après une partie GameCube / Dreamcast / Wii, la place manque (ps2.log du 6 déc. :
-    // réservation de 4 Go refusée, err 12 → fastmem coupé, PS2 lente, logo haché).
-    { "PS2",      "FASTMEM", 0x100010000, false, NULL },
 };
 static const uintptr_t kRetrovaLowMemoryLimit = 0x1000000000ull;  // 64 Go
 
 __attribute__((constructor))
 static void RetrovaReserveCodeRegions(void)
 {
+    // PS2 sans fastmem : ses 4 Go d'adresses d'un seul tenant manquent aux jeux et aux autres moteurs (l'appli
+    // n'a que ~5 Go libres ; build-134 : lecture du CHD impossible). ARMSX2 refuse la réservation (patch_armsx2_kit.py).
+    setenv("RETROVA_PS2_NO_FASTMEM", "1", 1);
     for (size_t i = 0; i < sizeof(gCodeReserves) / sizeof(gCodeReserves[0]); i++) {
         RetrovaCodeReserve *reserve = &gCodeReserves[i];
         void *address = mmap(NULL, reserve->size, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0);

@@ -104,42 +104,32 @@ if "Rétrova : zone de code réservée" not in text:
     darwin.write_text(text)
     print("DarwinMisc.cpp : zone de code réservée par Rétrova")
 
-# 5. Accès mémoire rapide (fastmem) : ARMSX2 réserve 4 Go d'un seul tenant au premier démarrage de la PS2.
-#    Journal du 6 déc. (build-127) : PS2 lancée après une partie GameCube, Dreamcast et Wii → réservation
-#    refusée (@@HOST_MMAP_FAIL@@ op=reserve size=4295032832 err=12) → fastmem coupé pour toute la session,
-#    PS2 lente. Rétrova réserve cette place dès son démarrage (RetrovaCore.m, sans mémoire réelle) et la
-#    transmet (RETROVA_PS2_FASTMEM_REGION / _SIZE) ; ARMSX2 s'y installe (MAP_FIXED sur la réserve), une fois.
+# 5. Accès mémoire rapide (fastmem) désactivé : ARMSX2 réserve 4 Go d'adresses d'un seul tenant pour lui, alors
+#    que l'appli n'en a que ~5 Go de libres en tout (iOS en occupe déjà ~448 Go ; jit.log du 6 déc.). Avec ces
+#    4 Go pris, la lecture du jeu échoue (build-134 : « Failed to open CDVD …chd: decompression error », les
+#    décodeurs du CHD ne trouvent plus de mémoire) et Dolphin / Flycast manquent de place. Sans fastmem, GTA San
+#    Andreas tourne à 57-60 i/s (build-131). Rétrova pose RETROVA_PS2_NO_FASTMEM=1 : la réservation est refusée,
+#    ARMSX2 passe alors de lui-même en mode sans fastmem (vtlb_FastmemAreaUnavailable).
 hostsys = ios.parent.parent / "common" / "Linux" / "LnxHostSys.cpp"
 text = hostsys.read_text()
-if "Rétrova : réserve fastmem" not in text:
+if "Rétrova : pas de fastmem" not in text:
     old = "\tif (alloc == MAP_FAILED)\n\t\talloc = mmap(nullptr, size, prot, flags, -1, 0);\n"
     if text.count(old) != 1:
         sys.exit("LnxHostSys.cpp : réservation de SharedMemoryMappingArea introuvable")
-    new = """\t// Rétrova : réserve fastmem faite au démarrage de Rétrova (4 Go introuvables plus tard dans la session)
-\tif (alloc == MAP_FAILED && !jit && fixed_base_hint == 0)
+    new = """\t// Rétrova : pas de fastmem (zone de 4 Go refusée, place mémoire réservée aux jeux et aux autres moteurs)
+\tif (alloc == MAP_FAILED && !jit && fixed_base_hint == 0 && size >= (static_cast<size_t>(1) << 32) && std::getenv("RETROVA_PS2_NO_FASTMEM"))
 \t{
-\t\tconst char* retrova_region = std::getenv("RETROVA_PS2_FASTMEM_REGION");
-\t\tconst char* retrova_size = std::getenv("RETROVA_PS2_FASTMEM_SIZE");
-\t\tif (retrova_region && retrova_size)
-\t\t{
-\t\t\tconst uintptr_t reserved = static_cast<uintptr_t>(std::strtoull(retrova_region, nullptr, 16));
-\t\t\tconst size_t reserved_size = static_cast<size_t>(std::strtoull(retrova_size, nullptr, 16));
-\t\t\tif (reserved != 0 && size <= reserved_size && size >= (static_cast<size_t>(1) << 32))
-\t\t\t{
-\t\t\t\talloc = mmap(reinterpret_cast<void*>(reserved), size, prot, flags | MAP_FIXED, -1, 0);
-\t\t\t\tunsetenv("RETROVA_PS2_FASTMEM_REGION");
-\t\t\t\tstd::fprintf(stderr, "@@RETROVA_FASTMEM@@ reserved=%p size=%zu ok=%d\\n", reinterpret_cast<void*>(reserved), size, alloc != MAP_FAILED);
-\t\t\t}
-\t\t}
+\t\tstd::fprintf(stderr, "@@RETROVA_FASTMEM@@ disabled by Retrova (size=%zu)\\n", size);
+\t\terrno = ENOMEM;
+\t\treturn nullptr;
 \t}
 """ + old
     text = text.replace(old, new, 1)
-    if "#include <cstdlib>" not in text:
-        text = "#include <cstdlib>\n" + text
-    if "#include <cstdio>" not in text:
-        text = "#include <cstdio>\n" + text
+    for inc in ("#include <cstdlib>", "#include <cstdio>", "#include <cerrno>"):
+        if inc not in text:
+            text = inc + "\n" + text
     hostsys.write_text(text)
-    print("LnxHostSys.cpp : fastmem dans la réserve de Rétrova")
+    print("LnxHostSys.cpp : fastmem désactivé par Rétrova")
 
 # 6. Avertissement « Fastmem is not enabled » : il n'apparaît que lorsque la PS2 démarre après un autre moteur
 #    lourd dans la même session (place mémoire insuffisante, voir 5). Journaux du 6 déc. (build-131) :
