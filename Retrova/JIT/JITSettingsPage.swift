@@ -168,3 +168,36 @@ struct JITActivationOverlay: View {
         return nil
     }
 }
+
+/// Passage d'un moteur lourd à un autre (PS2, GameCube / Wii, Dreamcast) : Rétrova doit redémarrer,
+/// puis le jeu choisi se lance tout seul à la réouverture.
+struct EngineRestartOverlay: View {
+    let game: Game
+    let from: Console
+    let onRestart: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.55).ignoresSafeArea()
+            VStack(spacing: DS.Spacing.md) {
+                Image(systemName: "arrow.triangle.2.circlepath").font(.system(.largeTitle)).foregroundStyle(DS.Palette.accent)
+                Text("Redémarrage nécessaire").font(.title3.weight(.bold))
+                Text("La \(from.name) et la \(game.console.name) ne peuvent pas tourner l'une après l'autre dans la même session : chaque moteur prépare la mémoire et le JIT à sa façon.\n\nRétrova va se fermer. Rouvre-la : « \(game.title) » se lancera tout seul.")
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(DS.Palette.textPrimary)
+                HStack(spacing: DS.Spacing.sm) {
+                    Button("Annuler", role: .cancel, action: onCancel).buttonStyle(.bordered)
+                    Button("Redémarrer Rétrova", action: onRestart).buttonStyle(.borderedProminent)
+                }
+                Text("A : redémarrer · B : annuler").font(.caption).foregroundStyle(DS.Palette.textSecondary)
+            }
+            .padding(DS.Spacing.lg)
+            .frame(maxWidth: DS.Size.messageCardMaxWidth)
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.large))
+            .padding(DS.Spacing.lg)
+        }
+        .accessibilityElement(children: .contain)
+    }
+}

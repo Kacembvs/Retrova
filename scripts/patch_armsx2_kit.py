@@ -56,20 +56,16 @@ if "Documents/PS2" not in text:
     bridge.write_text(text.replace(old, new, 1))
     print("ARMSX2Bridge.mm : données dans Documents/PS2")
 
-# 3. JIT iOS 26+ (TXM, script universal.js) : ne plus « détacher » le script après la zone de code PS2.
-#    Rétrova partage le même processus entre plusieurs moteurs (Dreamcast, GameCube, Wii) : une fois le
-#    script détaché, la demande de zone du moteur suivant n'avait plus personne pour y répondre (fermeture
-#    ou blocage au lancement d'un jeu Dreamcast après un jeu PS2). Le script reste donc attaché, et le délai
-#    de préparation passe de 8 à 30 s (le premier lancement est plus lent ; au-delà, la PS2 passait en mode
-#    lent « Recompiler is not enabled »).
+# 3. JIT iOS 26+ (TXM, script universal.js) : délai de préparation de la zone de code porté de 8 à 30 s.
+#    Au premier lancement, la préparation peut dépasser 8 s ; ARMSX2 passait alors en mode lent
+#    (« Recompiler is not enabled »). Le détachement du script après la préparation est conservé : tant que
+#    le débogueur reste attaché, chaque faute mémoire du fastmem passe par lui et la PS2 se fige.
 darwin = ios.parent.parent / "common" / "Darwin" / "DarwinMisc.cpp"
 text = darwin.read_text()
-if "Rétrova : script JIT laissé attaché" not in text:
-    detach = "\t\t\t\t\t\tJIT26Detach();\n"
+if "Rétrova : attendre jusqu'à 30 secondes" not in text:
     wait = "\t\t\t// Wait up to 8 seconds\n\t\t\tfor (int i = 0; i < 80; i++)"
-    if text.count(detach) != 1 or wait not in text:
-        sys.exit("DarwinMisc.cpp : préparation JIT universelle introuvable (version d'ARMSX2 différente ?)")
-    text = text.replace(detach, "\t\t\t\t\t\t// Rétrova : script JIT laissé attaché pour les autres moteurs du même processus\n", 1)
+    if wait not in text:
+        sys.exit("DarwinMisc.cpp : attente de la préparation JIT introuvable (version d'ARMSX2 différente ?)")
     text = text.replace(wait, "\t\t\t// Rétrova : attendre jusqu'à 30 secondes\n\t\t\tfor (int i = 0; i < 300; i++)", 1)
     darwin.write_text(text)
-    print("DarwinMisc.cpp : script JIT laissé attaché, délai 30 s")
+    print("DarwinMisc.cpp : délai de préparation JIT 30 s")

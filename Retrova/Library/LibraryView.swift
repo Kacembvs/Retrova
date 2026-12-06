@@ -8,6 +8,8 @@ struct LibraryView: View {
     @ObservedObject var library: GameLibrary
     @EnvironmentObject private var gamepads: GamepadManager
     @StateObject private var router: AppRouter
+    /// Jeu retenu avant un redémarrage (changement de moteur lourd) : relancé une seule fois
+    @State private var resumedPending = false
 
     init(library: GameLibrary) {
         self.library = library
@@ -42,6 +44,19 @@ struct LibraryView: View {
         }
         .overlay {
             if let preparing = library.preparing { PreparingOverlay(state: preparing) { library.cancelPreparation() } }
+        }
+        .overlay {
+            if let request = router.restartRequest {
+                EngineRestartOverlay(game: request.game, from: request.from,
+                                     onRestart: { router.restartForPendingGame() },
+                                     onCancel: { router.cancelRestart() })
+            }
+        }
+        .onReceive(library.$games) { _ in
+            if !resumedPending { resumedPending = router.resumePendingLaunch(scanning: library.isScanning) }
+        }
+        .onReceive(library.$isScanning) { scanning in
+            if !resumedPending { resumedPending = router.resumePendingLaunch(scanning: scanning) }
         }
         .overlay {
             if let activation = router.jitActivation {

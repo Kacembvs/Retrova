@@ -26,6 +26,32 @@ final class AppRouter: ObservableObject {
         let game: Game?
     }
 
+    /// Moteurs lourds à JIT : chacun prépare la mémoire, le JIT et ses gestionnaires de fautes à sa façon,
+    /// pour tout le processus. Un seul par session : passer à un autre demande de redémarrer Rétrova
+    /// (le jeu choisi se relance alors tout seul).
+    enum HeavyEngine: String {
+        case ps2, dolphin, flycast
+
+        init?(console: Console) {
+            switch console.hardware {
+            case .ps2 where console.core?.runsInPS2Kit == true: self = .ps2
+            case .gamecube, .wii: self = .dolphin
+            case .dreamcast, .naomi: self = .flycast
+            default: return nil
+            }
+        }
+    }
+
+    struct RestartRequest {
+        let game: Game
+        let from: Console
+    }
+
+    /// Premier moteur lourd lancé dans ce processus (et sa console, pour le message)
+    private var sessionEngine: (engine: HeavyEngine, console: Console)?
+    @Published private(set) var restartRequest: RestartRequest?
+    private static let pendingLaunchKey = "retrova.pendingLaunch"
+
     let library: GameLibrary
     let home: HomeViewModel
     private var browsers: [Console: ConsoleBrowserViewModel] = [:]
@@ -58,6 +84,7 @@ final class AppRouter: ObservableObject {
     /// Une fenêtre couvre l'écran : la manette ne pilote plus la bibliothèque
     var modalOpen: Bool {
         playing != nil || showSettings || showSources || showJITHelp || showBIOSPicker || showLinker || jitActivation != nil
+            || restartRequest != nil
             || importRequest != nil || library.preparing != nil || externalFile != nil
     }
 
@@ -75,6 +102,15 @@ final class AppRouter: ObservableObject {
             return
         }
         if command == .back, showJITHelp { showJITHelp = false; return }
+        // Redémarrage demandé pour changer de moteur lourd : A redémarre, B annule
+        if restartRequest != nil {
+            switch command {
+            case .confirm: restartForPendingGame()
+            case .back: restartRequest = nil
+            default: break
+            }
+            return
+        }
         // Fenêtre d'activation du JIT : B annule ; après un échec, A réessaie et ☰ ouvre les réglages du JIT
         if jitActivation != nil {
             let failed: Bool = { if case .failed = BuiltInJIT.shared.phase { return true } else { return false } }()
@@ -164,10 +200,18 @@ final class AppRouter: ObservableObject {
             library.lastImportMessage = "La PlayStation 2 a besoin du BIOS de ta console (fichier scph….bin de 4 Mo). Touche la pastille « BIOS manquant » de l'écran PlayStation 2 et choisis le fichier ou le dossier qui le contient : Rétrova le reconnaît et le range tout seul."
             return
         }
+        if let engine = HeavyEngine(console: game.console), let session = sessionEngine, session.engine != engine {
+            BuiltInJIT.trace("Changement de moteur lourd (\(session.engine.rawValue) → \(engine.rawValue)) : redémarrage proposé")
+            restartRequest = RestartRequest(game: game, from: session.console)
+            return
+        }
         refreshJIT()
         // JIT utilisable maintenant (script encore actif) : sinon on le (ré)active, puis le jeu se lance
         if game.console.needsJIT {
-            let responds = RetrovaJITScriptResponds()
+            // Moteur déjà démarré dans cette session : il garde sa zone de code, le script n'est plus utile
+            // (ARMSX2 le détache exprès : rattaché, chaque faute mémoire passerait par lui et la PS2 se figerait)
+            let engineReady = sessionEngine != nil && sessionEngine?.engine == HeavyEngine(console: game.console)
+            let responds = engineReady ? RetrovaIsJITEnabled() : RetrovaJITScriptResponds()
             BuiltInJIT.trace("Lancement \(game.console.rawValue) « \(game.title) » : JIT \(responds ? "prêt" : "à activer")")
             guard responds else { activateJIT(then: game); return }
         }
@@ -175,7 +219,12 @@ final class AppRouter: ObservableObject {
         FocusFeedback.shared.confirmed()
         Task {
             // Source liée : téléchargement iCloud et extraction éventuels avant de lancer
-            if let ready = await library.prepareForLaunch(game) { playing = ready }
+            if let ready = await library.prepareForLaunch(game) {
+                if sessionEngine == nil, let engine = HeavyEngine(console: ready.console) {
+                    sessionEngine = (engine, ready.console)
+                }
+                playing = ready
+            }
         }
     }
 
@@ -201,6 +250,35 @@ final class AppRouter: ObservableObject {
             GameStatsStore.shared.recordSession(ready, seconds: 0)
             await UIApplication.shared.open(url)
         }
+    }
+
+    // MARK: Changement de moteur lourd
+
+    /// Retient le jeu, puis ferme Rétrova : à la réouverture, le jeu se lance tout seul dans un processus neuf
+    func restartForPendingGame() {
+        guard let request = restartRequest else { return }
+        UserDefaults.standard.set(request.game.id, forKey: Self.pendingLaunchKey)
+        UserDefaults.standard.synchronize()
+        BuiltInJIT.trace("Redémarrage pour lancer « \(request.game.title) »")
+        // Laisse le journal s'écrire avant de quitter
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { exit(0) }
+    }
+
+    func cancelRestart() { restartRequest = nil }
+
+    /// Au démarrage : relance le jeu retenu avant le redémarrage, dès qu'il est dans la bibliothèque.
+    /// Renvoie true quand il n'y a plus rien à attendre.
+    @discardableResult
+    func resumePendingLaunch(scanning: Bool) -> Bool {
+        guard let id = UserDefaults.standard.string(forKey: Self.pendingLaunchKey) else { return true }
+        if let game = library.games.first(where: { $0.id == id }) {
+            UserDefaults.standard.removeObject(forKey: Self.pendingLaunchKey)
+            launch(game)
+            return true
+        }
+        // Bibliothèque encore en lecture : on réessaiera ; sinon le jeu a disparu
+        if !scanning { UserDefaults.standard.removeObject(forKey: Self.pendingLaunchKey); return true }
+        return false
     }
 
     // MARK: JIT
