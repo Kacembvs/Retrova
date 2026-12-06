@@ -43,15 +43,21 @@ BOOL RetrovaIsJITEnabled(void)
 // transmise au moteur par l'environnement ; il s'y installe (MAP_FIXED). Les moteurs peuvent ainsi se
 // succéder dans la même session, sans redémarrer Rétrova.
 typedef struct {
-    const char *name;        // préfixe des variables d'environnement (RETROVA_<name>_CODE_REGION / _SIZE)
+    const char *name;        // variables d'environnement RETROVA_<name>_<kind>_REGION / _SIZE
+    const char *kind;        // CODE (zone JIT, à placer bas) ou FASTMEM (accès mémoire rapide, n'importe où)
     size_t size;
+    bool low;                // doit être sous 64 Go (zones JIT, voir plus haut)
     void *address;
 } RetrovaCodeReserve;
 
 static RetrovaCodeReserve gCodeReserves[] = {
-    { "PS2",      0x14000000, NULL },   // ARMSX2 : 320 Mo (il en demande 0x13100000)
-    { "DOLPHIN",  0x20000000, NULL },   // Dolphin (GameCube, Wii) : 512 Mo
-    { "FLYCAST",  0x02000000, NULL },   // Flycast (Dreamcast, Naomi, Atomiswave) : 32 Mo pour ses blocs
+    { "PS2",      "CODE",    0x14000000,  true,  NULL },  // ARMSX2 : 320 Mo (il en demande 0x13100000)
+    { "DOLPHIN",  "CODE",    0x20000000,  true,  NULL },  // Dolphin (GameCube, Wii) : 512 Mo
+    { "FLYCAST",  "CODE",    0x02000000,  true,  NULL },  // Flycast (Dreamcast, Naomi, Atomiswave) : 32 Mo
+    // Accès mémoire rapide de la PS2 (« fastmem ») : 4 Go + 64 Ko de garde d'un seul tenant, sans mémoire réelle.
+    // Réservé ici car après une partie GameCube / Dreamcast / Wii, la place manque (ps2.log du 6 déc. :
+    // réservation de 4 Go refusée, err 12 → fastmem coupé, PS2 lente, logo haché).
+    { "PS2",      "FASTMEM", 0x100010000, false, NULL },
 };
 static const uintptr_t kRetrovaLowMemoryLimit = 0x1000000000ull;  // 64 Go
 
@@ -62,16 +68,16 @@ static void RetrovaReserveCodeRegions(void)
         RetrovaCodeReserve *reserve = &gCodeReserves[i];
         void *address = mmap(NULL, reserve->size, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0);
         if (address == MAP_FAILED) continue;
-        if ((uintptr_t)address + reserve->size > kRetrovaLowMemoryLimit) {
+        if (reserve->low && (uintptr_t)address + reserve->size > kRetrovaLowMemoryLimit) {
             munmap(address, reserve->size);
             continue;
         }
         reserve->address = address;
         char key[64], value[32];
-        snprintf(key, sizeof(key), "RETROVA_%s_CODE_REGION", reserve->name);
+        snprintf(key, sizeof(key), "RETROVA_%s_%s_REGION", reserve->name, reserve->kind);
         snprintf(value, sizeof(value), "%lx", (unsigned long)(uintptr_t)address);
         setenv(key, value, 1);
-        snprintf(key, sizeof(key), "RETROVA_%s_CODE_SIZE", reserve->name);
+        snprintf(key, sizeof(key), "RETROVA_%s_%s_SIZE", reserve->name, reserve->kind);
         snprintf(value, sizeof(value), "%lx", (unsigned long)reserve->size);
         setenv(key, value, 1);
     }
@@ -81,7 +87,8 @@ NSString *RetrovaCodeRegionsDescription(void)
 {
     NSMutableArray *parts = [NSMutableArray array];
     for (size_t i = 0; i < sizeof(gCodeReserves) / sizeof(gCodeReserves[0]); i++)
-        [parts addObject:[NSString stringWithFormat:@"%s %@", gCodeReserves[i].name,
+        [parts addObject:[NSString stringWithFormat:@"%s%s %@", gCodeReserves[i].name,
+                          strcmp(gCodeReserves[i].kind, "CODE") ? " fastmem" : "",
                           gCodeReserves[i].address ? [NSString stringWithFormat:@"%p", gCodeReserves[i].address] : @"aucune"]];
     return [parts componentsJoinedByString:@", "];
 }

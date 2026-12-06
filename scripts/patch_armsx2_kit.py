@@ -103,3 +103,40 @@ if "Rétrova : zone de code réservée" not in text:
         text = "#include <cstdlib>\n" + text
     darwin.write_text(text)
     print("DarwinMisc.cpp : zone de code réservée par Rétrova")
+
+# 5. Accès mémoire rapide (fastmem) : ARMSX2 réserve 4 Go d'un seul tenant au premier démarrage de la PS2.
+#    Journal du 6 déc. (build-127) : PS2 lancée après une partie GameCube, Dreamcast et Wii → réservation
+#    refusée (@@HOST_MMAP_FAIL@@ op=reserve size=4295032832 err=12) → fastmem coupé pour toute la session,
+#    PS2 lente. Rétrova réserve cette place dès son démarrage (RetrovaCore.m, sans mémoire réelle) et la
+#    transmet (RETROVA_PS2_FASTMEM_REGION / _SIZE) ; ARMSX2 s'y installe (MAP_FIXED sur la réserve), une fois.
+hostsys = ios.parent.parent / "common" / "Linux" / "LnxHostSys.cpp"
+text = hostsys.read_text()
+if "Rétrova : réserve fastmem" not in text:
+    old = "\tif (alloc == MAP_FAILED)\n\t\talloc = mmap(nullptr, size, prot, flags, -1, 0);\n"
+    if text.count(old) != 1:
+        sys.exit("LnxHostSys.cpp : réservation de SharedMemoryMappingArea introuvable")
+    new = """\t// Rétrova : réserve fastmem faite au démarrage de Rétrova (4 Go introuvables plus tard dans la session)
+\tif (alloc == MAP_FAILED && !jit && fixed_base_hint == 0)
+\t{
+\t\tconst char* retrova_region = std::getenv("RETROVA_PS2_FASTMEM_REGION");
+\t\tconst char* retrova_size = std::getenv("RETROVA_PS2_FASTMEM_SIZE");
+\t\tif (retrova_region && retrova_size)
+\t\t{
+\t\t\tconst uintptr_t reserved = static_cast<uintptr_t>(std::strtoull(retrova_region, nullptr, 16));
+\t\t\tconst size_t reserved_size = static_cast<size_t>(std::strtoull(retrova_size, nullptr, 16));
+\t\t\tif (reserved != 0 && size <= reserved_size && size >= (static_cast<size_t>(1) << 32))
+\t\t\t{
+\t\t\t\talloc = mmap(reinterpret_cast<void*>(reserved), size, prot, flags | MAP_FIXED, -1, 0);
+\t\t\t\tunsetenv("RETROVA_PS2_FASTMEM_REGION");
+\t\t\t\tstd::fprintf(stderr, "@@RETROVA_FASTMEM@@ reserved=%p size=%zu ok=%d\\n", reinterpret_cast<void*>(reserved), size, alloc != MAP_FAILED);
+\t\t\t}
+\t\t}
+\t}
+""" + old
+    text = text.replace(old, new, 1)
+    if "#include <cstdlib>" not in text:
+        text = "#include <cstdlib>\n" + text
+    if "#include <cstdio>" not in text:
+        text = "#include <cstdio>\n" + text
+    hostsys.write_text(text)
+    print("LnxHostSys.cpp : fastmem dans la réserve de Rétrova")

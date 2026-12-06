@@ -129,7 +129,10 @@ struct SettingsPage: View {
 
     var body: some View {
         let _ = { current.sections = sections }()
-        return ScrollViewReader { proxy in
+        // Largeur imposée par l'écran : une ligne trop longue (texte d'aide, valeur) ne peut plus élargir la
+        // page au-delà de l'écran (constaté en paysage : lignes vides, texte d'aide sur une seule ligne).
+        return GeometryReader { geometry in
+        ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: DS.Spacing.lg) {
                     ForEach(sections) { section in
@@ -138,6 +141,7 @@ struct SettingsPage: View {
                 }
                 .padding(.horizontal, DS.Spacing.md)
                 .padding(.vertical, DS.Spacing.md)
+                .frame(width: geometry.size.width, alignment: .leading)
             }
             .onChange(of: focusID) { id in
                 guard let id else { return }
@@ -145,6 +149,7 @@ struct SettingsPage: View {
                     proxy.scrollTo(id, anchor: .center)
                 }
             }
+        }
         }
         .background(DS.Palette.background.ignoresSafeArea())
         .navigationTitle(title)
@@ -191,6 +196,8 @@ struct SettingsPage: View {
                 Text(footer)
                     .font(.caption)
                     .foregroundStyle(DS.Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, DS.Spacing.sm)
             }
         }
