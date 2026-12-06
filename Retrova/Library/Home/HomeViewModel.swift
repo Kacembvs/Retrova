@@ -15,6 +15,8 @@ final class HomeViewModel: ObservableObject {
     enum Zone: Equatable { case carousel, recent }
     @Published private(set) var zone: Zone = .carousel
     @Published private(set) var recentFocus = 0
+    /// Rangée « Reprendre » proposée à la manette (accueil classique) ; le thème Linear n'en a pas
+    var recentEnabled = true
 
     /// Nombre de jeux de la rangée « Reprendre »
     static let recentLimit = 12
@@ -94,7 +96,7 @@ final class HomeViewModel: ObservableObject {
                 step(delta)
             }
         case .down:
-            guard zone == .carousel, !recent.isEmpty else { return }
+            guard recentEnabled, zone == .carousel, !recent.isEmpty else { return }
             zone = .recent
             recentFocus = min(recentFocus, recent.count - 1)
             FocusFeedback.shared.moved()

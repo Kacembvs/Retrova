@@ -89,6 +89,8 @@ struct GeneralSettingsPage: View {
     @AppStorage(CHDConverter.autoConvertKey) private var autoCHD = true
     @AppStorage(SettingKey.showFPS) private var showFPS = false
     @AppStorage(GameLibrary.copyImportsKey) private var copyImports = false
+    @AppStorage(InterfacePreference.theme) private var theme = "linear"
+    @AppStorage(InterfacePreference.linearScheme) private var linearScheme = "dark"
 
     private static func percent(_ value: Double) -> String { "\(Int((value * 100).rounded())) %" }
 
@@ -130,6 +132,20 @@ struct GeneralSettingsPage: View {
             SettingSection(id: "chd", title: "Gain de place (CHD, RVZ)",
                            footer: "CHD pour la Dreamcast, la PlayStation, la PlayStation 2, la PSP (.iso, .cso), le Mega-CD et la PC Engine CD (.cdi, .gdi, .cue, .iso) ; RVZ, le format de Dolphin, pour la GameCube et la Wii (.iso, .gcm, .wbfs…). Sans perte : chaque jeu est converti, contrôlé, puis remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Pour choisir des jeux : page de la console › … › Format CHD ou RVZ.",
                            items: chdItems),
+            SettingSection(id: "interface", title: "Interface",
+                           footer: "Linear : l'accueil façon ES-DE (console au centre, voisines de chaque côté). Tes propres images de manettes : dépose dreamcast.png, ps2.png… dans Fichiers › Rétrova › Thèmes › manettes.",
+                           items: [
+                SettingItem(id: "theme", title: "Thème", icon: "paintbrush", kind: .choice([
+                    SettingOption(value: "linear", label: "Linear"),
+                    SettingOption(value: "classic", label: "Rétrova classique")
+                ], $theme)),
+                SettingItem(id: "linearScheme", title: "Couleurs du thème", icon: "circle.lefthalf.filled",
+                            enabled: theme == "linear", kind: .choice([
+                    SettingOption(value: "dark", label: "Foncé"),
+                    SettingOption(value: "light", label: "Clair"),
+                    SettingOption(value: "oled", label: "OLED (noir)")
+                ], $linearScheme))
+            ]),
             SettingSection(id: "display", title: "Affichage en jeu", items: [
                 SettingItem(id: "fps", title: "Afficher les statistiques", subtitle: "Images par seconde, temps de calcul, résolution, moteur",
                             icon: "speedometer", kind: .toggle($showFPS))

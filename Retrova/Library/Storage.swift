@@ -18,6 +18,9 @@ enum Storage {
     static var logs: URL { documents.appendingPathComponent("Journaux", isDirectory: true) }
     /// Tes logos de consoles : Thèmes/logos/psx.png, snes.png… (remplacent les emblèmes de Rétrova)
     static var logos: URL { documents.appendingPathComponent("Thèmes/logos", isDirectory: true) }
+    /// Images des manettes et bornes de l'accueil Linear déposées par l'utilisateur (Fichiers › Rétrova ›
+    /// Thèmes › manettes › dreamcast.png…) : elles remplacent celles livrées avec l'app
+    static var systemArt: URL { documents.appendingPathComponent("Thèmes/manettes", isDirectory: true) }
 
     private static var logoCache: [Console: UIImage?] = [:]
     static func customLogo(for console: Console) -> UIImage? {
@@ -41,7 +44,7 @@ enum Storage {
     static func prepare() {
         migrateLegacyFolders()
         if GCKit.isEmbedded { syncGameCubeIPLs() }
-        for dir in Console.allCases.filter(\.available).map(\.gamesDir) + [bios, saves, states, logs, system, logos] {
+        for dir in Console.allCases.filter(\.available).map(\.gamesDir) + [bios, saves, states, logs, system, logos, systemArt] {
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }
         // Lien RELATIF : le chemin absolu du conteneur change à chaque mise à jour de l'app,

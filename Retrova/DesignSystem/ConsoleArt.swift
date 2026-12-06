@@ -12,7 +12,35 @@ final class ConsoleArt: ObservableObject {
     static let shared = ConsoleArt()
 
     @Published private(set) var logos: [Console: UIImage] = [:]
+    /// Grande image de la console pour l'accueil Linear (manette, borne…), si elle existe
+    @Published private(set) var systemArt: [Console: UIImage] = [:]
     private var requested: Set<Console> = []
+    private var artRequested: Set<Console> = []
+
+    /// Charge (une fois) l'image de la manette : d'abord celle de l'utilisateur (Thèmes/manettes), sinon celle
+    /// livrée avec l'app (assets/systemart). Lue hors du fil principal.
+    func loadSystemArt(_ console: Console) {
+        guard !artRequested.contains(console) else { return }
+        artRequested.insert(console)
+        var names = [console.folderName, console.rawValue]
+        names += console.folderAliases.sorted().filter { !names.contains($0) }
+        var candidates: [URL] = []
+        for folder in [Storage.systemArt, Bundle.main.resourceURL?.appendingPathComponent("assets/systemart")].compactMap({ $0 }) {
+            for name in names {
+                for ext in ["png", "webp", "jpg", "jpeg"] { candidates.append(folder.appendingPathComponent("\(name).\(ext)")) }
+            }
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            for url in candidates {
+                guard let data = try? Data(contentsOf: url), let image = UIImage(data: data) else { continue }
+                // Photo sur fond blanc (Gemini…) : le fond est retiré, l'ombre douce gardée
+                let cut = WhiteBackgroundRemover.cutout(image) ?? image
+                let ready = cut.preparingForDisplay() ?? cut
+                Task { @MainActor in self.systemArt[console] = ready }
+                return
+            }
+        }
+    }
     /// Hauteur en points du rendu d'un SVG (assez pour le filigrane plein cadre)
     private static let svgRenderHeight: CGFloat = 400
 
@@ -163,5 +191,68 @@ extension Color {
         let clean = hex.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "#", with: "")
         guard clean.count == 6, let value = UInt32(clean, radix: 16) else { return nil }
         self.init(red: Double((value >> 16) & 0xFF) / 255, green: Double((value >> 8) & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
+    }
+}
+
+
+/// Retire le fond blanc d'une photo opaque (photo de manette générée sur fond blanc) : les pixels clairs et
+/// gris reliés au bord deviennent transparents, le gris de l'ombre devient une ombre noire translucide.
+/// Une image qui a déjà de la transparence est laissée telle quelle.
+enum WhiteBackgroundRemover {
+    /// Au-dessus : fond ou ombre (si relié au bord et presque sans couleur)
+    private static let lightThreshold = 150
+    private static let neutralSpread = 28
+    private static let white = 246
+    private static let shadowOpacity = 0.75
+
+    static func cutout(_ image: UIImage) -> UIImage? {
+        guard let cg = image.cgImage else { return nil }
+        switch cg.alphaInfo {
+        case .first, .last, .premultipliedFirst, .premultipliedLast: return nil
+        default: break
+        }
+        let width = cg.width, height = cg.height
+        guard width > 2, height > 2, width * height <= 16_000_000 else { return nil }
+        let space = CGColorSpaceCreateDeviceRGB()
+        // Le contexte garde lui-même sa mémoire : on y travaille directement, puis on en tire l'image
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let base = context.data else { return nil }
+        context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let pixels = base.bindMemory(to: UInt8.self, capacity: width * height * 4)
+
+        func lum(_ i: Int) -> Int { (Int(pixels[i]) * 299 + Int(pixels[i + 1]) * 587 + Int(pixels[i + 2]) * 114) / 1000 }
+        func isBackground(_ p: Int) -> Bool {
+            let i = p * 4
+            let r = Int(pixels[i]), g = Int(pixels[i + 1]), b = Int(pixels[i + 2])
+            return lum(i) >= lightThreshold && max(r, g, b) - min(r, g, b) <= neutralSpread
+        }
+        var visited = [Bool](repeating: false, count: width * height)
+        var stack: [Int] = []
+        stack.reserveCapacity(4096)
+        for x in 0..<width { stack.append(x); stack.append((height - 1) * width + x) }
+        for y in 0..<height { stack.append(y * width); stack.append(y * width + width - 1) }
+        var backgroundCount = 0
+        while let p = stack.popLast() {
+            if visited[p] || !isBackground(p) { continue }
+            visited[p] = true
+            backgroundCount += 1
+            let x = p % width, y = p / width
+            if x > 0 { stack.append(p - 1) }
+            if x < width - 1 { stack.append(p + 1) }
+            if y > 0 { stack.append(p - width) }
+            if y < height - 1 { stack.append(p + width) }
+        }
+        // Pas de vrai fond clair autour : on n'y touche pas
+        guard backgroundCount > width * height / 10 else { return nil }
+        for p in 0..<(width * height) where visited[p] {
+            let i = p * 4
+            let shade = Double(max(0, white - lum(i))) / Double(white - lightThreshold)
+            let alpha = UInt8(max(0, min(255, shade * shadowOpacity * 255)))
+            // Prémultiplié : noir translucide
+            pixels[i] = 0; pixels[i + 1] = 0; pixels[i + 2] = 0; pixels[i + 3] = alpha
+        }
+        guard let output = context.makeImage() else { return nil }
+        return UIImage(cgImage: output, scale: image.scale, orientation: image.imageOrientation)
     }
 }

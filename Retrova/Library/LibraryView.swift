@@ -10,15 +10,27 @@ struct LibraryView: View {
     @StateObject private var router: AppRouter
     /// Jeu retenu avant un redémarrage (changement de moteur lourd) : relancé une seule fois
     @State private var resumedPending = false
+    @AppStorage(InterfacePreference.theme) private var theme = "linear"
 
     init(library: GameLibrary) {
         self.library = library
         _router = StateObject(wrappedValue: AppRouter(library: library))
     }
 
+    /// Accueil selon le thème choisi (Réglages › Interface) ; bibliothèque vide : l'accueil classique et son
+    /// écran de bienvenue
+    @ViewBuilder
+    private var home: some View {
+        if theme == "linear" && !router.home.consoles.isEmpty {
+            LinearHomeView(model: router.home)
+        } else {
+            HomeView(model: router.home)
+        }
+    }
+
     var body: some View {
         NavigationStack(path: $router.path) {
-            HomeView(model: router.home)
+            home
                 .navigationDestination(for: Console.self) { console in
                     ConsoleBrowserView(model: router.browser(for: console))
                 }

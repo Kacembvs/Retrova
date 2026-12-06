@@ -12,6 +12,10 @@ enum InterfacePreference {
     static let layout = "retrova.layout2"
     /// Parcours : par dossiers ou tous les jeux
     static let scope = "retrova.scope"
+    /// Thème de l'interface : « linear » (façon ES-DE, par défaut) ou « classic » (cartes Rétrova)
+    static let theme = "retrova.ui.theme"
+    /// Couleurs du thème Linear : « dark » (foncé, par défaut), « light » (clair) ou « oled » (noir)
+    static let linearScheme = "retrova.ui.linearScheme"
 }
 
 /// Déplacement du focus dans une liste ou une grille, à la manette : une seule règle pour tous les

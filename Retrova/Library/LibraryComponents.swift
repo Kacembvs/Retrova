@@ -179,6 +179,8 @@ extension Console {
 struct ConsoleEmblem: View {
     let console: Console
     var height: CGFloat = 24
+    /// Position du logo dans la largeur disponible (à gauche par défaut, centré sur l'accueil Linear)
+    var alignment: Alignment = .leading
     @ObservedObject private var art = ConsoleArt.shared
     /// Largeur maximale d'un logo, en multiple de sa hauteur
     private static let maxLogoAspect: CGFloat = 5.5
@@ -188,7 +190,7 @@ struct ConsoleEmblem: View {
             if let image = art.logos[console] {
                 // Logos très larges (« GAME BOY ADVANCE »…) : limités en largeur, proportions gardées
                 Image(uiImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
-                    .frame(maxWidth: height * Self.maxLogoAspect, maxHeight: height, alignment: .leading)
+                    .frame(maxWidth: height * Self.maxLogoAspect, maxHeight: height, alignment: alignment)
                     .accessibilityLabel(console.name)
             } else if let image = Storage.customLogo(for: console) {
                 Image(uiImage: image).resizable().scaledToFit().frame(height: height)

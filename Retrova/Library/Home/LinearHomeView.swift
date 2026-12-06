@@ -1,0 +1,292 @@
+import SwiftUI
+
+/// Couleurs du thème Linear (d'après colors.xml de « Linear for ES-DE », licence MIT)
+struct LinearPalette {
+    let background: Color
+    let primary: Color
+    let secondary: Color
+    let helpPanel: Color
+
+    static func named(_ name: String) -> LinearPalette {
+        switch name {
+        case "light":
+            return LinearPalette(background: Color(hex: 0x838383), primary: Color(hex: 0xFFFFFF),
+                                 secondary: Color(hex: 0xD2D2D2), helpPanel: .black)
+        case "oled":
+            return LinearPalette(background: .black, primary: Color(hex: 0xFAFAFA),
+                                 secondary: Color(hex: 0xC2C2C2), helpPanel: .black)
+        default:
+            return LinearPalette(background: Color(hex: 0x373737), primary: Color(hex: 0xFAFAFA),
+                                 secondary: Color(hex: 0xC2C2C2), helpPanel: .black)
+        }
+    }
+}
+
+private extension Color {
+    init(hex: UInt32) {
+        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+}
+
+/// Accueil façon ES-DE, thème Linear (variante Liste) : la console au centre en grand (sa manette ou sa borne),
+/// son logo et son année dessous ; les consoles voisines en petit de chaque côté, sur une bande entre deux fines
+/// lignes ; le nombre de jeux en haut à droite ; les aides de la manette sur un bandeau noir en bas.
+/// Mise en page reprise des proportions du thème (system view : lignes à 36,5 % et 63,5 % de la hauteur,
+/// compteur à 32 %), adaptée au téléphone debout. Les images des manettes viennent de Rétrova (assets/systemart)
+/// ou de l'utilisateur (Thèmes/manettes) ; à défaut, le logo de la console tient leur place.
+struct LinearHomeView: View {
+    @ObservedObject var model: HomeViewModel
+    @EnvironmentObject private var library: GameLibrary
+    @EnvironmentObject private var router: AppRouter
+    @ObservedObject private var art = ConsoleArt.shared
+    @AppStorage(InterfacePreference.linearScheme) private var schemeName = "dark"
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var drag: CGFloat = 0
+
+    private var palette: LinearPalette { .named(schemeName) }
+
+    /// Proportions du thème (fractions de la hauteur de l'écran, paysage)
+    private enum Layout {
+        static let lineUpper: CGFloat = 0.365
+        static let lineLower: CGFloat = 0.635
+        static let lineWidth: CGFloat = 0.324       // part de la largeur occupée par chaque ligne
+        static let fadeWidth: CGFloat = 0.09        // fondu des lignes vers le centre
+        static let counterY: CGFloat = 0.32
+        static let centerArtY: CGFloat = 0.45
+        static let centerArtHeight: CGFloat = 0.30
+        static let centerLogoY: CGFloat = 0.70
+        static let centerLogoHeight: CGFloat = 0.075
+        static let neighborArtHeight: CGFloat = 0.11
+        static let neighborLogoHeight: CGFloat = 0.032
+        static let neighborsLandscape = 3
+        static let neighborsPortrait = 1
+        static let firstNeighborGap: CGFloat = 0.20  // distance du centre à la première voisine (part de la largeur)
+        static let neighborSpacing: CGFloat = 0.09
+        static let helpPanelHeight: CGFloat = 0.06
+        static let swipeThreshold: CGFloat = 50
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let size = geo.size
+            let landscape = size.width > size.height
+            ZStack {
+                palette.background
+                lines(size)
+                counter(size)
+                carousel(size, landscape: landscape)
+                centerTitle(size, landscape: landscape)
+                topButtons
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                    .padding(.top, DS.Spacing.xs)
+                    .padding(.horizontal, DS.Spacing.lg)
+                if let text = library.progressText {
+                    Text(text).font(.caption.weight(.semibold)).foregroundStyle(palette.secondary).lineLimit(1)
+                        .position(x: size.width / 2, y: size.height * 0.88)
+                }
+                helpBar(size)
+            }
+            .contentShape(Rectangle())
+            .gesture(swipe)
+        }
+        .ignoresSafeArea(edges: .bottom)
+        .toolbar(.hidden, for: .navigationBar)
+        .onAppear { model.recentEnabled = false }
+        .onDisappear { model.recentEnabled = true }
+        .accessibilityElement(children: .contain)
+    }
+
+    // MARK: Décor
+
+    /// Les deux fines lignes de chaque côté, qui s'effacent vers le centre
+    private func lines(_ size: CGSize) -> some View {
+        let width = size.width * Layout.lineWidth
+        let fade = size.width * Layout.fadeWidth
+        return ZStack {
+            ForEach([Layout.lineUpper, Layout.lineLower], id: \.self) { y in
+                line(width: width, fade: fade, leading: true).position(x: width / 2, y: size.height * y)
+                line(width: width, fade: fade, leading: false).position(x: size.width - width / 2, y: size.height * y)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func line(width: CGFloat, fade: CGFloat, leading: Bool) -> some View {
+        Rectangle()
+            .fill(palette.primary)
+            .frame(width: width, height: 1.5)
+            .mask(LinearGradient(stops: [
+                .init(color: .black, location: 0),
+                .init(color: .black, location: max(0, 1 - fade / width)),
+                .init(color: .clear, location: 1)
+            ], startPoint: leading ? .leading : .trailing, endPoint: leading ? .trailing : .leading))
+    }
+
+    /// « 18 Jeux », en haut à droite au-dessus de la ligne
+    private func counter(_ size: CGSize) -> some View {
+        let count = library.games(for: model.current).count
+        return Text("\(count) \(count > 1 ? "Jeux" : "Jeu")")
+            .font(.system(size: max(15, size.height * 0.032), weight: .light))
+            .foregroundStyle(palette.primary)
+            .frame(width: size.width * 0.4, alignment: .trailing)
+            .position(x: size.width * 0.98 - size.width * 0.2, y: size.height * Layout.counterY)
+            .accessibilityLabel("\(count) jeux")
+    }
+
+    // MARK: Carrousel
+
+    private struct Slot: Identifiable {
+        let offset: Int
+        let console: Console
+        var id: Console { console }
+    }
+
+    /// Consoles visibles autour de la console courante : décalage (-n…+n) et console, sans doublon
+    private func visible(_ perSide: Int) -> [Slot] {
+        let list = model.consoles
+        guard let index = list.firstIndex(of: model.current) else { return [] }
+        let left = min(perSide, (list.count - 1) / 2)
+        let right = min(perSide, list.count - 1 - left)
+        return (-left...right).map { offset in Slot(offset: offset, console: list[(index + offset + list.count * 4) % list.count]) }
+    }
+
+    private func carousel(_ size: CGSize, landscape: Bool) -> some View {
+        let perSide = landscape ? Layout.neighborsLandscape : Layout.neighborsPortrait
+        return ZStack {
+            ForEach(visible(perSide)) { item in
+                carouselItem(item.console, offset: item.offset, size: size, landscape: landscape)
+            }
+        }
+        .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86), value: model.currentRaw)
+    }
+
+    private func itemX(_ offset: Int, size: CGSize, landscape: Bool) -> CGFloat {
+        guard offset != 0 else { return size.width / 2 + drag }
+        let gap = landscape ? Layout.firstNeighborGap : 0.38
+        let distance = gap + CGFloat(abs(offset) - 1) * Layout.neighborSpacing
+        return size.width * (0.5 + (offset < 0 ? -distance : distance)) + drag
+    }
+
+    @ViewBuilder
+    private func carouselItem(_ console: Console, offset: Int, size: CGSize, landscape: Bool) -> some View {
+        let selected = offset == 0
+        let h = size.height
+        let artHeight = selected ? h * (landscape ? Layout.centerArtHeight : 0.22) : h * (landscape ? Layout.neighborArtHeight : 0.07)
+        let maxWidth = selected ? size.width * (landscape ? 0.30 : 0.5) : size.width * (landscape ? 0.085 : 0.2)
+        VStack(spacing: h * 0.012) {
+            systemArt(console, height: artHeight, maxWidth: maxWidth, selected: selected)
+            if !selected {
+                // Voisines : logo et année sous l'image
+                ConsoleEmblem(console: console, height: h * Layout.neighborLogoHeight, alignment: .center)
+                    .frame(maxWidth: maxWidth * 1.2)
+                Text(console.year)
+                    .font(.system(size: max(8, h * 0.016), weight: .regular))
+                    .foregroundStyle(palette.secondary)
+            }
+        }
+        .saturation(selected ? 1 : 0.8)
+        .position(x: itemX(offset, size: size, landscape: landscape),
+                  y: selected ? h * Layout.centerArtY : h * 0.5)
+        .transition(.opacity)
+        .zIndex(selected ? 2 : 1)
+        .onTapGesture {
+            if selected { model.openCurrent() } else { model.select(console) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(console.name)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .onAppear { art.loadSystemArt(console); art.load(console) }
+    }
+
+    /// Image de la console (manette, borne…) ; à défaut son logo en grand
+    @ViewBuilder
+    private func systemArt(_ console: Console, height: CGFloat, maxWidth: CGFloat, selected: Bool) -> some View {
+        if let image = art.systemArt[console] {
+            Image(uiImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                .frame(maxWidth: maxWidth, maxHeight: height)
+                .shadow(color: .black.opacity(0.35), radius: selected ? 18 : 6, y: selected ? 10 : 4)
+        } else {
+            ConsoleEmblem(console: console, height: height * (selected ? 0.42 : 0.5), alignment: .center)
+                .frame(maxWidth: maxWidth, maxHeight: height)
+                .opacity(selected ? 1 : 0.9)
+        }
+    }
+
+    /// Sous la console courante : son logo en grand et son année
+    private func centerTitle(_ size: CGSize, landscape: Bool) -> some View {
+        let h = size.height
+        return VStack(spacing: h * 0.008) {
+            ConsoleEmblem(console: model.current, height: h * (landscape ? Layout.centerLogoHeight : 0.05), alignment: .center)
+                .frame(maxWidth: size.width * (landscape ? 0.34 : 0.7))
+            Text(model.current.year)
+                .font(.system(size: max(13, h * (landscape ? 0.03 : 0.022)), weight: .semibold))
+                .foregroundStyle(palette.primary)
+        }
+        .id(model.current)
+        .transition(.opacity)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.currentRaw)
+        .position(x: size.width / 2, y: h * (landscape ? Layout.centerLogoY : 0.66))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    // MARK: Boutons et aides
+
+    private var topButtons: some View {
+        HStack(spacing: DS.Spacing.sm) {
+            AddMenu(console: model.current)
+            RoundIconButton(icon: "gearshape.fill", label: "Réglages") { router.openSettings() }
+        }
+        .tint(palette.primary)
+    }
+
+    /// Bandeau noir du bas : Menu, Sélectionner, Choisir (touchables aussi)
+    private func helpBar(_ size: CGSize) -> some View {
+        let height = max(40, size.height * Layout.helpPanelHeight)
+        return VStack(spacing: 0) {
+            Spacer()
+            HStack(spacing: DS.Spacing.lg) {
+                helpEntry(symbol: "line.3.horizontal.circle.fill", label: "Menu") { router.openSettings() }
+                helpEntry(symbol: "a.circle.fill", label: "Sélectionner") { model.openCurrent() }
+                helpEntry(symbol: "dpad.fill", label: "Choisir", action: nil)
+            }
+            .font(.system(size: max(13, height * 0.36), weight: .light))
+            .foregroundStyle(palette.primary)
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .padding(.bottom, max(0, safeBottom))
+            .background(palette.helpPanel)
+        }
+    }
+
+    private var safeBottom: CGFloat {
+        (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first?.safeAreaInsets.bottom ?? 0
+    }
+
+    private func helpEntry(symbol: String, label: String, action: (() -> Void)?) -> some View {
+        Button { action?() } label: {
+            HStack(spacing: 6) {
+                Image(systemName: symbol)
+                Text(label)
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(action == nil)
+    }
+
+    // MARK: Glissement
+
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                drag = value.translation.width * 0.35
+            }
+            .onEnded { value in
+                withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.85)) { drag = 0 }
+                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                let moved = value.translation.width + value.predictedEndTranslation.width * 0.3
+                if moved < -Layout.swipeThreshold { model.step(1) } else if moved > Layout.swipeThreshold { model.step(-1) }
+            }
+    }
+}
