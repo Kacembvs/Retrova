@@ -470,7 +470,7 @@ final class JITJournal {
         handle = try? FileHandle(forWritingTo: url)
         handle?.seekToEndOfFile()
         let version = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
-        write("===== Rétrova build \(version), processus \(getpid()) =====")
+        write("===== Rétrova build \(version), processus \(getpid()), zone PS2 réservée : \(RetrovaPS2CodeRegionDescription()) =====")
     }
 
     func write(_ line: String) {

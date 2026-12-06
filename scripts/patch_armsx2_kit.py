@@ -70,38 +70,36 @@ if "Rétrova : attendre jusqu'à 30 secondes" not in text:
     darwin.write_text(text)
     print("DarwinMisc.cpp : délai de préparation JIT 30 s")
 
-# 4. Zone de code PS2 dans les 64 premiers Go d'adresses. Journaux du 6 déc. : chaque fois que mmap a placé la
-#    zone haut (0x70xxxxxxxx), le script l'a bien préparée mais le test d'exécution d'ARMSX2 a échoué
-#    (SIGBUS) et la PS2 est passée en mode lent ; placée bas (0x151d00000), tout marchait. Rétrova demande
-#    donc d'abord une adresse basse (indice, sans MAP_FIXED), puis laisse le système choisir en dernier recours.
+# 4. Zone de code PS2 dans le bas de la mémoire. Journaux du 6 déc. : chaque fois que la zone s'est retrouvée
+#    haut (0x70xxxxxxxx), le script l'a préparée mais le test d'exécution d'ARMSX2 a échoué (SIGBUS) et la
+#    PS2 est passée en mode lent ; placée bas (0x151d00000), tout marchait. Au premier lancement, le bas de
+#    la mémoire est déjà trop morcelé : Rétrova réserve donc la place dès son démarrage (RetrovaCore.m) et
+#    transmet l'adresse (RETROVA_PS2_CODE_REGION / _SIZE) ; ARMSX2 s'y installe (MAP_FIXED sur la réserve).
 text = darwin.read_text()
-if "Rétrova : zone de code basse" not in text:
+if "Rétrova : zone de code réservée" not in text:
     old = "\tvoid* rx_ptr = mmap(nullptr, size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);\n\tif (rx_ptr == MAP_FAILED)\n\t{\n\t\tstd::fprintf(stderr, \"@@JIT_ALLOC@@ dualmap_rx_fail"
     if text.count(old) != 1:
         sys.exit("DarwinMisc.cpp : réservation de la zone de code (dualmap) introuvable")
-    new = """\t// Rétrova : zone de code basse (sous 64 Go), là où le test d'exécution TXM réussit
-\tconstexpr uintptr_t kRetrovaLowLimit = 0x1000000000ull;
-\tconstexpr uintptr_t kRetrovaHintStep = 0x40000000ull;
+    new = """\t// Rétrova : zone de code réservée par Rétrova au démarrage, dans le bas de la mémoire
 \tvoid* rx_ptr = MAP_FAILED;
-\tfor (uintptr_t hint = 0x140000000ull; hint + size <= kRetrovaLowLimit; hint += kRetrovaHintStep)
+\tconst char* retrova_region = std::getenv("RETROVA_PS2_CODE_REGION");
+\tconst char* retrova_size = std::getenv("RETROVA_PS2_CODE_SIZE");
+\tif (retrova_region && retrova_size)
 \t{
-\t\tvoid* candidate = mmap(reinterpret_cast<void*>(hint), size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);
-\t\tif (candidate == MAP_FAILED)
-\t\t\tcontinue;
-\t\tif (reinterpret_cast<uintptr_t>(candidate) + size <= kRetrovaLowLimit)
-\t\t{
-\t\t\trx_ptr = candidate;
-\t\t\tbreak;
-\t\t}
-\t\tmunmap(candidate, size);
+\t\tconst uintptr_t reserved = static_cast<uintptr_t>(std::strtoull(retrova_region, nullptr, 16));
+\t\tconst size_t reserved_size = static_cast<size_t>(std::strtoull(retrova_size, nullptr, 16));
+\t\tif (reserved != 0 && size <= reserved_size)
+\t\t\trx_ptr = mmap(reinterpret_cast<void*>(reserved), size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);
+\t\tunsetenv("RETROVA_PS2_CODE_REGION");
 \t}
 \tif (rx_ptr == MAP_FAILED)
 \t\trx_ptr = mmap(nullptr, size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);
-\tstd::fprintf(stderr, "@@JIT_ALLOC@@ retrova_rx_placement rx=%p low=%d\\n", rx_ptr,
-\t\trx_ptr != MAP_FAILED && reinterpret_cast<uintptr_t>(rx_ptr) + size <= kRetrovaLowLimit);
+\tstd::fprintf(stderr, "@@JIT_ALLOC@@ retrova_rx_placement rx=%p reserved=%d\\n", rx_ptr, retrova_region != nullptr);
 \tif (rx_ptr == MAP_FAILED)
 \t{
 \t\tstd::fprintf(stderr, "@@JIT_ALLOC@@ dualmap_rx_fail"""
     text = text.replace(old, new, 1)
+    if "#include <cstdlib>" not in text:
+        text = "#include <cstdlib>\n" + text
     darwin.write_text(text)
-    print("DarwinMisc.cpp : zone de code basse")
+    print("DarwinMisc.cpp : zone de code réservée par Rétrova")

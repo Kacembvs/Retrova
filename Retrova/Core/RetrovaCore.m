@@ -4,6 +4,7 @@
 #import <OpenGLES/ES3/glext.h>
 #import <AVFoundation/AVFoundation.h>
 #import <sys/sysctl.h>
+#import <sys/mman.h>
 #import <dlfcn.h>
 #import <os/lock.h>
 #import <stdatomic.h>
@@ -33,6 +34,45 @@ BOOL RetrovaIsJITEnabled(void)
     if (csops(getpid(), RETROVA_CS_OPS_STATUS, &flags, sizeof(flags)) != 0)
         return NO;
     return (flags & RETROVA_CS_DEBUGGED) != 0;
+}
+
+// Zone de code de la PS2 réservée dès le démarrage, dans le bas de la mémoire. Sur iPhone avec TXM, une zone
+// JIT placée haut (0x70xxxxxxxx) est préparée par le script mais ne s'exécute pas (test d'ARMSX2 en échec,
+// mode lent) ; au moment où la PS2 démarre, le bas de la mémoire est souvent trop morcelé pour ses 305 Mo.
+// La réserve (sans accès, aucune mémoire réelle consommée) est transmise à ARMSX2 par l'environnement.
+static const size_t kRetrovaPS2CodeReserve = 0x14000000;          // 320 Mo (ARMSX2 en demande 0x13100000)
+static const uintptr_t kRetrovaLowMemoryLimit = 0x1000000000ull;  // 64 Go
+static void *gPS2CodeReserve = NULL;
+
+__attribute__((constructor))
+static void RetrovaReservePS2CodeRegion(void)
+{
+    void *reserve = mmap(NULL, kRetrovaPS2CodeReserve, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0);
+    if (reserve == MAP_FAILED) return;
+    if ((uintptr_t)reserve + kRetrovaPS2CodeReserve > kRetrovaLowMemoryLimit) {
+        munmap(reserve, kRetrovaPS2CodeReserve);
+        return;
+    }
+    gPS2CodeReserve = reserve;
+    char address[32], size[32];
+    snprintf(address, sizeof(address), "%lx", (unsigned long)(uintptr_t)reserve);
+    snprintf(size, sizeof(size), "%lx", (unsigned long)kRetrovaPS2CodeReserve);
+    setenv("RETROVA_PS2_CODE_REGION", address, 1);
+    setenv("RETROVA_PS2_CODE_SIZE", size, 1);
+}
+
+void RetrovaReleasePS2CodeRegion(void)
+{
+    // Session sans PS2 (un seul moteur lourd par session) : la place revient aux autres moteurs
+    if (gPS2CodeReserve == NULL || getenv("RETROVA_PS2_CODE_REGION") == NULL) return;
+    unsetenv("RETROVA_PS2_CODE_REGION");
+    munmap(gPS2CodeReserve, kRetrovaPS2CodeReserve);
+    gPS2CodeReserve = NULL;
+}
+
+NSString *RetrovaPS2CodeRegionDescription(void)
+{
+    return gPS2CodeReserve ? [NSString stringWithFormat:@"%p", gPS2CodeReserve] : @"aucune";
 }
 
 // Lecture des autorisations de signature du processus (interface interne de Security.framework)

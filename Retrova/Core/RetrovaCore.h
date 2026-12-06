@@ -48,6 +48,11 @@ NSString *_Nullable RetrovaJITScriptMessage(RetrovaJITScriptStatus status);
 /// sans elle, aucun débogueur ne peut s'attacher et le JIT est impossible.
 BOOL RetrovaHasGetTaskAllow(void);
 
+/// Rend la zone de code PS2 réservée au démarrage (session où un autre moteur lourd démarre en premier)
+void RetrovaReleasePS2CodeRegion(void);
+/// Adresse de la zone de code PS2 réservée au démarrage (journal)
+NSString *RetrovaPS2CodeRegionDescription(void);
+
 /// Version majeure d'iOS (26, 27…).
 NSInteger RetrovaIOSMajorVersion(void);
 

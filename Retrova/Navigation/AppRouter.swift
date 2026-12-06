@@ -222,6 +222,7 @@ final class AppRouter: ObservableObject {
             if let ready = await library.prepareForLaunch(game) {
                 if sessionEngine == nil, let engine = HeavyEngine(console: ready.console) {
                     sessionEngine = (engine, ready.console)
+                    if engine != .ps2 { RetrovaReleasePS2CodeRegion() }
                 }
                 playing = ready
             }
