@@ -82,14 +82,7 @@ struct LibraryView: View {
                                      onCancel: { router.cancelJIT() })
             }
         }
-        .overlay {
-            if let menu = router.mainMenu {
-                LinearMainMenuView(model: menu) { router.closeMenu() }
-                    .transition(.opacity)
-            }
-        }
-        .animation(.easeInOut(duration: 0.18), value: router.mainMenu != nil)
-        .sheet(item: $router.systemSheet) { console in LinearSystemSheet(console: console).environmentObject(library) }
+        .modifier(LinearOverlays(router: router, library: library))
         .sheet(isPresented: $router.showJITHelp) { JITHelpView() }
         .sheet(isPresented: $router.showSettings) {
             SettingsSheet(start: router.settingsStart) { router.showSettings = false; router.settingsStart = nil }
@@ -214,5 +207,25 @@ struct PreparingOverlay: View {
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: DS.Radius.large))
             .accessibilityElement(children: .contain)
         }
+    }
+}
+
+/// Menu principal et fiche de console du thème Linear (à part : le corps de LibraryView reste vérifiable vite)
+private struct LinearOverlays: ViewModifier {
+    @ObservedObject var router: AppRouter
+    let library: GameLibrary
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if let menu = router.mainMenu {
+                    LinearMainMenuView(model: menu) { router.closeMenu() }
+                        .transition(.opacity)
+                }
+            }
+            .animation(.easeInOut(duration: 0.18), value: router.mainMenu != nil)
+            .sheet(item: $router.systemSheet) { console in
+                LinearSystemSheet(console: console).environmentObject(library)
+            }
     }
 }
