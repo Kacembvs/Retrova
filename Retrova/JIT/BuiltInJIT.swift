@@ -34,6 +34,9 @@ final class BuiltInJIT: ObservableObject {
     @Published private(set) var pairingDate: Date?
     /// Dernières lignes du journal de l'aide (pour diagnostiquer un échec)
     @Published private(set) var journal: [String] = []
+    /// Dernier message reçu de l'aide, et relance déjà faite pendant l'activation en cours
+    private var lastHelperSignal = Date.distantPast
+    private var helperRestarted = false
     @Published var forceScript: Bool {
         didSet { UserDefaults.standard.set(forceScript, forKey: Keys.forceScript) }
     }
@@ -54,6 +57,8 @@ final class BuiltInJIT: ObservableObject {
         /// Délai maximal d'activation, et délai allongé pendant le premier téléchargement de l'image développeur
         static let timeout: TimeInterval = 45
         static let downloadTimeout: TimeInterval = 300
+        /// Aide déjà ouverte qui ne donne aucun signe de vie : on la relance (une fois par activation)
+        static let helperSilence: TimeInterval = 6
         /// Lignes de journal gardées
         static let journalLimit = 40
     }
@@ -158,11 +163,33 @@ final class BuiltInJIT: ObservableObject {
         journal = []
         downloading = false
         phase = .working("Démarrage de l'aide JIT…", nil)
+        helperRestarted = false
+        sendEnable(pairing)
+    }
+
+    /// Envoie la demande à l'aide. Si l'aide gardée depuis une activation précédente ne répond plus
+    /// (arrêtée par iOS pendant que Rétrova était en arrière-plan, sans que la connexion le signale),
+    /// on la relance au bout de quelques secondes au lieu d'attendre indéfiniment (6 déc., build 131 :
+    /// « Démarrage de l'aide JIT… » bloqué après la PS2).
+    private func sendEnable(_ pairing: Data) {
+        let reused = helper != nil
+        lastHelperSignal = Date()
         withHelper { [weak self] helper in
             guard let self else { return }
             self.deadline = Date().addingTimeInterval(Tuning.timeout)
             self.startPolling()
             helper.enableJIT(pid: getpid(), pairingData: pairing, forceScript: self.forceScript)
+        }
+        guard reused else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Tuning.helperSilence) { [weak self] in
+            guard let self, self.isWorking, !self.helperRestarted,
+                  Date().timeIntervalSince(self.lastHelperSignal) >= Tuning.helperSilence else { return }
+            Self.trace("Aide JIT muette depuis \(Int(Tuning.helperSilence)) s : relance")
+            self.helperRestarted = true
+            self.stopPolling()
+            self.helper = nil
+            self.launcher = nil
+            self.sendEnable(pairing)
         }
     }
 
@@ -270,6 +297,7 @@ final class BuiltInJIT: ObservableObject {
     // MARK: Messages de l'aide
 
     fileprivate func received(stage text: String, fraction: Double) {
+        lastHelperSignal = Date()
         if fraction < 0 || fraction >= 1 { Self.trace("Étape : \(text)") }
         let isDownload = text.hasPrefix("Téléchargement")
         if isDownload && !downloading {
@@ -280,6 +308,7 @@ final class BuiltInJIT: ObservableObject {
     }
 
     fileprivate func received(log line: String) {
+        lastHelperSignal = Date()
         Self.trace("Aide : \(line)")
         journal.append(line)
         if journal.count > Tuning.journalLimit { journal.removeFirst(journal.count - Tuning.journalLimit) }
@@ -450,7 +479,8 @@ final class JITHelperLauncher: NSObject, NSXPCListenerDelegate {
 final class JITJournal {
     static let shared = JITJournal()
     private let queue = DispatchQueue(label: "com.kacembvs.retrova.jitlog")
-    private let handle: FileHandle?
+    private var handle: FileHandle?
+    private let url: URL
     private let formatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
@@ -460,7 +490,7 @@ final class JITJournal {
     private static let maxBytes: UInt64 = 512 * 1024
 
     private init() {
-        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Journaux", isDirectory: true).appendingPathComponent("jit.log")
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? UInt64 ?? 0
@@ -475,8 +505,22 @@ final class JITJournal {
 
     func write(_ line: String) {
         let stamp = formatter.string(from: Date())
-        queue.async { [handle] in
-            handle?.write(Data("\(stamp)  \(line)\n".utf8))
+        let data = Data("\(stamp)  \(line)\n".utf8)
+        queue.async { [weak self] in
+            guard let self else { return }
+            // Écriture qui ne lève pas d'exception ; si le fichier n'est plus accessible (retour d'arrière-plan,
+            // fichier déplacé), on le rouvre et on réessaie une fois
+            do {
+                guard let handle = self.handle else { throw CocoaError(.fileNoSuchFile) }
+                try handle.seekToEnd()
+                try handle.write(contentsOf: data)
+            } catch {
+                if let fresh = try? FileHandle(forWritingTo: self.url) {
+                    _ = try? fresh.seekToEnd()
+                    try? fresh.write(contentsOf: data)
+                    self.handle = fresh
+                }
+            }
         }
     }
 }
