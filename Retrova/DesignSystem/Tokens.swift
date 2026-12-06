@@ -6,15 +6,32 @@ enum DS {
 
     // MARK: Couleurs
 
+    /// Thème choisi (Réglages › Interface) : Linear (gris et blanc, façon ES-DE) ou Rétrova classique (orange)
+    enum Theme {
+        static var isLinear: Bool {
+            (UserDefaults.standard.string(forKey: InterfacePreference.theme) ?? "linear") == "linear"
+        }
+        static var linear: LinearPalette {
+            .named(UserDefaults.standard.string(forKey: InterfacePreference.linearScheme) ?? "dark")
+        }
+    }
+
     enum Palette {
-        /// Couleur de marque (boutons principaux, focus, progression)
-        static let accent = Color(red: 1.0, green: 0.48, blue: 0.16)
+        private static let classicAccent = Color(red: 1.0, green: 0.48, blue: 0.16)
+        /// Couleur de marque (boutons principaux, focus, progression) — blanc avec Linear
+        static var accent: Color { Theme.isLinear ? Theme.linear.primary : classicAccent }
+        /// Texte posé sur une surface couleur d'accent
+        static var onAccent: Color { Theme.isLinear ? Color(white: 0x24 / 255) : .white }
         /// Second ton de marque (dégradé du logo)
-        static let accentSecondary = Color(red: 0.96, green: 0.30, blue: 0.55)
-        /// Fond profond de l'app (dark mode premium)
-        static let background = Color(red: 0.03, green: 0.03, blue: 0.06)
-        /// Surfaces posées sur le fond (lignes, tuiles vides)
-        static let surface = Color.white.opacity(0.06)
+        static var accentSecondary: Color {
+            Theme.isLinear ? Theme.linear.secondary : Color(red: 0.96, green: 0.30, blue: 0.55)
+        }
+        /// Fond profond de l'app (dark mode premium) — gris Linear avec ce thème
+        static var background: Color {
+            Theme.isLinear ? Theme.linear.background : Color(red: 0.03, green: 0.03, blue: 0.06)
+        }
+        /// Surfaces posées sur le fond (lignes, tuiles vides) — panneaux plus sombres avec Linear (303030)
+        static var surface: Color { Theme.isLinear ? Color.black.opacity(0.14) : Color.white.opacity(0.06) }
         /// Surface mise en avant (élément choisi au doigt, pastille active)
         static let surfaceRaised = Color.white.opacity(0.14)
         /// Filets et contours discrets
@@ -22,14 +39,16 @@ enum DS {
         /// Voile sombre sous une fenêtre ou un badge posé sur une image
         static let scrim = Color.black.opacity(0.6)
         static let textPrimary = Color.white
-        static let textSecondary = Color.white.opacity(0.62)
+        static var textSecondary: Color { Theme.isLinear ? Theme.linear.secondary : Color.white.opacity(0.62) }
         static let success = Color(red: 0.30, green: 0.85, blue: 0.45)
         static let warning = Color(red: 1.0, green: 0.62, blue: 0.20)
         static let favorite = Color(red: 1.0, green: 0.82, blue: 0.20)
         /// Actions destructrices (quitter, supprimer)
         static let danger = Color(red: 1.0, green: 0.36, blue: 0.36)
         /// Dégradé du logo Rétrova
-        static let brandGradient = LinearGradient(colors: [accent, accentSecondary], startPoint: .leading, endPoint: .trailing)
+        static var brandGradient: LinearGradient {
+            LinearGradient(colors: [accent, accentSecondary], startPoint: .leading, endPoint: .trailing)
+        }
     }
 
     // MARK: Espacements (grille de 4 pt)

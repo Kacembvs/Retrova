@@ -56,6 +56,7 @@ struct SettingsSheet: View {
                     case .source(let id): SourcePage(sourceID: id)
                     case .addFolderForConsole: AddFolderPage()
                     case .jit: JITSettingsPage()
+                    case .launchScreen: LaunchScreenSettingsPage()
                     }
                 }
         }
@@ -153,6 +154,8 @@ struct GeneralSettingsPage: View {
                 ], $systemArtStyle))
             ]),
             SettingSection(id: "display", title: "Affichage en jeu", items: [
+                SettingItem(id: "launchScreen", title: "Écran de lancement", subtitle: LaunchSettings.summary,
+                            icon: "opticaldisc", kind: .link(.launchScreen)),
                 SettingItem(id: "fps", title: "Afficher les statistiques", subtitle: "Images par seconde, temps de calcul, résolution, moteur",
                             icon: "speedometer", kind: .toggle($showFPS))
             ]),

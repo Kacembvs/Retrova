@@ -228,7 +228,7 @@ struct PrimaryButton: View {
                 .padding(.horizontal, DS.Spacing.xl - 2)
                 .padding(.vertical, DS.Spacing.sm - 1)
                 .background(DS.Palette.accent, in: Capsule())
-                .foregroundStyle(.white)
+                .foregroundStyle(DS.Palette.onAccent)
         }
         .buttonStyle(.plain)
     }

@@ -96,7 +96,7 @@ struct LinearMainMenuView: View {
     var body: some View {
         GeometryReader { geo in
             let landscape = geo.size.width > geo.size.height
-            let rowHeight: CGFloat = landscape ? max(34, geo.size.height * 0.062) : 50
+            let rowHeight: CGFloat = landscape ? max(30, geo.size.height * 0.054) : 50
             ZStack {
                 Color.black.opacity(0.6).ignoresSafeArea()
                     .onTapGesture(perform: onClose)
@@ -106,7 +106,7 @@ struct LinearMainMenuView: View {
                         .font(.system(size: landscape ? max(17, geo.size.height * 0.036) : 20, weight: .light))
                         .tracking(2)
                         .foregroundStyle(palette.primary)
-                        .frame(height: rowHeight * 1.3)
+                        .frame(height: rowHeight * (landscape ? 1.1 : 1.3))
                         .accessibilityAddTraits(.isHeader)
                     Rectangle().fill(palette.primary.opacity(0.85)).frame(height: 1.5)
                     ScrollViewReader { proxy in
@@ -122,7 +122,7 @@ struct LinearMainMenuView: View {
                                 }
                             }
                         }
-                        .frame(height: min(CGFloat(model.items.count) * rowHeight + 6, geo.size.height * (landscape ? 0.62 : 0.6)))
+                        .frame(height: min(CGFloat(model.items.count) * rowHeight + 6, geo.size.height * (landscape ? 0.66 : 0.6)))
                         .onChange(of: model.focus) { index in
                             let list = model.items
                             guard index < list.count else { return }

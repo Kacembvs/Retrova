@@ -59,6 +59,7 @@ enum SettingsDestination: Hashable {
     case source(String)
     case addFolderForConsole
     case jit
+    case launchScreen
 }
 
 // MARK: - Navigation (pile d'écrans + aiguillage de la manette)
@@ -152,6 +153,8 @@ struct SettingsPage: View {
         }
         }
         .background(DS.Palette.background.ignoresSafeArea())
+        .toolbarBackground(DS.Theme.isLinear ? DS.Palette.background : Color.clear, for: .navigationBar)
+        .toolbarBackground(DS.Theme.isLinear ? .visible : .automatic, for: .navigationBar)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -190,7 +193,7 @@ struct SettingsPage: View {
                 }
             }
             .padding(DS.Spacing.xxs)
-            .background(DS.Palette.surface, in: RoundedRectangle(cornerRadius: DS.Radius.medium + 2))
+            .background(DS.Palette.surface, in: RoundedRectangle(cornerRadius: DS.Theme.isLinear ? 4 : DS.Radius.medium + 2))
             }
             if let footer = section.footer {
                 Text(footer)

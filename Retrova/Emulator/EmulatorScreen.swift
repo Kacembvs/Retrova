@@ -44,7 +44,7 @@ struct EmulatorScreen: View {
     /// Change à chaque relance : SwiftUI recrée alors l'émulateur avec les réglages du moment
     @State private var runID = 0
     @State private var settingsSnapshot: [String: String] = [:]
-    @State private var launchCardVisible = true
+    @State private var launchCardVisible = LaunchSettings.enabled
     @State private var launchCardShownAt: Date?
     /// Disque montré avant la séquence de démarrage d'une console réelle (vrai d'emblée sans séquence)
     @State private var introDone: Bool
@@ -63,7 +63,7 @@ struct EmulatorScreen: View {
         let rig = BootRig.shouldPlay(for: game) ? BootRig.load(for: game.console) : nil
         bootRig = rig
         _bootStage = State(initialValue: rig == nil ? .done : .ritual)
-        _introDone = State(initialValue: rig == nil)
+        _introDone = State(initialValue: rig == nil || !LaunchSettings.enabled)
     }
 
     /// Le moteur a démarré : la carte de lancement reste jusqu'à sa durée minimale (le jeu attend en pause
@@ -542,19 +542,20 @@ struct LaunchCard: View {
     /// Durée minimale d'affichage, même si le moteur est prêt avant. Disque (demande de Kacem, 6 déc.) : on le voit
     /// d'abord immobile, puis il tourne doucement le temps du chargement, et au moins un moment même si ça charge vite
     static func minimumDuration(for console: Console) -> TimeInterval {
-        usesDisc(console) ? stillDuration + minimumSpin : 2.6
+        usesDisc(console) ? stillDuration + minimumSpin : LaunchSettings.cartridgeDuration
     }
     static let exitDuration: TimeInterval = 0.45
     /// Avant une séquence de démarrage (PS2) : le disque arrive, reste immobile, tourne un moment, puis la console
     /// prend le relais
-    static let introDuration: TimeInterval = stillDuration + 2.2
+    static var introDuration: TimeInterval { stillDuration + max(1.2, minimumSpin) }
     /// Arrivée du disque, puis temps où il reste immobile (image figée) avant de se mettre à tourner
     private static let arrivalDuration: TimeInterval = 0.75
-    static let stillDuration: TimeInterval = 1.6
+    /// Durées réglables (Réglages › Écran de lancement, demande de Kacem du 6 déc.)
+    static var stillDuration: TimeInterval { LaunchSettings.stillDuration }
     /// Rotation minimale avant de lancer le jeu, même si le moteur est prêt avant
-    private static let minimumSpin: TimeInterval = 2.6
+    private static var minimumSpin: TimeInterval { LaunchSettings.minimumSpin }
     /// Un tour de disque, lent (lecteur qui lit), atteint progressivement
-    private static let spinPeriod: TimeInterval = 2.2
+    private static var spinPeriod: TimeInterval { LaunchSettings.spinPeriod }
     private static let spinRamp: TimeInterval = 1.2
 
     @State private var cover: UIImage?

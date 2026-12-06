@@ -48,7 +48,7 @@ private struct Step: View {
                 .font(.caption.weight(.bold))
                 .frame(width: 24, height: 24)
                 .background(DS.Palette.accent, in: Circle())
-                .foregroundStyle(.white)
+                .foregroundStyle(DS.Palette.onAccent)
             Text(text).font(.subheadline)
         }
         .padding(.vertical, 2)

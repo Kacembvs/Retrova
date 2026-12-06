@@ -11,6 +11,7 @@ struct LibraryView: View {
     /// Jeu retenu avant un redémarrage (changement de moteur lourd) : relancé une seule fois
     @State private var resumedPending = false
     @AppStorage(InterfacePreference.theme) private var theme = "linear"
+    @AppStorage(InterfacePreference.linearScheme) private var linearScheme = "dark"
 
     init(library: GameLibrary) {
         self.library = library
@@ -28,7 +29,9 @@ struct LibraryView: View {
         }
     }
 
-    var body: some View {
+    /// Pile accueil → console. Reconstruite quand le thème ou ses couleurs changent : chaque écran reprend les
+    /// couleurs du thème choisi
+    private var stack: some View {
         NavigationStack(path: $router.path) {
             home
                 .navigationDestination(for: Console.self) { console in
@@ -39,6 +42,11 @@ struct LibraryView: View {
                     }
                 }
         }
+        .id(theme + "-" + linearScheme)
+    }
+
+    var body: some View {
+        stack
         .environmentObject(router)
         .fileImporter(isPresented: router.importerShown,
                       allowedContentTypes: router.importRequest?.folder == true ? [.folder] : [.item],

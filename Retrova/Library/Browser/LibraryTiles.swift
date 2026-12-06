@@ -192,12 +192,22 @@ struct SelectionMark: View {
 
 extension View {
     /// Style unique de l'élément ciblé (manette ou toucher) dans toutes les listes et grilles
+    @ViewBuilder
     func focusHighlight(_ focused: Bool, cornerRadius: CGFloat = DS.Radius.medium - 2) -> some View {
-        self
-            .background(focused ? DS.Palette.accent.opacity(DS.Focus.fillOpacity) : .clear,
-                        in: RoundedRectangle(cornerRadius: cornerRadius))
-            .overlay(RoundedRectangle(cornerRadius: cornerRadius)
-                .stroke(focused ? DS.Palette.accent : .clear, lineWidth: DS.Focus.strokeWidth))
+        if DS.Theme.isLinear {
+            // Linear : ligne choisie éclaircie, fin trait blanc à gauche (comme la liste des jeux)
+            self
+                .background(focused ? Color.white.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 3))
+                .overlay(alignment: .leading) {
+                    Rectangle().fill(focused ? DS.Palette.accent : .clear).frame(width: 3).padding(.vertical, 4)
+                }
+        } else {
+            self
+                .background(focused ? DS.Palette.accent.opacity(DS.Focus.fillOpacity) : .clear,
+                            in: RoundedRectangle(cornerRadius: cornerRadius))
+                .overlay(RoundedRectangle(cornerRadius: cornerRadius)
+                    .stroke(focused ? DS.Palette.accent : .clear, lineWidth: DS.Focus.strokeWidth))
+        }
     }
 }
 

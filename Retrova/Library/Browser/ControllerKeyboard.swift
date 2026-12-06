@@ -159,7 +159,7 @@ struct ControllerKeyboardView: View {
         .frame(maxWidth: .infinity, minHeight: keyHeight)
         .background(focused ? DS.Palette.accent : DS.Palette.surfaceRaised,
                     in: RoundedRectangle(cornerRadius: DS.Radius.small))
-        .foregroundStyle(focused ? Color.white : DS.Palette.textPrimary)
+        .foregroundStyle(focused ? DS.Palette.onAccent : DS.Palette.textPrimary)
         .scaleEffect(focused && !reduceMotion ? 1.08 : 1)
         .animation(DS.Motion.resolve(DS.Motion.focus, reduceMotion: reduceMotion), value: focused)
         .accessibilityLabel(key.label)
