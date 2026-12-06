@@ -26,6 +26,9 @@ struct PhotoBootScene {
     var ledGreen: UIImage? = nil
     /// Place de ces deux vignettes dans la vue de face (fractions de l'image)
     var ledRect: CGRect = .zero
+    /// Bouton d'éjection éclairé en bleu (photo) et sa place dans la vue de face
+    var ledBlue: UIImage? = nil
+    var ejectRect: CGRect = .zero
 
     static func load(for console: Console, folder: URL?) -> PhotoBootScene? {
         guard console == .ps2,
@@ -44,11 +47,13 @@ struct PhotoBootScene {
                               buttonSize: 0.030,
                               ledRed: UIImage(contentsOfFile: dir.appendingPathComponent("led_red.png").path),
                               ledGreen: UIImage(contentsOfFile: dir.appendingPathComponent("led_green.png").path),
-                              ledRect: CGRect(x: 1036.0 / 1195, y: 432.0 / 896, width: 48.0 / 1195, height: 48.0 / 896))
+                              ledRect: CGRect(x: 1036.0 / 1195, y: 432.0 / 896, width: 48.0 / 1195, height: 48.0 / 896),
+                              ledBlue: UIImage(contentsOfFile: dir.appendingPathComponent("led_blue.png").path),
+                              ejectRect: CGRect(x: 1024.0 / 1195, y: 505.0 / 896, width: 58.0 / 1195, height: 47.0 / 896))
     }
 }
 
-/// Démarrage PS2 en photos : la console de face sous un projecteur, bouton rouge (veille), éjection,
+/// Démarrage PS2 en photos (scénario de Kacem) : la console de face, bouton rouge (veille) qui passe au vert, éjection en bleu,
 /// la caméra monte au-dessus de la console tiroir ouvert, le disque du jeu (sa jaquette en étiquette) descend
 /// en tournant et se pose dans le logement, la caméra redescend en face, l'allumage s'éclaire en vert.
 /// Le moteur ne démarre qu'à ce moment (`onPower`) ; à son signal réel (`engineStarted`) l'écran s'allume
@@ -195,11 +200,13 @@ struct PhotoBootSequenceView: View {
         return ZStack(alignment: .topLeading) {
             // L'image détourée garde l'ombre de la console au sol
             Image(uiImage: scene.front).resizable().interpolation(.high)
-            // Éjection : pas de halo dessiné (carré bleu artificiel, retour de Kacem) ; seul le bouton d'allumage s'éclaire
+            if let blue = scene.ledBlue {
+                ledPatch(blue, in: scene.ejectRect, color: .blue, size: size).opacity(ejectLit ? 1 : 0)
+            }
             if let red = scene.ledRed, let green = scene.ledGreen {
                 // Vraies photos du bouton : rouge en veille, puis vert à l'allumage
-                ledPatch(red, color: .red, size: size).opacity(powerLit ? 0 : 1)
-                ledPatch(green, color: .green, size: size).opacity(powerLit ? 1 : 0)
+                ledPatch(red, in: scene.ledRect, color: .red, size: size).opacity(powerLit ? 0 : 1)
+                ledPatch(green, in: scene.ledRect, color: .green, size: size).opacity(powerLit ? 1 : 0)
             } else {
                 buttonGlow(scene.powerButton, color: Color(red: 0.2, green: 1, blue: 0.55), on: powerLit, size: size)
             }
@@ -209,9 +216,9 @@ struct PhotoBootSequenceView: View {
     }
 
     /// Vignette photo du bouton d'allumage, avec un léger halo de sa couleur
-    private func ledPatch(_ image: UIImage, color: Color, size: CGSize) -> some View {
-        let rect = CGRect(x: scene.ledRect.minX * size.width, y: scene.ledRect.minY * size.height,
-                          width: scene.ledRect.width * size.width, height: scene.ledRect.height * size.height)
+    private func ledPatch(_ image: UIImage, in frac: CGRect, color: Color, size: CGSize) -> some View {
+        let rect = CGRect(x: frac.minX * size.width, y: frac.minY * size.height,
+                          width: frac.width * size.width, height: frac.height * size.height)
         return ZStack {
             Image(uiImage: image).resizable().interpolation(.high).blur(radius: rect.width * 0.12).opacity(0.7)
                 .blendMode(.screen)
@@ -280,18 +287,25 @@ struct PhotoBootSequenceView: View {
 
     private var stopped: Bool { Task.isCancelled || powered }
 
+    /// Le scénario de Kacem : allumage (rouge → vert), éjection (bleu), le tiroir sort, le disque se pose,
+    /// retour de face console fermée LED verte et bleue, puis le jeu
     private func play() async {
         withAnimation(reduceMotion ? nil : .easeOut(duration: Timing.dolly)) { camera = 1 }
         await animate(.easeOut(duration: Timing.appear), for: Timing.appear + Timing.hold) { visible = true }
         guard !stopped else { return }
+        // Allumage : le bouton passe du rouge (veille) au vert
+        sound("power")
+        Haptics.tap()
+        await animate(.easeInOut(duration: Timing.ledOn), for: Timing.ledOn + Timing.hold) { powerLit = true }
+        guard !stopped else { return }
         // Éjection : le bouton s'éclaire en bleu
         sound("eject")
         Haptics.tap()
-        await animate(.easeOut(duration: 0.12), for: Timing.buttonPress) { ejectLit = true }
+        await animate(.easeOut(duration: 0.15), for: Timing.buttonPress + 0.15) { ejectLit = true }
         guard !stopped else { return }
         // La caméra monte au-dessus de la console : le tiroir est sorti
         sound("tray_open")
-        await animate(.easeInOut(duration: Timing.rise), for: Timing.rise) { above = 1; ejectLit = false }
+        await animate(.easeInOut(duration: Timing.rise), for: Timing.rise) { above = 1 }
         guard !stopped else { return }
         // Le disque du jeu apparaît au-dessus du tiroir en tournant, puis descend et se pose
         withAnimation(.easeOut(duration: Timing.discAppear)) { discShown = true }
@@ -303,22 +317,22 @@ struct PhotoBootSequenceView: View {
         Haptics.tap()
         await pause(Timing.settle)
         guard !stopped else { return }
-        // La caméra redescend en face : le tiroir est rentré
+        // Retour de face : tiroir rentré, LED verte et bleue
         sound("tray_close")
-        await animate(.easeInOut(duration: Timing.lower), for: Timing.lower) { above = 0 }
+        await animate(.easeInOut(duration: Timing.lower), for: Timing.lower + Timing.hold) { above = 0 }
         guard !stopped else { return }
-        Haptics.tap()
         await powerOn()
     }
 
-    /// Allumage : le bouton s'éclaire en vert et le moteur démarre
+    /// Le moteur démarre (console allumée, disque dedans)
     private func powerOn() async {
         guard !powered else { return }
         powered = true
-        sound("power")
         onPower()
         Haptics.tap()
-        await animate(.easeIn(duration: Timing.ledOn), for: Timing.ledOn) { powerLit = true }
+        if !powerLit || !ejectLit {
+            await animate(.easeIn(duration: Timing.ledOn), for: Timing.ledOn) { powerLit = true; ejectLit = true }
+        }
         if engineStarted { handOff() }
     }
 
@@ -326,7 +340,7 @@ struct PhotoBootSequenceView: View {
         guard !powered else { return }
         script?.cancel()
         withAnimation(.easeOut(duration: 0.2)) {
-            visible = true; camera = 1; above = 0; discShown = true; discDropped = 1; ejectLit = false
+            visible = true; camera = 1; above = 0; discShown = true; discDropped = 1; powerLit = true; ejectLit = true
         }
         script = Task { await powerOn() }
     }

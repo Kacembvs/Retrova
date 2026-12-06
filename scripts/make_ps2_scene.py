@@ -69,7 +69,7 @@ def erase_top_logo(image: Image.Image) -> Image.Image:
 
 front = erase_top_logo(Image.open(source / "front-closed.jpg").convert("RGB"))
 cutout(front, light_min=150, floor_from=560).save(out / "front.png", optimize=True)
-cutout(Image.open(source / "top-tray-open.jpg")).save(out / "top_open.png", optimize=True)
+cutout(Image.open(source / "top-tray-open-leds.jpg")).save(out / "top_open.png", optimize=True)
 print("Vues PS2 prêtes :", sorted(p.name for p in out.iterdir()))
 
 # Bouton d'allumage allumé (photos de Kacem, même cadrage que la vue de face) : rouge en veille, vert allumé.
@@ -84,3 +84,13 @@ for colour in ("red", "green"):
     patch.putalpha(mask)
     patch.save(out / f"led_{colour}.png", optimize=True)
 print("Bouton d'allumage : led_red.png, led_green.png")
+
+# Bouton d'éjection éclairé en bleu, avec la petite lumière bleue à sa gauche (photo de Kacem, LED verte + bleue)
+EJECT_BOX = (1024, 505, 1082, 552)
+mask = Image.new("L", (EJECT_BOX[2] - EJECT_BOX[0], EJECT_BOX[3] - EJECT_BOX[1]), 0)
+ImageDraw.Draw(mask).rectangle((5, 5, mask.width - 6, mask.height - 6), fill=255)
+mask = mask.filter(ImageFilter.GaussianBlur(2.5))
+patch = Image.open(source / "front-led-green-blue.jpg").convert("RGB").crop(EJECT_BOX).convert("RGBA")
+patch.putalpha(mask)
+patch.save(out / "led_blue.png", optimize=True)
+print("Bouton d'éjection : led_blue.png")
