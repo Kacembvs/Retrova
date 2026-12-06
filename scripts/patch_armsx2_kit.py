@@ -55,3 +55,21 @@ if "Documents/PS2" not in text:
         sys.exit("ARMSX2Bridge.mm : documentsDirectory introuvable")
     bridge.write_text(text.replace(old, new, 1))
     print("ARMSX2Bridge.mm : données dans Documents/PS2")
+
+# 3. JIT iOS 26+ (TXM, script universal.js) : ne plus « détacher » le script après la zone de code PS2.
+#    Rétrova partage le même processus entre plusieurs moteurs (Dreamcast, GameCube, Wii) : une fois le
+#    script détaché, la demande de zone du moteur suivant n'avait plus personne pour y répondre (fermeture
+#    ou blocage au lancement d'un jeu Dreamcast après un jeu PS2). Le script reste donc attaché, et le délai
+#    de préparation passe de 8 à 30 s (le premier lancement est plus lent ; au-delà, la PS2 passait en mode
+#    lent « Recompiler is not enabled »).
+darwin = ios.parent.parent / "common" / "Darwin" / "DarwinMisc.cpp"
+text = darwin.read_text()
+if "Rétrova : script JIT laissé attaché" not in text:
+    detach = "\t\t\t\t\t\tJIT26Detach();\n"
+    wait = "\t\t\t// Wait up to 8 seconds\n\t\t\tfor (int i = 0; i < 80; i++)"
+    if text.count(detach) != 1 or wait not in text:
+        sys.exit("DarwinMisc.cpp : préparation JIT universelle introuvable (version d'ARMSX2 différente ?)")
+    text = text.replace(detach, "\t\t\t\t\t\t// Rétrova : script JIT laissé attaché pour les autres moteurs du même processus\n", 1)
+    text = text.replace(wait, "\t\t\t// Rétrova : attendre jusqu'à 30 secondes\n\t\t\tfor (int i = 0; i < 300; i++)", 1)
+    darwin.write_text(text)
+    print("DarwinMisc.cpp : script JIT laissé attaché, délai 30 s")

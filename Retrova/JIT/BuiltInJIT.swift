@@ -74,6 +74,13 @@ final class BuiltInJIT: ObservableObject {
         pairingDate = Self.pairingFileDate()
     }
 
+    // MARK: Journal (Fichiers › Rétrova › Journaux › jit.log)
+
+    /// Trace datée des activations du JIT, pour diagnostiquer un blocage ou un mode lent
+    nonisolated static func trace(_ line: String) {
+        JITJournal.shared.write(line)
+    }
+
     // MARK: Disponibilité
 
     /// Fichier d'appairage : Documents/StikJIT/pairingFile.plist (emplacement commun aux outils idevice_pair, StikDebug…)
@@ -147,6 +154,7 @@ final class BuiltInJIT: ObservableObject {
             return
         }
         self.completion = completion
+        Self.trace("Activation demandée (iOS \(RetrovaIOSMajorVersion()), débogueur \(RetrovaIsJITEnabled() ? "déjà attaché" : "absent"))")
         journal = []
         downloading = false
         phase = .working("Démarrage de l'aide JIT…", nil)
@@ -204,6 +212,7 @@ final class BuiltInJIT: ObservableObject {
 
     /// La connexion avec l'aide est perdue (extension arrêtée par iOS) : elle sera relancée la prochaine fois
     fileprivate func helperLost() {
+        Self.trace("Connexion avec l'aide JIT perdue")
         helper = nil
         launcher = nil
         if isWorking { fail("L'aide JIT s'est arrêtée. Réessaie.") }
@@ -230,6 +239,7 @@ final class BuiltInJIT: ObservableObject {
         guard now.timeIntervalSince(lastScriptProbe) >= Tuning.scriptProbeInterval else { return }
         lastScriptProbe = now
         if RetrovaJITScriptResponds() {
+            Self.trace("Prêt : le script JIT répond")
             stopPolling()
             phase = .ready
             let callback = completion
@@ -247,6 +257,7 @@ final class BuiltInJIT: ObservableObject {
     }
 
     private func fail(_ reason: String) {
+        Self.trace("Échec : \(reason)")
         stopPolling()
         if case .checking = readiness { readiness = .failed(reason) }
         guard completion != nil || isWorking else { return }
@@ -259,6 +270,7 @@ final class BuiltInJIT: ObservableObject {
     // MARK: Messages de l'aide
 
     fileprivate func received(stage text: String, fraction: Double) {
+        if fraction < 0 || fraction >= 1 { Self.trace("Étape : \(text)") }
         let isDownload = text.hasPrefix("Téléchargement")
         if isDownload && !downloading {
             downloading = true
@@ -268,6 +280,7 @@ final class BuiltInJIT: ObservableObject {
     }
 
     fileprivate func received(log line: String) {
+        Self.trace("Aide : \(line)")
         journal.append(line)
         if journal.count > Tuning.journalLimit { journal.removeFirst(journal.count - Tuning.journalLimit) }
     }
@@ -282,6 +295,7 @@ final class BuiltInJIT: ObservableObject {
     }
 
     fileprivate func received(finished ok: Bool, error: String?) {
+        Self.trace("Script JIT terminé (\(ok ? "normalement" : "erreur : \(error ?? "?")"))")
         // Le script s'arrête quand un moteur le détache (ARMSX2 après sa zone de code) : rien à signaler,
         // il sera rattaché au prochain lancement qui en a besoin. Seul un échec pendant l'activation compte.
         guard !ok, isWorking else { return }
@@ -426,5 +440,43 @@ final class JITHelperLauncher: NSObject, NSXPCListenerDelegate {
         guard let completion else { return }
         self.completion = nil
         completion(proxy, error)
+    }
+}
+
+// MARK: - Journal du JIT
+
+/// Documents/Journaux/jit.log : une ligne datée par événement, gardé d'une session à l'autre
+/// (taille limitée) pour comprendre ce qui s'est passé avant une fermeture ou un blocage.
+final class JITJournal {
+    static let shared = JITJournal()
+    private let queue = DispatchQueue(label: "com.kacembvs.retrova.jitlog")
+    private let handle: FileHandle?
+    private let formatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
+        return f
+    }()
+    /// Au-delà, le journal repart de zéro au lancement suivant
+    private static let maxBytes: UInt64 = 512 * 1024
+
+    private init() {
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Journaux", isDirectory: true).appendingPathComponent("jit.log")
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? UInt64 ?? 0
+        if size > Self.maxBytes || !FileManager.default.fileExists(atPath: url.path) {
+            FileManager.default.createFile(atPath: url.path, contents: nil)
+        }
+        handle = try? FileHandle(forWritingTo: url)
+        handle?.seekToEndOfFile()
+        let version = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+        write("===== Rétrova build \(version), processus \(getpid()) =====")
+    }
+
+    func write(_ line: String) {
+        let stamp = formatter.string(from: Date())
+        queue.async { [handle] in
+            handle?.write(Data("\(stamp)  \(line)\n".utf8))
+        }
     }
 }

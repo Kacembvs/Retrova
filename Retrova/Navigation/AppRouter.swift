@@ -166,7 +166,11 @@ final class AppRouter: ObservableObject {
         }
         refreshJIT()
         // JIT utilisable maintenant (script encore actif) : sinon on le (ré)active, puis le jeu se lance
-        guard !game.console.needsJIT || RetrovaJITScriptResponds() else { activateJIT(then: game); return }
+        if game.console.needsJIT {
+            let responds = RetrovaJITScriptResponds()
+            BuiltInJIT.trace("Lancement \(game.console.rawValue) « \(game.title) » : JIT \(responds ? "prêt" : "à activer")")
+            guard responds else { activateJIT(then: game); return }
+        }
         guard library.preparing == nil else { return }
         FocusFeedback.shared.confirmed()
         Task {
