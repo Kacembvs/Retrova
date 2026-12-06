@@ -88,7 +88,11 @@ struct EmulatorScreen: View {
 
             if bootStage == .done && !session.started && session.error == nil {
                 VStack(spacing: 12) {
-                    ProgressView().tint(.white)
+                    if LoadingDisc.applies(to: game.console) {
+                        LoadingDisc(game: game).frame(width: 150, height: 150)
+                    } else {
+                        ProgressView().tint(.white)
+                    }
                     Text("Démarrage de \(game.title)…").foregroundStyle(.secondary)
                 }
             }
@@ -478,4 +482,40 @@ struct EmulatorContainer: UIViewControllerRepresentable {
 private struct SlotsRequest: Identifiable {
     let mode: StateSlotsView.Mode
     var id: Int { mode == .save ? 0 : 1 }
+}
+
+
+/// Attente du démarrage d'un jeu sur disque : le disque du jeu (sa jaquette en étiquette) tourne,
+/// comme dans le lecteur de la console (demande de Kacem, 6 déc.)
+struct LoadingDisc: View {
+    let game: Game
+    @State private var cover: UIImage?
+    @State private var spin: Double = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static func applies(to console: Console) -> Bool {
+        switch console.hardware {
+        case .dreamcast, .ps1, .ps2, .gamecube, .wii, .segacd, .pcenginecd: return true
+        default: return false
+        }
+    }
+
+    /// Couleur du dessous du disque : noir pour la PlayStation, bleuté pour la PS2, argent ailleurs
+    private var underside: Color {
+        switch game.console.hardware {
+        case .ps1: return Color(white: 0.08)
+        case .ps2: return Color(red: 0.25, green: 0.32, blue: 0.55)
+        default: return Color(white: 0.7)
+        }
+    }
+
+    var body: some View {
+        DiscView(cover: cover, underside: underside, title: game.title, spin: spin)
+            .task(id: game.key) { cover = await CoverLoader.shared.cover(for: game, size: .medium) }
+            .onAppear {
+                guard !reduceMotion else { return }
+                withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) { spin = 360 }
+            }
+            .accessibilityHidden(true)
+    }
 }

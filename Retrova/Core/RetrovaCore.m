@@ -83,6 +83,23 @@ static void RetrovaReserveCodeRegions(void)
     }
 }
 
+void RetrovaReleasePS2FastmemReserve(void)
+{
+    // Rendue seulement si ARMSX2 ne l'a pas encore prise (il efface la variable en s'y installant).
+    // Les 4 Go comptent dans la mémoire virtuelle que iOS accorde à l'appli : tant qu'ils sont gardés,
+    // Flycast ne peut plus réserver sa mémoire (nvmem désactivé, plantage « mprotect failed » à la partie
+    // suivante) et Dolphin manque de place (« mmap: Cannot allocate memory ») — journaux du 6 déc., build 129.
+    if (!getenv("RETROVA_PS2_FASTMEM_REGION")) return;
+    for (size_t i = 0; i < sizeof(gCodeReserves) / sizeof(gCodeReserves[0]); i++) {
+        RetrovaCodeReserve *reserve = &gCodeReserves[i];
+        if (strcmp(reserve->kind, "FASTMEM") || !reserve->address) continue;
+        munmap(reserve->address, reserve->size);
+        reserve->address = NULL;
+    }
+    unsetenv("RETROVA_PS2_FASTMEM_REGION");
+    unsetenv("RETROVA_PS2_FASTMEM_SIZE");
+}
+
 NSString *RetrovaCodeRegionsDescription(void)
 {
     NSMutableArray *parts = [NSMutableArray array];

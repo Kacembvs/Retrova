@@ -221,6 +221,10 @@ final class AppRouter: ObservableObject {
         Task {
             // Source liée : téléchargement iCloud et extraction éventuels avant de lancer
             if let ready = await library.prepareForLaunch(game) {
+                // Flycast ou Dolphin avant la PS2 : les 4 Go gardés pour le fastmem de la PS2 leur manqueraient
+                if let engine = HeavyEngine(console: ready.console), engine != .ps2, !startedEngines.contains(.ps2) {
+                    RetrovaReleasePS2FastmemReserve()
+                }
                 if let engine = HeavyEngine(console: ready.console), !startedEngines.contains(engine) {
                     startedEngines.insert(engine)
                     BuiltInJIT.trace("Moteur \(engine.rawValue) démarré (déjà actifs : \(startedEngines.map(\.rawValue).sorted().joined(separator: ", ")))")

@@ -52,6 +52,8 @@ BOOL RetrovaHasGetTaskAllow(void);
 
 /// Zones de code JIT réservées au démarrage pour chaque moteur lourd (journal)
 NSString *RetrovaCodeRegionsDescription(void);
+/// Rend la place du fastmem PS2 gardée au démarrage si la PS2 ne l'a pas prise (avant Flycast ou Dolphin)
+void RetrovaReleasePS2FastmemReserve(void);
 
 /// Version majeure d'iOS (26, 27…).
 NSInteger RetrovaIOSMajorVersion(void);
