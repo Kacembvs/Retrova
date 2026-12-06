@@ -19,13 +19,24 @@ final class ConsoleArt: ObservableObject {
 
     /// Charge (une fois) l'image de la manette : d'abord celle de l'utilisateur (Thèmes/manettes), sinon celle
     /// livrée avec l'app (assets/systemart). Lue hors du fil principal.
+    /// Le style d'images a changé (Réglages › Interface) : tout est relu
+    func reloadSystemArt() {
+        systemArt = [:]
+        artRequested = []
+    }
+
     func loadSystemArt(_ console: Console) {
         guard !artRequested.contains(console) else { return }
         artRequested.insert(console)
         var names = [console.folderName, console.rawValue]
         names += console.folderAliases.sorted().filter { !names.contains($0) }
         var candidates: [URL] = []
-        for folder in [Storage.systemArt, Bundle.main.resourceURL?.appendingPathComponent("assets/systemart")].compactMap({ $0 }) {
+        let bundled = Bundle.main.resourceURL
+        let photos = bundled?.appendingPathComponent("assets/systemart")
+        let esde = bundled?.appendingPathComponent("assets/systemart-esde")
+        let style = UserDefaults.standard.string(forKey: InterfacePreference.systemArtStyle) ?? "esde"
+        let order = style == "photos" ? [photos, esde] : [esde, photos]
+        for folder in ([Storage.systemArt] + order).compactMap({ $0 }) {
             for name in names {
                 for ext in ["png", "webp", "jpg", "jpeg"] { candidates.append(folder.appendingPathComponent("\(name).\(ext)")) }
             }

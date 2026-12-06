@@ -40,6 +40,7 @@ struct LinearHomeView: View {
     @EnvironmentObject private var router: AppRouter
     @ObservedObject private var art = ConsoleArt.shared
     @AppStorage(InterfacePreference.linearScheme) private var schemeName = "dark"
+    @AppStorage(InterfacePreference.systemArtStyle) private var artStyle = "esde"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drag: CGFloat = 0
 
@@ -92,6 +93,10 @@ struct LinearHomeView: View {
         .ignoresSafeArea(edges: .bottom)
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { model.recentEnabled = false }
+        .onChange(of: artStyle) { _ in
+            art.reloadSystemArt()
+            for console in model.consoles { art.loadSystemArt(console) }
+        }
         .onDisappear { model.recentEnabled = true }
         .accessibilityElement(children: .contain)
     }

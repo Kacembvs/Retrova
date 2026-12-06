@@ -16,6 +16,9 @@ enum InterfacePreference {
     static let theme = "retrova.ui.theme"
     /// Couleurs du thème Linear : « dark » (foncé, par défaut), « light » (clair) ou « oled » (noir)
     static let linearScheme = "retrova.ui.linearScheme"
+    /// Images des consoles sur l'accueil Linear : « esde » (illustrations du thème Linear, par défaut) ou « photos »
+    /// (photos de manettes de Rétrova) ; chacune complète l'autre quand une image manque
+    static let systemArtStyle = "retrova.ui.systemArtStyle"
 }
 
 /// Déplacement du focus dans une liste ou une grille, à la manette : une seule règle pour tous les

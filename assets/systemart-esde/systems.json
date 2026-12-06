@@ -1,0 +1,317 @@
+{
+ "dreamcast": {
+  "name": "Dreamcast",
+  "manufacturer": "Sega",
+  "year": "1998",
+  "releaseDate": "1998-11-27",
+  "hardware": "Console",
+  "description": "La Dreamcast est une console de jeux vidéo de salon commercialisée par Sega le 27 novembre 1998 au Japon, le 9 septembre 1999 en Amérique du Nord et le 14 octobre 1999 en Europe. Elle était la première de la sixième génération de consoles de jeux vidéo, précédant la PlayStation 2 de Sony, la GameCube de Nintendo et la Xbox de Microsoft. La Dreamcast a été la dernière console de salon de Sega, marquant la fin des dix-huit années de présence de l'entreprise sur le marché des consoles.\n\nContrairement au matériel coûteux de la Sega Saturn, qui n'a pas connu le succès escompté, la Dreamcast a été conçue pour réduire les coûts grâce à des composants \"prêts à l'emploi\", notamment un processeur Hitachi SH-4 et un processeur graphique NEC PowerVR2. Lancée au Japon avec un accueil mitigé, la Dreamcast a bénéficié d'un lancement réussi aux États-Unis, soutenu par une vaste campagne de marketing, mais l'intérêt pour la console a régulièrement décliné, Sony faisant de la publicité pour la future PlayStation 2. Les ventes n'ont pas répondu aux attentes de Sega malgré plusieurs baisses de prix, et la société a continué à subir des pertes financières importantes. Après un changement de direction, Sega a mis fin à la commercialisation de la Dreamcast le 31 mars 2001, se retirant du marché des consoles et se restructurant en tant qu'éditeur tiers. Au total, 9,13 millions d'unités Dreamcast ont été vendues dans le monde.",
+  "color": "497ed9"
+ },
+ "naomi": {
+  "name": "Naomi",
+  "manufacturer": "Sega",
+  "year": "1998",
+  "releaseDate": "1998-01-01",
+  "hardware": "Arcade",
+  "description": "Le NAOMI (New Arcade Operation Machine Idea) est un système d'arcade commercialisé par Sega en 1998. Il a été conçu comme le successeur du matériel Sega Model 3, utilisant une architecture similaire à celle de la Sega Dreamcast.\n\nLa NAOMI a été remplacée par les cartes Sega Hikaru et Sega NAOMI 2, qui ont cependant survécu à la NAOMI 2, à la Hikaru et à la Sega Aurora. Le Sega Chihiro, ou peut-être même le Sega Lindbergh, pourraient également être considérés comme des successeurs.",
+  "color": "fa860a"
+ },
+ "atomiswave": {
+  "name": "Atomiswave",
+  "manufacturer": "Sammy",
+  "year": "2003",
+  "releaseDate": "2003-01-01",
+  "hardware": "Arcade",
+  "description": "L'Atomiswave est un système d'arcade personnalisé de Sammy Corporation. Il est basé sur la carte système NAOMI de Sega (c'est pourquoi il est courant de voir le logo \"Sega\" sur l'écran de démarrage). L'Atomiswave utilise des cartouches de jeu interchangeables et le panneau de commande du boîtier peut être facilement remplacé par différents jeux de commande, y compris deux manettes, deux pistolets à lumière et un volant. Avec le retrait du système Neo Geo MVS vieillissant, SNK Playmore a choisi l'Atomiswave comme prochain système pour lequel développer des jeux. Dans un contrat avec Sammy, SNK Playmore a accepté de développer cinq jeux pour le système Atomiswave. Metal Slug 6 a été le cinquième jeu de SNK Playmore pour l'Atomiswave, après quoi SNK est passé à une carte d'arcade Taito Type X2.",
+  "color": "31ac73"
+ },
+ "psx": {
+  "name": "PlayStation",
+  "manufacturer": "Sony",
+  "year": "1994",
+  "releaseDate": "1994-12-03",
+  "hardware": "Console",
+  "description": "La Sony PlayStation, ou PS en abrégé, est une console de jeux vidéo de salon de cinquième génération (1993-2005) développée et distribuée par Sony Interactive Entertainment. Elle est sortie le 3 décembre 1994 au Japon au prix de détail de 37 000 ¥. La console a ensuite été commercialisée en Amérique du Nord (1995), en Europe (1995), en Australie (1995) et en Corée (1996). La PlayStation était connue pour avoir standardisé les jeux sur disque par rapport aux cartouches, ainsi que pour ses manettes à deux sticks analogiques et à retour de vibration. La console a été arrêtée le 23 mars 2006.\n\nPlayStation (japonais : プレイステーション, Hepburn : Pureisutēshon, officiellement abrégé en PS) est une marque japonaise de jeux vidéo qui se compose de cinq consoles de jeux vidéo de salon, ainsi que d'un centre multimédia, d'un service en ligne, d'une gamme de contrôleurs, de deux ordinateurs de poche et d'un téléphone, ainsi que de plusieurs magazines. La marque est produite par Sony Interactive Entertainment, une division de Sony. La première console est sortie sous le nom de PlayStation au Japon en décembre 1994, et dans le monde entier l'année suivante.",
+  "color": "878b8f"
+ },
+ "ps2": {
+  "name": "PlayStation 2",
+  "manufacturer": "Sony",
+  "year": "2000",
+  "releaseDate": "2000-03-04",
+  "hardware": "Console",
+  "description": "La PlayStation 2 (PS2) est une console de jeux vidéo de salon développée et commercialisée par Sony Computer Entertainment. Elle est sortie pour la première fois au Japon le 4 mars 2000, en Amérique du Nord le 26 octobre 2000, en Europe le 24 novembre 2000 et en Australie le 24 novembre 2000. Il s'agit du successeur de la PlayStation originale, ainsi que du deuxième opus de la gamme de consoles PlayStation. Console de sixième génération, elle était en concurrence avec la Dreamcast de Sega, la GameCube de Nintendo et la Xbox originale de Microsoft.\n\nAnnoncée en 1999, la PS2 offrait une compatibilité ascendante pour la manette DualShock de son prédécesseur, ainsi que pour ses jeux. La PS2 est la console de jeux vidéo la plus vendue de tous les temps, avec plus de 155 millions d'unités vendues dans le monde. Plus de 3 800 titres de jeux ont été publiés pour la PS2, et plus de 1,5 milliard d'exemplaires ont été vendus. En 2004, Sony a fabriqué plusieurs versions plus petites et plus légères de la console, connues sous le nom de modèles Slimline.",
+  "color": "2a68c3"
+ },
+ "psp": {
+  "name": "PlayStation Portable",
+  "manufacturer": "Sony",
+  "year": "2004",
+  "releaseDate": "2004-12-12",
+  "hardware": "Portable",
+  "description": "La PlayStation Portable (PSP) est une console de jeu portable développée et commercialisée par Sony Computer Entertainment. Elle est sortie pour la première fois au Japon le 12 décembre 2004, en Amérique du Nord le 24 mars 2005 et dans les régions PAL le 1er septembre 2005. Elle est la première console portable de la gamme PlayStation. En tant que console de septième génération, elle était en concurrence avec la Nintendo DS.\n\nLe développement de la PSP a été annoncé lors de l'E3 2003 et la console a été dévoilée lors d'une conférence de presse de Sony le 11 mai 2004. La console était la console portable la plus puissante au moment de son lancement, et constituait le premier véritable concurrent des consoles portables de Nintendo, après l'échec de nombreux challengers, tels que la N-Gage de Nokia. Les capacités graphiques avancées de la PSP en ont fait un appareil de divertissement mobile populaire, qui pouvait se connecter aux consoles PlayStation 2 et PlayStation 3, à n'importe quel ordinateur doté d'une interface USB, à d'autres systèmes PSP et à l'internet. La PSP disposait également d'une vaste gamme de fonctions multimédias telles que la lecture de vidéos, ce qui lui a valu d'être considérée comme un lecteur multimédia portable. La PSP est la seule console portable à utiliser un format de disque optique - Universal Media Disc (UMD) - comme principal support de stockage ; des jeux et des films ont été publiés sur ce format.",
+  "color": "336aab"
+ },
+ "gc": {
+  "name": "GameCube",
+  "manufacturer": "Nintendo",
+  "year": "2001",
+  "releaseDate": "2001-08-14",
+  "hardware": "Console",
+  "description": "La Nintendo GameCube est une console de jeux vidéo de salon commercialisée par Nintendo au Japon et en Amérique du Nord en 2001 et dans les territoires PAL en 2002. La GameCube est l'entrée de Nintendo dans la sixième génération de consoles de jeux vidéo et le successeur de la console précédente, la Nintendo 64. La GameCube était en concurrence avec la PlayStation 2 de Sony et la Xbox de Microsoft.\n\nLa GameCube est la première console Nintendo à utiliser des disques optiques comme principal support de stockage. Les disques sont au format miniDVD, mais la console n'a pas été conçue pour lire des DVD ou des CD audio de taille normale, contrairement à ses concurrents, et s'est plutôt concentrée sur les jeux. La console prend en charge un nombre limité de jeux en ligne via un adaptateur modem ou large bande GameCube et peut se connecter à un Game Boy Advance à l'aide d'un câble de liaison, ce qui permet aux joueurs d'accéder à des fonctions exclusives en jeu en utilisant l'ordinateur de poche comme second écran et manette, à l'instar d'une Wii U.",
+  "color": "958bf4"
+ },
+ "wii": {
+  "name": "Wii",
+  "manufacturer": "Nintendo",
+  "year": "2006",
+  "releaseDate": "2006-12-02",
+  "hardware": "Console",
+  "description": "La Wii (connue officieusement sous le nom de Nintendo Wii) est une console de jeux vidéo de salon lancée par Nintendo le 19 novembre 2006. En tant que console de septième génération, la Wii était en concurrence avec la Xbox 360 de Microsoft et la PlayStation 3 de Sony. Nintendo a déclaré que sa console visait un public plus large que celui des deux autres consoles.\n\nAu premier trimestre 2016, la Wii était en tête des ventes mondiales de sa génération par rapport à la PlayStation 3 et à la Xbox 360, avec plus de 101 millions d'unités vendues ; en décembre 2009, la console a battu le record de ventes pour un mois aux États-Unis.",
+  "color": "78c6eb"
+ },
+ "n64": {
+  "name": "Nintendo 64",
+  "manufacturer": "Nintendo",
+  "year": "1996",
+  "releaseDate": "1996-06-23",
+  "hardware": "Console",
+  "description": "Nommé d'après son unité centrale de 64 bits, il est sorti en juin 1996 au Japon, en septembre 1996 en Amérique du Nord, en mars 1997 en Europe et en Australie, en septembre 1997 en France et en décembre 1997 au Brésil. Faisant partie de la cinquième génération de jeux, la N64 était principalement en concurrence avec la PlayStation et la Sega Saturn. La Nintendo 64 a été lancée avec trois jeux : Super Mario 64 et Pilotwings 64, sortis dans le monde entier, et Saikyo Habu Shogi, sorti uniquement au Japon. Bien que la N64 ait été remplacée par la GameCube de Nintendo, basée sur le MiniDVD, en novembre 2001, les consoles N64 sont restées disponibles jusqu'à ce que la console soit retirée du marché à la fin de l'année 2003.",
+  "color": "0da25e"
+ },
+ "nds": {
+  "name": "Nintendo DS",
+  "manufacturer": "Nintendo",
+  "year": "2004",
+  "releaseDate": "2004-12-01",
+  "hardware": "Portable",
+  "description": "La Nintendo DS, ou plus simplement DS, est une console de jeu portable 32 bits à double écran développée et commercialisée par Nintendo. L'appareil a été mis en vente en Amérique du Nord le 21 novembre 2004. La DS, abréviation de \"Developers' System\" ou \"Dual Screen\", a introduit de nouvelles caractéristiques distinctives dans les jeux portables : deux écrans LCD fonctionnant en tandem (l'écran du bas étant tactile), un microphone intégré et la prise en charge de la connectivité sans fil. Les deux écrans sont intégrés dans une coque semblable à celle de la Game Boy Advance SP. La Nintendo DS permet également à plusieurs consoles DS d'interagir directement par Wi-Fi à courte distance, sans qu'il soit nécessaire de se connecter à un réseau sans fil existant. Il est également possible d'interagir en ligne en utilisant le service Nintendo Wi-Fi Connection, aujourd'hui fermé.",
+  "color": "b3c8d5"
+ },
+ "snes": {
+  "name": "Super Nintendo",
+  "manufacturer": "Nintendo",
+  "year": "1992",
+  "releaseDate": "1992-04-11",
+  "hardware": "Console",
+  "description": "La Super Nintendo Entertainment System (également connue sous le nom de Super NES, SNES ou Super Nintendo) est une console de jeux vidéo de salon 16 bits développée par Nintendo et commercialisée en 1990 au Japon, 1991 en Amérique du Nord, 1992 en Europe et en Australasie (Océanie), et 1993 en Amérique du Sud. Au Japon, la console est appelée Super Famicom, adoptant officiellement le nom abrégé de son prédécesseur, le Family Computer, ou SFC en abrégé. En Corée du Sud, il est connu sous le nom de Super Comboy et a été distribué par Hyundai Electronics. Bien que chaque version soit essentiellement la même, plusieurs formes de verrouillage régional empêchent les différentes versions d'être compatibles les unes avec les autres.",
+  "color": "df5142"
+ },
+ "sfc": {
+  "name": "Super Famicom",
+  "manufacturer": "Nintendo",
+  "year": "1990",
+  "releaseDate": "1990-11-21",
+  "hardware": "Console",
+  "description": "La Super Famicom est une console de jeux vidéo de salon 16 bits développée par Nintendo et sortie en 1990 au Japon, 1991 en Amérique du Nord, 1992 en Europe et en Australasie (Océanie), et 1993 en Amérique du Sud.",
+  "color": "3f55a0"
+ },
+ "nes": {
+  "name": "Nintendo",
+  "manufacturer": "Nintendo",
+  "year": "1985",
+  "releaseDate": "1985-10-18",
+  "hardware": "Console",
+  "description": "La Nintendo Entertainment System est une console de jeux vidéo 8 bits commercialisée par Nintendo en Amérique du Nord en 1985, en Europe en 1986 et en Australie en 1987. Dans la plupart des pays d'Asie, dont le Japon (où elle a été lancée en 1983), la Chine, le Viêt Nam, Singapour, le Moyen-Orient et Hong Kong, elle a été commercialisée sous le nom de Family Computer, couramment abrégé en Famicom, ou en FC. En Corée du Sud, il était connu sous le nom de Hyundai Comboy et était distribué par Hynix, qui s'appelait alors Hyundai Electronics.",
+  "color": "c43d41"
+ },
+ "famicom": {
+  "name": "Famicom",
+  "manufacturer": "Nintendo",
+  "year": "1983",
+  "releaseDate": "1983-07-15",
+  "hardware": "Console",
+  "description": "La Nintendo Entertainment System est une console de jeux vidéo 8 bits commercialisée par Nintendo en Amérique du Nord en 1985, en Europe en 1986 et en Australie en 1987. Dans la plupart des pays d'Asie, dont le Japon (où elle a été lancée en 1983), la Chine, le Viêt Nam, Singapour, le Moyen-Orient et Hong Kong, elle a été commercialisée sous le nom de Family Computer, couramment abrégé en Famicom, ou en FC. En Corée du Sud, il était connu sous le nom de Hyundai Comboy et était distribué par Hynix, qui s'appelait alors Hyundai Electronics.",
+  "color": "c43d41"
+ },
+ "fds": {
+  "name": "Famicom Disk System",
+  "manufacturer": "Nintendo",
+  "year": "1986",
+  "releaseDate": "1986-11",
+  "hardware": "Périphérique",
+  "description": "Le Family Computer Disk System, parfois abrégé en Famicom Disk System ou simplement Disk System, et abrégé en FDS ou FCD, est un périphérique pour la console de jeux vidéo Family Computer de Nintendo, sorti au Japon le 21 février 1986. Il utilise des disquettes propriétaires appelées \"Disk Cards\" pour le stockage des données. Pendant toute la durée de sa production, de 1986 à 2003, 4,44 millions d'unités ont été vendues. L'appareil est connecté à la platine Famicom en branchant une cartouche spéciale appelée adaptateur RAM dans le port cartouche du système, et en attachant le câble de cette cartouche au lecteur de disquettes. L'adaptateur RAM contient 32 kilo-octets (Ko) de RAM pour le stockage temporaire des programmes, 8 Ko de RAM pour le stockage des données des tuiles et des sprites, et un ASIC appelé 2C33. L'ASIC fait office de contrôleur de disque pour le lecteur de disquette et comprend également du matériel audio supplémentaire, notamment un synthétiseur à table d'ondes et à lookup à cycle unique. Enfin, le 2C33 intègre une ROM BIOS de 8 Ko. Les cartes-disques utilisées sont à double face, avec une capacité totale de 112 Ko par disque. De nombreux jeux utilisent les deux faces d'un disque, ce qui oblige l'utilisateur à changer de côté à un moment ou à un autre de la partie. Quelques jeux utilisent deux disques complets, soit quatre faces au total. Le Disk System peut fonctionner avec six piles C ou avec l'adaptateur secteur fourni. Les piles durent généralement cinq mois en cas de jeu quotidien. L'option des piles est due au fait qu'il est probable qu'un jeu de prises secteur standard soit déjà occupé par une Famicom et un téléviseur.",
+  "color": "c43d41"
+ },
+ "megadrive": {
+  "name": "Mega Drive",
+  "manufacturer": "Sega",
+  "year": "1990",
+  "releaseDate": "1990",
+  "hardware": "Console",
+  "description": "La Mega Drive est une console de jeux vidéo de salon 16 bits de quatrième génération développée et vendue par Sega. C'est la troisième console de Sega et le successeur du Master System. La Mega Drive a été adaptée de la console d'arcade System 16 de Sega.",
+  "color": "0374d1"
+ },
+ "genesis": {
+  "name": "Sega Genesis",
+  "manufacturer": "Sega",
+  "year": "1989",
+  "releaseDate": "1989-08-14",
+  "hardware": "Console",
+  "description": "La Sega Genesis, connue sous le nom de Mega Drive dans la plupart des régions en dehors de l'Amérique du Nord, est une console de jeux vidéo de salon 16 bits développée et vendue par Sega Enterprises, Ltd. La Genesis était la troisième console de Sega et le successeur du Master System. Sega a d'abord commercialisé la console sous le nom de Mega Drive au Japon en 1988, puis en Amérique du Nord sous le nom de Genesis en 1989. En 1990, la console a été distribuée sous le nom de Mega Drive par Virgin Mastertronic en Europe, par Ozisoft en Australasie et par Tec Toy au Brésil. En Corée du Sud, les systèmes ont été distribués par Samsung et étaient connus sous le nom de Super Gam*Boy, puis Super Aladdin Boy. Le microprocesseur principal de la Genesis est un processeur Motorola 68000 16/32 bits cadencé à 7,6 MHz. La console comprend également un sous-processeur Zilog Z80, qui était principalement utilisé pour contrôler le matériel audio et qui assure également la rétrocompatibilité avec le Master System.",
+  "color": "c23b2c"
+ },
+ "segacd": {
+  "name": "Sega CD",
+  "manufacturer": "Sega",
+  "year": "1992",
+  "releaseDate": "1992-10-15",
+  "hardware": "Périphérique",
+  "description": "Le Sega CD, commercialisé sous le nom de Mega-CD dans la plupart des régions en dehors de l'Amérique du Nord et du Brésil, est un accessoire CD-ROM pour la Mega Drive/Genesis conçu et produit par Sega dans le cadre de la quatrième génération de consoles de jeux vidéo. Il est sorti le 12 décembre 1991 au Japon, le 15 octobre 1992 en Amérique du Nord et le 2 avril 1993 en Europe. Le Sega CD joue à des jeux sur CD et ajoute des fonctionnalités matérielles telles qu'une unité centrale de traitement plus rapide et des améliorations graphiques telles que la mise à l'échelle et la rotation des sprites. Il peut également lire les CD audio et les disques CD+G.\n\nLe principal avantage de la technologie CD est l'augmentation de la capacité de stockage, qui permet aux jeux d'être près de 320 fois plus volumineux que les cartouches Genesis. Cet avantage s'est traduit par des jeux vidéo à mouvement complet (FMV) tels que le controversé Night Trap, qui a été au centre des auditions du Congrès en 1993 sur les questions de la violence dans les jeux vidéo et de leur classification. Sega of Japan s'est associé à JVC pour concevoir le Sega CD et a refusé de consulter Sega of America jusqu'à ce que le projet soit terminé. Sega of America a assemblé des pièces provenant de diverses unités \"factices\" pour obtenir un prototype fonctionnel. Le CD a été remanié à plusieurs reprises par Sega et par des développeurs tiers sous licence.",
+  "color": "0374d1"
+ },
+ "megacd": {
+  "name": "Mega CD",
+  "manufacturer": "Sega",
+  "year": "1993",
+  "releaseDate": "1993-04-02",
+  "hardware": "Périphérique",
+  "description": "Le Sega CD, commercialisé sous le nom de Mega-CD dans la plupart des régions en dehors de l'Amérique du Nord et du Brésil, est un accessoire CD-ROM pour la Mega Drive/Genesis conçu et produit par Sega dans le cadre de la quatrième génération de consoles de jeux vidéo. Il est sorti le 12 décembre 1991 au Japon, le 15 octobre 1992 en Amérique du Nord et le 2 avril 1993 en Europe. Le Sega CD joue à des jeux sur CD et ajoute des fonctionnalités matérielles telles qu'une unité centrale de traitement plus rapide et des améliorations graphiques telles que la mise à l'échelle et la rotation des sprites. Il peut également lire les CD audio et les disques CD+G.\n\nLe principal avantage de la technologie CD est l'augmentation de la capacité de stockage, qui permet aux jeux d'être près de 320 fois plus volumineux que les cartouches Genesis. Cet avantage s'est traduit par des jeux vidéo à mouvement complet (FMV) tels que le controversé Night Trap, qui a été au centre des auditions du Congrès en 1993 sur les questions de la violence dans les jeux vidéo et de leur classification. Sega of Japan s'est associé à JVC pour concevoir le Sega CD et a refusé de consulter Sega of America jusqu'à ce que le projet soit terminé. Sega of America a assemblé des pièces provenant de diverses unités \"factices\" pour obtenir un prototype fonctionnel. Le CD a été remanié à plusieurs reprises par Sega et par des développeurs tiers sous licence.",
+  "color": "0374d1"
+ },
+ "sega32x": {
+  "name": "Mega Drive 32X",
+  "manufacturer": "Sega",
+  "year": "1994",
+  "releaseDate": "1994-12-03",
+  "hardware": "Périphérique",
+  "description": "La 32X est une extension de la console de jeu vidéo Sega Mega Drive/Genesis. Sous le nom de code \"Project Mars\", le 32X a été conçu pour augmenter la puissance de la Mega Drive/Genesis et servir de console de transition vers l'ère 32 bits jusqu'à la sortie de la Sega Saturn. Indépendante de la console, la 32X utilise ses propres cartouches ROM et possède sa propre bibliothèque de jeux. Elle a été distribuée sous le nom de Super 32X au Japon, Genesis 32X en Amérique du Nord, Mega Drive 32X dans la région PAL et Mega 32X au Brésil.\n\nDévoilé par Sega lors du Consumer Electronics Show de juin 1994, le 32X a été présenté comme une option bon marché pour les consommateurs souhaitant jouer à des jeux 32 bits. Il a été développé en réponse à l'Atari Jaguar et à la crainte que la Saturn ne soit pas commercialisée avant la fin de l'année 1994. Bien qu'elle ait été conçue comme une console entièrement nouvelle, à la suggestion de Joe Miller, cadre de Sega of America, et de son équipe, elle a été convertie en un module complémentaire pour la Genesis et rendue plus puissante. La conception finale contenait deux unités centrales de traitement 32 bits et un processeur graphique 3D.",
+  "color": "0374d1"
+ },
+ "mastersystem": {
+  "name": "Master System",
+  "manufacturer": "Sega",
+  "year": "1986",
+  "releaseDate": "1986-09-01",
+  "hardware": "Console",
+  "description": "Le Sega Master System est une console de jeux vidéo de salon 8 bits de troisième génération fabriquée par Sega. Il s'agissait à l'origine d'une version export remodelée de la Sega Mark III, la troisième itération de la série de consoles SG-1000, sortie au Japon en 1985 et dotée de capacités graphiques améliorées par rapport à ses prédécesseurs. Le Master System a été lancé en Amérique du Nord en 1986, puis en Europe en 1987 et au Brésil en 1989. Une version japonaise du Master System a également été lancée en 1987, avec quelques améliorations par rapport aux modèles d'exportation (et par procuration au Mark III original) : une puce audio FM intégrée, un commutateur de tir rapide et un port dédié pour les lunettes 3D. Le Master System II, un modèle moins cher, est sorti en 1990 en Amérique du Nord et en Europe.\n\nLes modèles originaux du Master System utilisent à la fois des cartouches et un format de carte de crédit connu sous le nom de Sega Cards. Les accessoires pour les consoles comprennent un pistolet à lumière et des lunettes 3D qui fonctionnent avec une gamme de jeux spécialement conçus. La version ultérieure du Master System II a supprimé l'emplacement pour carte, ce qui en a fait un système exclusivement à cartouches, incompatible avec les lunettes 3D.",
+  "color": "ca4c39"
+ },
+ "gamegear": {
+  "name": "Game Gear",
+  "manufacturer": "Sega",
+  "year": "1990",
+  "releaseDate": "1990-10-06",
+  "hardware": "Portable",
+  "description": "La Game Gear est une console de jeu portable 8 bits de quatrième génération commercialisée par Sega le 6 octobre 1990 au Japon, en avril 1991 en Amérique du Nord et en Europe, et en 1992 en Australie. La Game Gear était principalement en concurrence avec la Game Boy de Nintendo, l'Atari Lynx et la TurboExpress de NEC. Elle partage une grande partie de son matériel avec la Master System et peut jouer aux jeux de la Master System à l'aide d'un adaptateur. Sega a positionné la Game Gear, dotée d'un écran rétroéclairé en couleur et d'un format paysage, comme une console portable technologiquement supérieure à la Game Boy.\n\nBien que la Game Gear ait été mise sur le marché en toute hâte, sa bibliothèque de jeux unique et son prix lui ont donné un avantage sur l'Atari Lynx et le TurboExpress. Cependant, en raison de la faible autonomie de sa batterie, du manque de jeux originaux et du faible soutien de Sega, la Game Gear n'a pas réussi à surpasser la Game Boy, se vendant à 10,62 millions d'unités en mars 1996. La Game Gear a été abandonnée le 30 avril 1997. Elle a été rééditée en 2000 par Majesco Entertainment, sous licence de Sega, sous la forme d'une console économique.",
+  "color": "306db2"
+ },
+ "pcengine": {
+  "name": "PC Engine",
+  "manufacturer": "NEC",
+  "year": "1987",
+  "releaseDate": "1987-10-30",
+  "hardware": "Console",
+  "description": "La PC Engine est une console de jeu vidéo 16 bits de quatrième génération conçue par Hudson Soft et vendue par NEC Home Electronics. Elle est sortie au Japon en 1987 et en Amérique du Nord en 1989. Le modèle japonais a été importé et distribué en France en 1989, et le Royaume-Uni et l'Espagne ont reçu une version basée sur le modèle américain, connue sous le nom de TurboGrafx. Il s'agit de la première console de l'ère 16 bits, bien qu'elle utilise un processeur 8 bits modifié. Au Japon, la console a été lancée pour concurrencer la Famicom, mais sa sortie retardée aux États-Unis l'a mise en concurrence avec la Sega Genesis et, plus tard, avec la Super Nintendo Entertainment System.\n\nLe PC Engine est doté d'un processeur 8 bits, d'un encodeur de couleurs vidéo 16 bits et d'un contrôleur d'affichage vidéo 16 bits. Les GPU sont capables d'afficher simultanément 482 couleurs sur 512. Avec des dimensions de seulement 14 cm × 14 cm × 3,8 cm (5,5 in × 5,5 in × 1,5 in), la PC Engine japonaise est la plus petite console de jeu de salon jamais fabriquée. Les jeux ont été publiés sur des cartouches HuCard et, plus tard, sur le format optique CD-ROM.",
+  "color": "c64c3f"
+ },
+ "tg16": {
+  "name": "TurboGrafx-16",
+  "manufacturer": "NEC",
+  "year": "1989",
+  "releaseDate": "1989-08-29",
+  "hardware": "Console",
+  "description": "La TurboGrafx-16, connue sous le nom de PC Engine au Japon et en France, est une console de jeux vidéo 16 bits de quatrième génération conçue par Hudson Soft et vendue par NEC Home Electronics. Elle est sortie au Japon en 1987 et en Amérique du Nord en 1989. Le modèle japonais a été importé et distribué en France en 1989, et le Royaume-Uni et l'Espagne ont reçu une version basée sur le modèle américain, connue sous le nom de TurboGrafx. Il s'agit de la première console de l'ère 16 bits, bien qu'elle utilise un processeur 8 bits modifié. Au Japon, la console a été lancée pour concurrencer la Famicom, mais sa sortie retardée aux États-Unis l'a mise en concurrence avec la Sega Genesis et, plus tard, avec la Super Nintendo Entertainment System.\n\nLe TurboGrafx-16 possède un processeur 8 bits, un encodeur de couleurs vidéo 16 bits et un contrôleur d'affichage vidéo 16 bits. Les GPU sont capables d'afficher 482 couleurs simultanément, sur 512. Avec des dimensions de seulement 14 cm × 14 cm × 3,8 cm (5,5 in × 5,5 in × 1,5 in), la PC Engine japonaise est la plus petite console de jeu de salon jamais fabriquée. Les jeux ont été publiés sur des cartouches HuCard et, plus tard, au format optique CD-ROM avec l'extension TurboGrafx-CD.",
+  "color": "5B6559"
+ },
+ "supergrafx": {
+  "name": "SuperGrafx",
+  "manufacturer": "NEC",
+  "year": "1989",
+  "releaseDate": "1989-12-08",
+  "hardware": "Console",
+  "description": "La PC Engine SuperGrafx (PCエンジンスーパーグラフィックス, Pī Shī Enjin SūpāGurafikkusu), également connue sous le nom de SuperGrafx, est une console de jeux vidéo de salon de quatrième génération fabriquée par NEC Home Electronics et commercialisée au Japon et en France en 1989. Elle succède à la PC Engine, sortie deux ans plus tôt. Connue à l'origine sous le nom de PC Engine 2 pendant les phases de production, elle était présentée comme une véritable console de salon 16 bits, dotée de capacités graphiques et audio améliorées par rapport à son prédécesseur.\n\nLa console a été commercialisée à la hâte, plusieurs mois avant sa date de sortie initiale, fixée à 1990, et n'a bénéficié que de modestes mises à jour matérielles. Avec seulement six jeux commercialisés qui profitaient des mises à jour matérielles de la console, le SuperGrafx a été un échec commercial, ne se vendant qu'à 75 000 exemplaires dans les deux régions. Aucune des améliorations matérielles apportées à la SuperGrafx n'a été reprise sur les consoles ultérieures de NEC, telles que la TurboDuo.",
+  "color": "61b1df"
+ },
+ "pcenginecd": {
+  "name": "PC Engine CD-ROM²",
+  "manufacturer": "NEC",
+  "year": "1988",
+  "releaseDate": "1988-12-04",
+  "hardware": "Console",
+  "description": "Le CD-ROM² (prononcé CD-ROM-ROM) est un module d'extension pour le PC Engine qui est sorti au Japon le 4 décembre 1988. Cet accessoire permet aux versions principales de la console de jouer à des jeux PC Engine au format CD-ROM en plus des cartes HuCards standard. La PC Engine est ainsi devenue la première console de jeux vidéo à utiliser des CD-ROM comme support de stockage. Le module complémentaire se compose de deux appareils : le lecteur de CD lui-même et l'unité d'interface, qui relie le lecteur de CD à la console et fournit une alimentation et une sortie unifiées pour les deux.\n\nIl a été commercialisé sous le nom de TurboGrafx-CD aux États-Unis en novembre 1989, avec une unité d'interface remodelée pour s'adapter à la forme différente de la console TurboGrafx-16. Le TurboGrafx-CD a été lancé au prix de 399,99 dollars et n'incluait aucun jeu. Fighting Street et Monster Lair ont été les titres de lancement du TurboGrafx-CD ; Ys Book I et II ont suivi peu après.",
+  "color": "5a8dca"
+ },
+ "tg-cd": {
+  "name": "TurboGrafx-CD",
+  "manufacturer": "NEC",
+  "year": "1989",
+  "releaseDate": "1989-11-01",
+  "hardware": "Console",
+  "description": "Le CD-ROM² (prononcé CD-ROM-ROM) est un module d'extension pour le PC Engine qui est sorti au Japon le 4 décembre 1988. Cet accessoire permet aux versions principales de la console de jouer à des jeux PC Engine au format CD-ROM en plus des cartes HuCards standard. La PC Engine est ainsi devenue la première console de jeux vidéo à utiliser des CD-ROM comme support de stockage. Le module complémentaire se compose de deux appareils : le lecteur de CD lui-même et l'unité d'interface, qui relie le lecteur de CD à la console et fournit une alimentation et une sortie unifiées pour les deux.\n\nIl a été commercialisé sous le nom de TurboGrafx-CD aux États-Unis en novembre 1989, avec une unité d'interface remodelée pour s'adapter à la forme différente de la console TurboGrafx-16. Le TurboGrafx-CD a été lancé au prix de 399,99 dollars et n'incluait aucun jeu. Fighting Street et Monster Lair ont été les titres de lancement du TurboGrafx-CD ; Ys Book I et II ont suivi peu après.",
+  "color": "5B6559"
+ },
+ "gba": {
+  "name": "Game Boy Advance",
+  "manufacturer": "Nintendo",
+  "year": "2001",
+  "releaseDate": "2001-06-11",
+  "hardware": "Portable",
+  "description": "Le Game Boy Advance (abrégé en GBA) est une console de jeux vidéo portable 32 bits développée, fabriquée et commercialisée par Nintendo pour succéder au Game Boy Color. Elle est sortie au Japon le 21 mars 2001, en Amérique du Nord le 11 juin 2001, en Australie et en Europe le 22 juin 2001, et en Chine continentale le 8 juin 2004 (iQue Player). À l'époque, les concurrents de Nintendo sur le marché des consoles portables étaient la Neo Geo Pocket Color, la WonderSwan, la GP32, la Tapwave Zodiac et la N-Gage. Malgré les efforts de ses concurrents, Nintendo a conservé une part de marché majoritaire avec le Game Boy Advance. Au 30 juin 2010, la série Game Boy Advance s'était vendue à 81,51 millions d'exemplaires dans le monde. Son successeur, la Nintendo DS, est sorti en novembre 2004 et est également compatible avec les logiciels Game Boy Advance.",
+  "color": "4875db"
+ },
+ "gbc": {
+  "name": "Game Boy Color",
+  "manufacturer": "Nintendo",
+  "year": "1998",
+  "releaseDate": "1998-10-21",
+  "hardware": "Portable",
+  "description": "Le Game Boy Color (abrégé en GBC) est une console de jeu portable fabriquée par Nintendo, sortie le 21 octobre 1998 au Japon et en novembre de la même année sur les marchés internationaux. Elle est le successeur de la Game Boy. La Game Boy Color, comme son nom l'indique, dispose d'un écran couleur, mais pas de rétroéclairage. Elle est légèrement plus épaisse et plus grande que la Game Boy Pocket, qui est une Game Boy redessinée sortie en 1996. Comme la Game Boy originale, elle est équipée d'un processeur 8 bits personnalisé qui s'apparente à une unité centrale de traitement Zilog Z80. Le nom original - avec son orthographe anglaise américaine de \"color\" - est resté inchangé même sur les marchés où \"colour\" était l'orthographe anglaise acceptée. Les principaux concurrents de la Game Boy Color étaient la Neo Geo Pocket de SNK, bien plus avancée, et la WonderSwan de Bandai (toutes deux commercialisées au Japon uniquement), mais la Game Boy Color les a largement dépassées. La Game Boy et la Game Boy Color combinées se sont vendues à 118,69 millions d'exemplaires dans le monde. Le Game Boy Color a été abandonné en 2003, peu après la sortie du Game Boy Advance SP.",
+  "color": "fbb625"
+ },
+ "gb": {
+  "name": "Game Boy",
+  "manufacturer": "Nintendo",
+  "year": "1989",
+  "releaseDate": "1989-04-21",
+  "hardware": "Portable",
+  "description": "Le Game Boy est une console de jeux vidéo portable 8 bits développée et fabriquée par Nintendo. Elle est sortie au Japon le 21 avril 1989, en Amérique du Nord en août 1989 et en Europe en 1990. En Asie du Sud, elle est connue sous le nom de \"Tata Game Boy\". Il s'agit de la première console portable de la gamme Game Boy. Elle a été créée par Gunpei Yokoi et le département Recherche et Développement de Nintendo - les mêmes personnes qui avaient conçu la série Game & Watch ainsi que plusieurs jeux populaires pour la NES. La Game Boy était la deuxième console portable de Nintendo après la série Game & Watch lancée en 1980, et elle combinait les caractéristiques de la Nintendo Entertainment System et de la série Game & Watch. C'est également le premier jeu portable à utiliser des cartouches de jeux vidéo depuis la console portable Microvision de Milton Bradley. À l'origine, elle était livrée avec le jeu de puzzle Tetris. Malgré l'introduction de nombreuses autres consoles portables technologiquement supérieures, le Game Boy a connu un énorme succès. La Game Boy et la Game Boy Color combinées se sont vendues à 118,69 millions d'exemplaires dans le monde. Lors de sa sortie aux États-Unis, la totalité de la livraison d'un million d'unités a été vendue en l'espace de quelques semaines.",
+  "color": "3c528d"
+ },
+ "neogeo": {
+  "name": "Neo Geo",
+  "manufacturer": "SNK",
+  "year": "1990",
+  "releaseDate": "1990-01-31",
+  "hardware": "Console",
+  "description": "L'Advanced Entertainment System (AES), connu à l'origine sous le nom de Neo Geo, est la première console de jeux vidéo de la famille. Le matériel présente des graphismes 2D relativement colorés. Le matériel a été en partie conçu par Alpha Denshi (plus tard ADK). Au départ, le système domestique n'était disponible qu'en location pour les établissements commerciaux, tels que les chaînes d'hôtels, les bars et les restaurants, et d'autres lieux. Lorsque les réactions des clients ont indiqué que certains joueurs étaient prêts à acheter une console à 650 dollars, SNK a étendu ses ventes et son marketing au marché des consoles de salon. La console Neo Geo a été officiellement lancée le 31 janvier 1990 à Osaka, au Japon. L'AES est identique à son homologue d'arcade, le MVS, de sorte que les jeux d'arcade commercialisés pour le marché domestique sont des conversions presque identiques.",
+  "color": "7c818c"
+ },
+ "cps1": {
+  "name": "CPS-I",
+  "manufacturer": "Capcom",
+  "year": "1988",
+  "releaseDate": "1988-05-13",
+  "hardware": "Arcade",
+  "description": "Le CP System (CPシステム, shīpī shisutemu, CPS en abrégé) est un système d'arcade développé par Capcom qui exécutait des logiciels de jeu stockés sur des cartes filles amovibles. Plus de deux douzaines de titres d'arcade sont sortis sur le CPS-1, avant que Capcom ne transfère le développement des jeux sur son successeur, le CP System II.\n\nParmi les 33 titres sortis sur le CP System original figuraient Street Fighter II : The World Warrior et ses deux premières suites, Street Fighter II : Champion Edition et Street Fighter II : Hyper Fighting.",
+  "color": "f1cb47"
+ },
+ "cps2": {
+  "name": "CPS-II",
+  "manufacturer": "Capcom",
+  "year": "1993",
+  "releaseDate": "1993-09-10",
+  "hardware": "Arcade",
+  "description": "Le CP System II (CPシステムII, shīpī shisutemu tsū) ou CPS-2 est un système d'arcade que Capcom a utilisé pour la première fois en 1993 pour Super Street Fighter II. Il s'agit du successeur des systèmes d'arcade CP System et Capcom Power System Changer, remplacé par le CP System III en 1996, que le CPS-2 dépassera de plus de quatre ans. Le système d'arcade a eu de nouvelles versions jusqu'à la fin de l'année 2003, se terminant avec Hyper Street Fighter II.",
+  "color": "f1cb47"
+ },
+ "cps3": {
+  "name": "CPS-III",
+  "manufacturer": "Capcom",
+  "year": "1996",
+  "releaseDate": "1996-11-21",
+  "hardware": "Arcade",
+  "description": "Le CP System III (CPシステムIII, shīpī shisutemu surī) ou CPS-3 est une carte de système d'arcade qui a été utilisée pour la première fois par Capcom en 1996 avec le jeu d'arcade Red Earth. Il s'agit du deuxième successeur du matériel d'arcade CP System, après le CP System II. Il s'agit de la dernière carte système propriétaire que Capcom produira avant de passer à la plateforme Naomi basée sur la Dreamcast.",
+  "color": "efcb47"
+ },
+ "arcade": {
+  "name": "Arcade",
+  "manufacturer": "Various",
+  "year": "Various",
+  "releaseDate": "Various",
+  "hardware": "Collection",
+  "description": "Un jeu d'arcade ou coin-op est une machine de divertissement fonctionnant avec des pièces de monnaie, généralement installée dans des établissements publics tels que des restaurants, des bars et des salles de jeux. La plupart des jeux d'arcade sont des jeux vidéo, des flippers, des jeux électromécaniques, des jeux de rachat ou des présentoirs. Bien que les dates exactes soient controversées, l'âge d'or des jeux vidéo d'arcade est généralement défini comme une période commençant à la fin des années 1970 et se terminant au milieu des années 1980. À l'exception d'une brève résurgence au début des années 1990, l'industrie des salles d'arcade a ensuite décliné dans l'hémisphère occidental à mesure que les consoles de jeux vidéo domestiques concurrentes, telles que la Playstation et la Xbox, augmentaient leurs capacités graphiques et ludiques et diminuaient leurs coûts.",
+  "color": "5a64bb"
+ }
+}
