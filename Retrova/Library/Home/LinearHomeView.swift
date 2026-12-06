@@ -43,6 +43,7 @@ struct LinearHomeView: View {
     @AppStorage(InterfacePreference.systemArtStyle) private var artStyle = "esde"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drag: CGFloat = 0
+    @State private var systemSheet: Console?
 
     private var palette: LinearPalette { .named(schemeName) }
 
@@ -98,6 +99,7 @@ struct LinearHomeView: View {
             for console in model.consoles { art.loadSystemArt(console) }
         }
         .onDisappear { model.recentEnabled = true }
+        .sheet(item: $systemSheet) { console in LinearSystemSheet(console: console).environmentObject(library) }
         .accessibilityElement(children: .contain)
     }
 
@@ -176,14 +178,17 @@ struct LinearHomeView: View {
     private func carouselItem(_ console: Console, offset: Int, size: CGSize, landscape: Bool) -> some View {
         let selected = offset == 0
         let h = size.height
-        let artHeight = selected ? h * (landscape ? Layout.centerArtHeight : 0.22) : h * (landscape ? Layout.neighborArtHeight : 0.07)
-        let maxWidth = selected ? size.width * (landscape ? 0.30 : 0.5) : size.width * (landscape ? 0.085 : 0.2)
+        // Illustration ES-DE : logo et année déjà dessinés dedans, l'image prend leur place
+        let labeled = art.systemArtLabeled.contains(console) && art.systemArt[console] != nil
+        let grow: CGFloat = labeled ? (selected ? 1.1 : 1.7) : 1
+        let artHeight = grow * (selected ? h * (landscape ? Layout.centerArtHeight : 0.22) : h * (landscape ? Layout.neighborArtHeight : 0.07))
+        let maxWidth = grow * (selected ? size.width * (landscape ? 0.30 : 0.5) : size.width * (landscape ? 0.085 : 0.2))
         VStack(spacing: h * 0.012) {
             systemArt(console, height: artHeight, maxWidth: maxWidth, selected: selected)
-            if !selected {
+            if !selected && !labeled {
                 // Voisines : logo et année sous l'image
                 ConsoleEmblem(console: console, height: h * Layout.neighborLogoHeight, alignment: .center)
-                    .frame(maxWidth: maxWidth * 1.2)
+                    .frame(maxWidth: maxWidth * (landscape ? 1.2 : 0.9))
                 Text(console.year)
                     .font(.system(size: max(8, h * 0.016), weight: .regular))
                     .foregroundStyle(palette.secondary)
@@ -191,11 +196,14 @@ struct LinearHomeView: View {
         }
         .saturation(selected ? 1 : 0.8)
         .position(x: itemX(offset, size: size, landscape: landscape),
-                  y: selected ? h * Layout.centerArtY : h * 0.5)
+                  y: selected && !labeled ? h * Layout.centerArtY : h * 0.5)
         .transition(.opacity)
         .zIndex(selected ? 2 : 1)
         .onTapGesture {
             if selected { model.openCurrent() } else { model.select(console) }
+        }
+        .contextMenu {
+            Button { systemSheet = console } label: { Label("Fiche de la console", systemImage: "info.circle") }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(console.name)
@@ -220,6 +228,7 @@ struct LinearHomeView: View {
     /// Sous la console courante : son logo en grand et son année
     private func centerTitle(_ size: CGSize, landscape: Bool) -> some View {
         let h = size.height
+        let labeled = art.systemArtLabeled.contains(model.current) && art.systemArt[model.current] != nil
         return VStack(spacing: h * 0.008) {
             ConsoleEmblem(console: model.current, height: h * (landscape ? Layout.centerLogoHeight : 0.05), alignment: .center)
                 .frame(maxWidth: size.width * (landscape ? 0.34 : 0.7))
@@ -230,7 +239,8 @@ struct LinearHomeView: View {
         .id(model.current)
         .transition(.opacity)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.currentRaw)
-        .position(x: size.width / 2, y: h * (landscape ? Layout.centerLogoY : 0.66))
+        .opacity(labeled ? 0 : 1)
+        .position(x: size.width / 2, y: h * (landscape ? Layout.centerLogoY : 0.71))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -239,6 +249,7 @@ struct LinearHomeView: View {
 
     private var topButtons: some View {
         HStack(spacing: DS.Spacing.sm) {
+            RoundIconButton(icon: "info", label: "Fiche de la console") { systemSheet = model.current }
             AddMenu(console: model.current)
             RoundIconButton(icon: "gearshape.fill", label: "Réglages") { router.openSettings() }
         }

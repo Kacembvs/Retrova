@@ -39,6 +39,7 @@ struct LinearGameListView: View {
     @ObservedObject private var art = ConsoleArt.shared
     @AppStorage(InterfacePreference.linearScheme) private var schemeName = "dark"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var showSystem = false
 
     private var palette: LinearPalette { .named(schemeName) }
     private var console: Console { model.console }
@@ -76,6 +77,7 @@ struct LinearGameListView: View {
         .ignoresSafeArea(edges: .bottom)
         .toolbar(.hidden, for: .navigationBar)
         .browserDialogs(model)
+        .sheet(isPresented: $showSystem) { LinearSystemSheet(console: console).environmentObject(library) }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.keyboardOpen)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.folder)
         .onAppear {
@@ -89,7 +91,8 @@ struct LinearGameListView: View {
     // MARK: Paysage
 
     private func landscapeLayout(_ list: [ConsoleBrowserViewModel.Entry], size: CGSize) -> some View {
-        let w = size.width, h = size.height
+        // Les proportions du thème s'appliquent à la zone au-dessus du bandeau d'aides
+        let w = size.width, h = size.height - helpHeight(size) - safeBottom
         let focused = model.focusedGame(in: list)
         return ZStack(alignment: .topLeading) {
             header(size, landscape: true)
@@ -109,12 +112,12 @@ struct LinearGameListView: View {
                 .frame(width: w * 0.374, height: h * 0.268, alignment: .topLeading)
                 .position(x: w * 0.405 + w * 0.187, y: h * 0.674 + h * 0.134)
             fadingLine(width: w * 0.17, centered: true).position(x: w * 0.88, y: h * 0.155)
-            metadataColumn(focused, size: size)
+            metadataColumn(focused, size: CGSize(width: w, height: h))
                 .frame(width: w * 0.17)
-                .position(x: w * 0.88, y: h * 0.174 + metadataHeight(size) / 2)
-            watermark(size).position(x: w * 0.88, y: h * 0.887)
+                .position(x: w * 0.88, y: h * 0.174 + metadataHeight(CGSize(width: w, height: h)) / 2)
+            watermark(CGSize(width: w, height: h)).position(x: w * 0.88, y: h * 0.887)
         }
-        .frame(width: w, height: h)
+        .frame(width: w, height: size.height, alignment: .top)
     }
 
     // MARK: Téléphone debout
@@ -160,11 +163,20 @@ struct LinearGameListView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Retour")
             VStack(alignment: .leading, spacing: 2) {
-                Text(info?.name ?? console.name)
-                    .font(.system(size: landscape ? max(20, h * 0.05) : 26, weight: .light))
+                Button { showSystem = true } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(info?.name ?? console.name)
+                            .font(.system(size: landscape ? max(20, h * 0.05) : 26, weight: .light))
+                            .lineLimit(1)
+                        Image(systemName: "info.circle")
+                            .font(.system(size: landscape ? max(13, h * 0.03) : 16, weight: .light))
+                            .foregroundStyle(palette.secondary)
+                    }
                     .foregroundStyle(palette.primary)
-                    .lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(info?.name ?? console.name), fiche de la console")
+                .accessibilityAddTraits(.isHeader)
                 if model.searching && !model.keyboardOpen {
                     searchField
                 } else if let subtitle {
@@ -245,6 +257,7 @@ struct LinearGameListView: View {
             if console.core?.runsInPS2Kit == true {
                 Button { router.launch(.ps2SystemMenu) } label: { Label("Menu de la console PS2", systemImage: "playstation.logo") }
             }
+            Button { showSystem = true } label: { Label("Fiche de la console", systemImage: "info.circle") }
             Button { router.openSettings(.console(console)) } label: { Label("Réglages de la \(console.shortName)", systemImage: "slider.horizontal.3") }
             Button { router.openSettings() } label: { Label("Réglages", systemImage: "gearshape") }
         } label: {
@@ -338,10 +351,7 @@ struct LinearGameListView: View {
     @ViewBuilder
     private func mediaView(_ list: [ConsoleBrowserViewModel.Entry], focused: Game?) -> some View {
         if let game = focused {
-            Color.clear
-                .aspectRatio(DS.Size.coverAspect, contentMode: .fit)
-                .overlay { CoverArtwork(game: game, cornerRadius: 6) }
-                .shadow(color: .black.opacity(0.45), radius: 14, y: 8)
+            BareCover(game: game)
                 .id(game.id)
                 .transition(.opacity)
                 .onTapGesture { router.launch(game) }
@@ -485,4 +495,165 @@ private extension ConsoleBrowserViewModel.Entry {
 
 private extension String {
     var nilIfEmpty: String? { isEmpty ? nil : self }
+}
+
+/// Jaquette seule, à ses propres proportions (sans le fond flou de la liste classique), comme dans Linear
+struct BareCover: View {
+    let game: Game
+    var cornerRadius: CGFloat = 6
+    @State private var cover: UIImage?
+
+    var body: some View {
+        Group {
+            if let cover {
+                Image(uiImage: cover).resizable().interpolation(.high).scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+                    .shadow(color: .black.opacity(0.45), radius: 14, y: 8)
+            } else {
+                // Pas encore de jaquette : carte sobre aux couleurs de la console, avec le titre
+                RoundedRectangle(cornerRadius: cornerRadius)
+                    .fill(game.console.gradient)
+                    .aspectRatio(DS.Size.coverAspect, contentMode: .fit)
+                    .overlay {
+                        VStack(spacing: DS.Spacing.xs) {
+                            Image(systemName: game.console.symbol).font(.title).foregroundStyle(.white.opacity(0.35))
+                            Text(game.title).font(.callout.weight(.semibold)).multilineTextAlignment(.center)
+                                .foregroundStyle(.white.opacity(0.8)).padding(.horizontal, DS.Spacing.sm).lineLimit(3)
+                        }
+                    }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityHidden(true)
+        .task(id: game.key) { cover = await CoverLoader.shared.cover(for: game, size: .large) }
+    }
+}
+
+/// Fiche d'une console façon Linear : son illustration, fabricant, sortie, type, nombre de jeux, place occupée,
+/// temps de jeu total et sa description (fiches du thème Linear pour ES-DE, licence MIT)
+struct LinearSystemSheet: View {
+    let console: Console
+    @EnvironmentObject private var library: GameLibrary
+    @ObservedObject private var art = ConsoleArt.shared
+    @ObservedObject private var stats = GameStatsStore.shared
+    @AppStorage(InterfacePreference.linearScheme) private var schemeName = "dark"
+    @Environment(\.dismiss) private var dismiss
+
+    private var palette: LinearPalette { .named(schemeName) }
+    private var info: SystemInfo? { SystemInfo.of(console) }
+
+    private static let releaseFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "fr_FR")
+        f.dateStyle = .long
+        f.timeStyle = .none
+        return f
+    }()
+
+    private var release: String? {
+        guard let raw = info?.releaseDate else { return info?.year }
+        let parser = DateFormatter()
+        parser.locale = Locale(identifier: "en_US_POSIX")
+        parser.dateFormat = "yyyy-MM-dd"
+        return parser.date(from: raw).map { Self.releaseFormatter.string(from: $0) } ?? info?.year
+    }
+
+    private var rows: [(String, String)] {
+        let games = library.games(for: console)
+        let bytes = games.reduce(Int64(0)) { $0 + $1.size }
+        let seconds = games.reduce(0.0) { $0 + stats.stat($1).playSeconds }
+        var list: [(String, String)] = []
+        if let maker = info?.manufacturer { list.append(("Fabricant", maker)) }
+        if let release { list.append(("Sortie", release)) }
+        if let kind = info?.hardware { list.append(("Type", kind)) }
+        list.append(("Jeux", "\(games.count)"))
+        if bytes > 0 { list.append(("Place occupée", ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))) }
+        list.append(("Temps de jeu", seconds > 0 ? GameStatsStore.format(seconds) : "—"))
+        return list
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let landscape = geo.size.width > geo.size.height
+            ZStack(alignment: .topTrailing) {
+                palette.background.ignoresSafeArea()
+                ScrollView(showsIndicators: false) {
+                    if landscape {
+                        HStack(alignment: .top, spacing: DS.Spacing.xl) {
+                            VStack(spacing: DS.Spacing.md) { illustration(height: geo.size.height * 0.45); facts }
+                                .frame(width: geo.size.width * 0.36)
+                            details
+                        }
+                        .padding(DS.Spacing.xl)
+                    } else {
+                        VStack(alignment: .leading, spacing: DS.Spacing.lg) {
+                            illustration(height: geo.size.height * 0.22).frame(maxWidth: .infinity)
+                            facts
+                            details
+                        }
+                        .padding(DS.Spacing.lg)
+                    }
+                }
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 17, weight: .light))
+                        .foregroundStyle(palette.primary)
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Fermer")
+                .padding(DS.Spacing.sm)
+            }
+        }
+        .onAppear { art.load(console); art.loadSystemArt(console) }
+        .presentationDetents([.large])
+    }
+
+    @ViewBuilder
+    private func illustration(height: CGFloat) -> some View {
+        if let image = art.systemArt[console] {
+            Image(uiImage: image).resizable().interpolation(.high).scaledToFit()
+                .frame(maxHeight: height)
+                .shadow(color: .black.opacity(0.35), radius: 16, y: 8)
+                .accessibilityHidden(true)
+        } else {
+            ConsoleEmblem(console: console, height: 48, alignment: .center).frame(height: height)
+        }
+    }
+
+    private var facts: some View {
+        VStack(spacing: 3) {
+            ForEach(rows, id: \.0) { label, value in
+                HStack {
+                    Text(label).foregroundStyle(Color(white: 0xAB / 255))
+                    Spacer(minLength: DS.Spacing.sm)
+                    Text(value).foregroundStyle(palette.primary).multilineTextAlignment(.trailing)
+                }
+                .font(.system(size: 15, weight: .light))
+                .padding(.horizontal, DS.Spacing.md)
+                .frame(minHeight: 40)
+                .background(Color(white: 0x30 / 255))
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+            Text(info?.name ?? console.name)
+                .font(.system(size: 30, weight: .light))
+                .foregroundStyle(palette.primary)
+                .accessibilityAddTraits(.isHeader)
+            Rectangle().fill(palette.primary).frame(height: 1.5)
+                .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .leading, endPoint: .trailing))
+            if let text = info?.description {
+                Text(text)
+                    .font(.system(size: 16, weight: .light))
+                    .lineSpacing(4)
+                    .foregroundStyle(palette.secondary)
+            }
+            Text("Fiche et illustration : thème Linear pour ES-DE (licence MIT).")
+                .font(.caption2).foregroundStyle(Color(white: 0x77 / 255))
+                .padding(.top, DS.Spacing.sm)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
 }

@@ -14,6 +14,8 @@ final class ConsoleArt: ObservableObject {
     @Published private(set) var logos: [Console: UIImage] = [:]
     /// Grande image de la console pour l'accueil Linear (manette, borne…), si elle existe
     @Published private(set) var systemArt: [Console: UIImage] = [:]
+    /// Consoles dont l'image vient des illustrations ES-DE : le logo et l'année y sont déjà dessinés
+    @Published private(set) var systemArtLabeled: Set<Console> = []
     private var requested: Set<Console> = []
     private var artRequested: Set<Console> = []
 
@@ -22,6 +24,7 @@ final class ConsoleArt: ObservableObject {
     /// Le style d'images a changé (Réglages › Interface) : tout est relu
     func reloadSystemArt() {
         systemArt = [:]
+        systemArtLabeled = []
         artRequested = []
     }
 
@@ -47,7 +50,11 @@ final class ConsoleArt: ObservableObject {
                 // Photo sur fond blanc (Gemini…) : le fond est retiré, l'ombre douce gardée
                 let cut = WhiteBackgroundRemover.cutout(image) ?? image
                 let ready = cut.preparingForDisplay() ?? cut
-                Task { @MainActor in self.systemArt[console] = ready }
+                let labeled = esde.map { url.deletingLastPathComponent().standardizedFileURL == $0.standardizedFileURL } ?? false
+                Task { @MainActor in
+                    if labeled { self.systemArtLabeled.insert(console) } else { self.systemArtLabeled.remove(console) }
+                    self.systemArt[console] = ready
+                }
                 return
             }
         }
