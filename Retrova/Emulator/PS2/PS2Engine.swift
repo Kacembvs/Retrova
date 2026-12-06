@@ -26,8 +26,48 @@ final class PS2Engine: EmbeddedEngine {
         PS2Kit.api?.gameView().map { Unmanaged<UIView>.fromOpaque($0).takeUnretainedValue() }
     }
 
-    func boot(path: String) { path.withCString { PS2Kit.api?.boot($0) } }
-    func stop() { PS2Kit.api?.stop() }
+    func boot(path: String) {
+        Self.waitForRelease()
+        machineReleased = false
+        path.withCString { PS2Kit.api?.boot($0) }
+    }
+
+    func stop() {
+        PS2Kit.api?.stop()
+        releaseMachine()
+    }
+
+    // MARK: Arrêt complet de la machine PS2
+
+    /// Vrai quand la machine PS2 a été éteinte complètement : sa zone de code n'est plus préparée, le jeu PS2
+    /// suivant a besoin du script JIT comme les autres consoles
+    private(set) var machineReleased = false
+    private static let releaseQueue = DispatchQueue(label: "com.kacembvs.retrova.ps2.release")
+    private enum Release {
+        static let pollInterval: TimeInterval = 0.25
+        static let attempts = 40            // 10 s pour que le jeu finisse de s'arrêter
+        static let threadTimeout: Double = 8
+    }
+
+    /// Attend la fin d'un arrêt complet en cours (avant de décider du JIT ou de relancer un jeu PS2)
+    static func waitForRelease() { releaseQueue.sync {} }
+
+    /// Demande de Kacem (6 déc.) : quand on quitte un jeu PS2, toute la mémoire de la machine est rendue à iOS
+    /// (ARMSX2 la gardait jusqu'à la fermeture de l'appli ; les consoles suivantes manquaient de place).
+    private func releaseMachine() {
+        guard let release = PS2Kit.api?.release else { return }
+        Self.releaseQueue.async { [weak self] in
+            for _ in 0..<Release.attempts {
+                if PS2Kit.api?.isIdle() ?? true, release(Release.threadTimeout) {
+                    self?.machineReleased = true
+                    BuiltInJIT.trace("Machine PS2 éteinte, mémoire rendue (\(RetrovaMemorySnapshot()))")
+                    return
+                }
+                Thread.sleep(forTimeInterval: Release.pollInterval)
+            }
+            BuiltInJIT.trace("Machine PS2 : arrêt complet impossible (jeu encore en cours d'arrêt)")
+        }
+    }
     func setPaused(_ paused: Bool) { PS2Kit.api?.setPaused(paused) }
     var isRunning: Bool { PS2Kit.api?.isRunning() ?? false }
     var isIdle: Bool { PS2Kit.api?.isIdle() ?? true }

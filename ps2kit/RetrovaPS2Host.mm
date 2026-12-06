@@ -180,6 +180,10 @@ RETROVA_EXPORT void retrova_ps2_boot(const char* path)
 }
 
 RETROVA_EXPORT void retrova_ps2_stop(void) { [ARMSX2Bridge requestVMStop]; }
+
+/// Arrêt complet de la machine PS2 une fois le jeu arrêté : toute sa mémoire est rendue (patch_armsx2_kit.py, 7)
+extern "C" bool ARMSX2_RetrovaReleaseVMThread(double timeoutSeconds);
+RETROVA_EXPORT bool retrova_ps2_release(double timeout_seconds) { return ARMSX2_RetrovaReleaseVMThread(timeout_seconds); }
 RETROVA_EXPORT void retrova_ps2_set_paused(bool paused) { [ARMSX2Bridge setVMPaused:paused]; }
 RETROVA_EXPORT bool retrova_ps2_is_running(void) { return [ARMSX2Bridge isVMRunning]; }
 

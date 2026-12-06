@@ -32,6 +32,8 @@ enum PS2Kit {
         let setSetting: @convention(c) (UnsafePointer<CChar>, UnsafePointer<CChar>, Int32, UnsafePointer<CChar>) -> Void
         let applySettings: @convention(c) () -> Void
         let isIdle: @convention(c) () -> Bool
+        /// Arrêt complet de la machine PS2 (absent des anciens moteurs)
+        let release: (@convention(c) (Double) -> Bool)?
     }
 
     /// Erreur de chargement, à montrer telle quelle au joueur
@@ -60,7 +62,8 @@ enum PS2Kit {
                        capture: try lib.symbol("retrova_ps2_capture"),
                        setSetting: try lib.symbol("retrova_ps2_set_setting"),
                        applySettings: try lib.symbol("retrova_ps2_apply_settings"),
-                       isIdle: try lib.symbol("retrova_ps2_is_idle"))
+                       isIdle: try lib.symbol("retrova_ps2_is_idle"),
+                       release: try? lib.symbol("retrova_ps2_release"))
         } catch let error as EngineLibrary.LoadError {
             loadError = error.message(engine: "Le moteur PS2")
             return nil

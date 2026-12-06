@@ -90,7 +90,7 @@ if "Rétrova : zone de code réservée" not in text:
 \t\tconst size_t reserved_size = static_cast<size_t>(std::strtoull(retrova_size, nullptr, 16));
 \t\tif (reserved != 0 && size <= reserved_size)
 \t\t\trx_ptr = mmap(reinterpret_cast<void*>(reserved), size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);
-\t\tunsetenv("RETROVA_PS2_CODE_REGION");
+\t\t// (variable gardée : la zone est rendue en réserve à l'arrêt complet de la PS2, voir 8)
 \t}
 \tif (rx_ptr == MAP_FAILED)
 \t\trx_ptr = mmap(nullptr, size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);
@@ -146,3 +146,60 @@ if "Rétrova : fastmem absent" not in text:
         text = "#include <cstdio>\n" + text
     vmm.write_text(text)
     print("VMManager.cpp : avertissement fastmem dans le journal seulement")
+
+# 7. Arrêt complet de la machine PS2 à la sortie d'un jeu (demande de Kacem, 6 déc. : « tu quittes, tu libères »).
+#    ARMSX2 garde son fil de machine (mémoire PS2, caches, ~0,7 à 1,5 Go réels) jusqu'à la fermeture de l'appli :
+#    les consoles lancées ensuite manquaient de place (Flycast « nvmem is DISABLED », Dolphin « mmap: Cannot
+#    allocate memory »). ARMSX2 a déjà une sortie propre du fil (CPUThreadShutdown, utilisée pour changer de
+#    moteur) : Rétrova la déclenche une fois le jeu arrêté. Le jeu PS2 suivant recrée la machine de zéro.
+vmthread = ios / "Runtime" / "SceneDelegate+VMThread.mm"
+text = vmthread.read_text()
+if "ARMSX2_RetrovaReleaseVMThread" not in text:
+    if "static std::atomic<bool> s_vmThreadShouldExit{false};" not in text:
+        sys.exit("SceneDelegate+VMThread.mm : s_vmThreadShouldExit introuvable")
+    text += """
+
+// Rétrova : arrêt complet du fil de la machine PS2 (toute sa mémoire rendue). À appeler une fois le jeu arrêté.
+// Renvoie true si le fil est arrêté (ou n'existait pas), false si un jeu tourne encore ou si le délai est dépassé.
+extern "C" bool ARMSX2_RetrovaReleaseVMThread(double timeoutSeconds)
+{
+    std::unique_lock<std::mutex> lk(s_vmMutex);
+    if (!s_vmThreadCreated)
+        return true;
+    if (s_vmThreadActive.load(std::memory_order_acquire))
+        return false;
+    std::fprintf(stderr, "@@RETROVA_RELEASE@@ vm_thread_exit_requested\\n");
+    s_vmThreadShouldExit.store(true);
+    s_vmCV.notify_all();
+    const bool done = s_vmCV.wait_for(lk, std::chrono::duration<double>(timeoutSeconds), [] { return !s_vmThreadCreated; });
+    std::fprintf(stderr, "@@RETROVA_RELEASE@@ vm_thread_exited=%d\\n", done ? 1 : 0);
+    return done;
+}
+"""
+    vmthread.write_text(text)
+    print("SceneDelegate+VMThread.mm : arrêt complet de la machine PS2 pour Rétrova")
+
+# 8. À l'arrêt complet, la zone de code réservée par Rétrova (bas de la mémoire, voir 4) n'est pas rendue au
+#    système mais remise en réserve (sans mémoire réelle) : la machine suivante s'y réinstalle et reste rapide.
+darwin = ios.parent.parent / "common" / "Darwin" / "DarwinMisc.cpp"
+text = darwin.read_text()
+if "Rétrova : zone remise en réserve" not in text:
+    old = "\tif (rx_ptr)\n\t\tmunmap(rx_ptr, size);\n#if TARGET_OS_IPHONE\n\ts_legacy_code_base = nullptr;"
+    if text.count(old) != 1:
+        sys.exit("DarwinMisc.cpp : MunmapCodeDualMap introuvable")
+    new = """\tif (rx_ptr)
+\t{
+\t\t// Rétrova : zone remise en réserve si c'est celle de Rétrova (MAP_FIXED, sans accès ni mémoire réelle)
+\t\tconst char* retrova_region = std::getenv("RETROVA_PS2_CODE_REGION");
+\t\tconst uintptr_t reserved = retrova_region ? static_cast<uintptr_t>(std::strtoull(retrova_region, nullptr, 16)) : 0;
+\t\tif (reserved != 0 && reinterpret_cast<uintptr_t>(rx_ptr) == reserved &&
+\t\t\tmmap(rx_ptr, size, PROT_NONE, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0) != MAP_FAILED)
+\t\t\tstd::fprintf(stderr, "@@JIT_ALLOC@@ retrova_rx_rereserved rx=%p size=0x%zx\\n", rx_ptr, size);
+\t\telse
+\t\t\tmunmap(rx_ptr, size);
+\t}
+#if TARGET_OS_IPHONE
+\ts_legacy_code_base = nullptr;"""
+    text = text.replace(old, new, 1)
+    darwin.write_text(text)
+    print("DarwinMisc.cpp : zone de code remise en réserve à l'arrêt")

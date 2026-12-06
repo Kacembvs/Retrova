@@ -210,7 +210,10 @@ final class AppRouter: ObservableObject {
             // rattaché entre-temps (GameCube, Dreamcast…), on le détache : rattaché, chaque faute mémoire
             // passerait par lui et la PS2 se figerait. Autres moteurs : le script doit répondre maintenant,
             // sinon on le rattache (fenêtre d'attente, l'app reste ouverte).
+            // Machine PS2 éteinte à la sortie du jeu précédent : elle repart de zéro et a besoin du script
+            if HeavyEngine(console: game.console) == .ps2 { PS2Engine.waitForRelease() }
             let ps2Ready = HeavyEngine(console: game.console) == .ps2 && startedEngines.contains(.ps2)
+                && !PS2Engine.shared.machineReleased
             if ps2Ready, RetrovaJITDetachScript() { BuiltInJIT.trace("Script JIT détaché avant la reprise de la PS2") }
             let responds = ps2Ready ? RetrovaIsJITEnabled() : RetrovaJITScriptResponds()
             BuiltInJIT.trace("Lancement \(game.console.rawValue) « \(game.title) » : JIT \(responds ? "prêt" : "à activer")")
