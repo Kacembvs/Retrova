@@ -112,7 +112,7 @@ final class HomeViewModel: ObservableObject {
                 openCurrent()
             }
         case .search: openSearch()
-        case .options: router?.openSettings()
+        case .options: router?.openMenu()
         case .alternate, .secondary: break
         }
     }

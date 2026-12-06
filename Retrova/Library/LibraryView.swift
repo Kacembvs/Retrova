@@ -82,6 +82,14 @@ struct LibraryView: View {
                                      onCancel: { router.cancelJIT() })
             }
         }
+        .overlay {
+            if let menu = router.mainMenu {
+                LinearMainMenuView(model: menu) { router.closeMenu() }
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.18), value: router.mainMenu != nil)
+        .sheet(item: $router.systemSheet) { console in LinearSystemSheet(console: console).environmentObject(library) }
         .sheet(isPresented: $router.showJITHelp) { JITHelpView() }
         .sheet(isPresented: $router.showSettings) {
             SettingsSheet(start: router.settingsStart) { router.showSettings = false; router.settingsStart = nil }

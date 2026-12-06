@@ -18,6 +18,10 @@ final class AppRouter: ObservableObject {
     @Published var importRequest: ImportRequest?
     /// Fichier ouvert depuis l'app Fichiers dont la console reste à choisir
     @Published var externalFile: URL?
+    /// Fiche d'une console ouverte (thème Linear)
+    @Published var systemSheet: Console?
+    /// Menu principal façon ES-DE ouvert (thème Linear)
+    @Published private(set) var mainMenu: LinearMainMenuModel?
     @Published private(set) var jitEnabled = RetrovaIsJITEnabled()
     /// Activation du JIT intégré en cours (fenêtre d'attente), avec le jeu à lancer ensuite s'il y en a un
     @Published private(set) var jitActivation: JITActivation?
@@ -87,6 +91,7 @@ final class AppRouter: ObservableObject {
     /// Une fenêtre couvre l'écran : la manette ne pilote plus la bibliothèque
     var modalOpen: Bool {
         playing != nil || showSettings || showSources || showJITHelp || showBIOSPicker || showLinker || jitActivation != nil
+            || systemSheet != nil || mainMenu != nil
             || restartRequest != nil
             || importRequest != nil || library.preparing != nil || externalFile != nil
     }
@@ -105,6 +110,15 @@ final class AppRouter: ObservableObject {
             return
         }
         if command == .back, showJITHelp { showJITHelp = false; return }
+        // Fiche de la console : A ou B la ferme
+        if systemSheet != nil {
+            if command == .back || command == .confirm || command == .options { systemSheet = nil }
+            return
+        }
+        if let menu = mainMenu, playing == nil {
+            menu.handle(command)
+            return
+        }
         // Redémarrage demandé pour changer de moteur lourd : A redémarre, B annule
         if restartRequest != nil {
             switch command {
@@ -178,6 +192,18 @@ final class AppRouter: ObservableObject {
             self.launch(game)
         }
     }
+
+    /// Bouton Menu : le menu principal façon ES-DE avec le thème Linear, les réglages sinon
+    func openMenu() {
+        guard UserDefaults.standard.string(forKey: InterfacePreference.theme) ?? "linear" == "linear" else {
+            openSettings()
+            return
+        }
+        FocusFeedback.shared.confirmed()
+        mainMenu = LinearMainMenuModel(console: path.last ?? home.current, router: self)
+    }
+
+    func closeMenu() { mainMenu = nil }
 
     /// Ouvre les réglages, éventuellement directement sur un écran (moteur d'une console…)
     func openSettings(_ start: SettingsDestination? = nil) {

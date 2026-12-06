@@ -43,7 +43,6 @@ struct LinearHomeView: View {
     @AppStorage(InterfacePreference.systemArtStyle) private var artStyle = "esde"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drag: CGFloat = 0
-    @State private var systemSheet: Console?
 
     private var palette: LinearPalette { .named(schemeName) }
 
@@ -99,7 +98,6 @@ struct LinearHomeView: View {
             for console in model.consoles { art.loadSystemArt(console) }
         }
         .onDisappear { model.recentEnabled = true }
-        .sheet(item: $systemSheet) { console in LinearSystemSheet(console: console).environmentObject(library) }
         .accessibilityElement(children: .contain)
     }
 
@@ -203,7 +201,7 @@ struct LinearHomeView: View {
             if selected { model.openCurrent() } else { model.select(console) }
         }
         .contextMenu {
-            Button { systemSheet = console } label: { Label("Fiche de la console", systemImage: "info.circle") }
+            Button { router.systemSheet = console } label: { Label("Fiche de la console", systemImage: "info.circle") }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(console.name)
@@ -249,7 +247,7 @@ struct LinearHomeView: View {
 
     private var topButtons: some View {
         HStack(spacing: DS.Spacing.sm) {
-            RoundIconButton(icon: "info", label: "Fiche de la console") { systemSheet = model.current }
+            RoundIconButton(icon: "info", label: "Fiche de la console") { router.systemSheet = model.current }
             AddMenu(console: model.current)
             RoundIconButton(icon: "gearshape.fill", label: "Réglages") { router.openSettings() }
         }
@@ -262,7 +260,7 @@ struct LinearHomeView: View {
         return VStack(spacing: 0) {
             Spacer()
             HStack(spacing: DS.Spacing.lg) {
-                helpEntry(symbol: "line.3.horizontal.circle.fill", label: "Menu") { router.openSettings() }
+                helpEntry(symbol: "line.3.horizontal.circle.fill", label: "Menu") { router.openMenu() }
                 helpEntry(symbol: "a.circle.fill", label: "Sélectionner") { model.openCurrent() }
                 helpEntry(symbol: "dpad.fill", label: "Choisir", action: nil)
             }

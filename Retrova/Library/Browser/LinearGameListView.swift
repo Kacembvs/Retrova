@@ -39,7 +39,6 @@ struct LinearGameListView: View {
     @ObservedObject private var art = ConsoleArt.shared
     @AppStorage(InterfacePreference.linearScheme) private var schemeName = "dark"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var showSystem = false
 
     private var palette: LinearPalette { .named(schemeName) }
     private var console: Console { model.console }
@@ -77,7 +76,6 @@ struct LinearGameListView: View {
         .ignoresSafeArea(edges: .bottom)
         .toolbar(.hidden, for: .navigationBar)
         .browserDialogs(model)
-        .sheet(isPresented: $showSystem) { LinearSystemSheet(console: console).environmentObject(library) }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.keyboardOpen)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.folder)
         .onAppear {
@@ -163,7 +161,7 @@ struct LinearGameListView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Retour")
             VStack(alignment: .leading, spacing: 2) {
-                Button { showSystem = true } label: {
+                Button { router.systemSheet = console } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(info?.name ?? console.name)
                             .font(.system(size: landscape ? max(20, h * 0.05) : 26, weight: .light))
@@ -257,7 +255,7 @@ struct LinearGameListView: View {
             if console.core?.runsInPS2Kit == true {
                 Button { router.launch(.ps2SystemMenu) } label: { Label("Menu de la console PS2", systemImage: "playstation.logo") }
             }
-            Button { showSystem = true } label: { Label("Fiche de la console", systemImage: "info.circle") }
+            Button { router.systemSheet = console } label: { Label("Fiche de la console", systemImage: "info.circle") }
             Button { router.openSettings(.console(console)) } label: { Label("Réglages de la \(console.shortName)", systemImage: "slider.horizontal.3") }
             Button { router.openSettings() } label: { Label("Réglages", systemImage: "gearshape") }
         } label: {
@@ -467,6 +465,7 @@ struct LinearGameListView: View {
                 helpEntry("b.circle.fill", "Retour") { model.goBack() }
                 helpEntry("x.circle.fill", "Favori") { if let game = focusedGame { model.toggleFavorite(game) } }
                 helpEntry("magnifyingglass.circle.fill", "Rechercher") { model.toggleSearch() }
+                helpEntry("line.3.horizontal.circle.fill", "Menu") { router.openMenu() }
             }
             .font(.system(size: max(13, height * 0.36), weight: .light))
             .foregroundStyle(palette.primary)
