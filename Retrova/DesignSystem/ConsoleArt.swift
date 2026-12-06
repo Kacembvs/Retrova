@@ -195,15 +195,14 @@ extension Color {
 }
 
 
-/// Retire le fond blanc d'une photo opaque (photo de manette générée sur fond blanc) : les pixels clairs et
-/// gris reliés au bord deviennent transparents, le gris de l'ombre devient une ombre noire translucide.
-/// Une image qui a déjà de la transparence est laissée telle quelle.
+/// Retire le fond blanc d'une photo opaque (photo de manette générée sur fond blanc) : seuls les pixels presque
+/// blancs reliés au bord deviennent transparents. Seuil haut volontairement : une manette grise claire (Dreamcast,
+/// lum. ≈ 200-235) touche directement le fond ; un seuil plus bas la rongeait (essai sur l'image de Kacem, 6 déc.).
+/// Une image qui a déjà de la transparence (PNG à fond transparent) est laissée telle quelle.
 enum WhiteBackgroundRemover {
     /// Au-dessus : fond ou ombre (si relié au bord et presque sans couleur)
-    private static let lightThreshold = 150
-    private static let neutralSpread = 28
-    private static let white = 246
-    private static let shadowOpacity = 0.75
+    private static let lightThreshold = 244
+    private static let neutralSpread = 20
 
     static func cutout(_ image: UIImage) -> UIImage? {
         guard let cg = image.cgImage else { return nil }
@@ -247,10 +246,7 @@ enum WhiteBackgroundRemover {
         guard backgroundCount > width * height / 10 else { return nil }
         for p in 0..<(width * height) where visited[p] {
             let i = p * 4
-            let shade = Double(max(0, white - lum(i))) / Double(white - lightThreshold)
-            let alpha = UInt8(max(0, min(255, shade * shadowOpacity * 255)))
-            // Prémultiplié : noir translucide
-            pixels[i] = 0; pixels[i + 1] = 0; pixels[i + 2] = 0; pixels[i + 3] = alpha
+            pixels[i] = 0; pixels[i + 1] = 0; pixels[i + 2] = 0; pixels[i + 3] = 0
         }
         guard let output = context.makeImage() else { return nil }
         return UIImage(cgImage: output, scale: image.scale, orientation: image.imageOrientation)
