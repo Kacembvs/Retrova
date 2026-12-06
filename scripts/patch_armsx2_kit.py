@@ -203,3 +203,83 @@ if "Rétrova : zone remise en réserve" not in text:
     text = text.replace(old, new, 1)
     darwin.write_text(text)
     print("DarwinMisc.cpp : zone de code remise en réserve à l'arrêt")
+
+# 9. Zone de code de Rétrova GARDÉE d'une machine PS2 à la suivante (remplace la remise en réserve de 8).
+#    build-138 : après l'arrêt complet, la seconde PS2 de la session est partie en haut de la mémoire
+#    (rx=0x70dab30000), test d'exécution raté, mode lent à 13 i/s. iOS ne laisse pas remplacer ni remettre en
+#    réserve une zone déjà préparée par le script JIT ; on la garde donc telle quelle (adresse basse, déjà
+#    préparée) et la machine suivante la reprend, avec un nouvel alias d'écriture.
+darwin = ios.parent.parent / "common" / "Darwin" / "DarwinMisc.cpp"
+text = darwin.read_text()
+if "Rétrova : zone gardée" not in text:
+    def swap(old, new, what):
+        global text
+        if text.count(old) != 1:
+            sys.exit("DarwinMisc.cpp : " + what + " introuvable")
+        text = text.replace(old, new, 1)
+
+    swap("void* DarwinMisc::MmapCodeDualMap(size_t size)\n{",
+         "// Rétrova : zone de code gardée entre deux machines PS2\n"
+         "static void* s_retrova_kept_rx = nullptr;\n"
+         "static size_t s_retrova_kept_size = 0;\n\n"
+         "void* DarwinMisc::MmapCodeDualMap(size_t size)\n{", "MmapCodeDualMap")
+
+    swap(r"""		if (reserved != 0 && size <= reserved_size)
+			rx_ptr = mmap(reinterpret_cast<void*>(reserved), size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);
+""", r"""		if (reserved != 0 && size <= reserved_size && s_retrova_kept_rx == reinterpret_cast<void*>(reserved) && size <= s_retrova_kept_size)
+		{
+			// Rétrova : zone gardée de la machine précédente, reprise telle quelle
+			if (g_code_rw_base != 0 && g_code_rw_offset != 0)
+				vm_deallocate(mach_task_self(), static_cast<vm_address_t>(g_code_rw_base), static_cast<vm_size_t>(g_code_rw_size));
+			g_code_rw_offset = 0;
+			g_code_rw_base = 0;
+			g_code_rw_size = 0;
+			rx_ptr = s_retrova_kept_rx;
+			retrova_reused = true;
+			std::fprintf(stderr, "@@JIT_ALLOC@@ retrova_rx_reused rx=%p size=0x%zx\n", rx_ptr, size);
+		}
+		else if (reserved != 0 && size <= reserved_size)
+		{
+			rx_ptr = mmap(reinterpret_cast<void*>(reserved), size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);
+			if (rx_ptr == MAP_FAILED)
+				std::fprintf(stderr, "@@JIT_ALLOC@@ retrova_rx_fixed_fail err=%d\n", errno);
+		}
+""", "placement dans la zone de Rétrova")
+
+    swap("\tvoid* rx_ptr = MAP_FAILED;\n\tconst char* retrova_region",
+         "\tvoid* rx_ptr = MAP_FAILED;\n\tbool retrova_reused = false;\n\tconst char* retrova_region", "variable rx_ptr")
+
+    swap("\t\tif (!brk_ok)\n\t\t{\n\t\t\tmunmap(rx_ptr, size);",
+         r"""		// Rétrova : zone reprise, déjà préparée ; le test d'exécution qui suit tranche
+		if (!brk_ok && retrova_reused)
+		{
+			std::fprintf(stderr, "@@JIT_ALLOC@@ retrova_rx_reused_prepare_failed (zone already prepared)\n");
+			brk_ok = true;
+		}
+""" + "\t\tif (!brk_ok)\n\t\t{\n\t\t\tmunmap(rx_ptr, size);", "échec de préparation TXM")
+
+    swap('\tstd::fprintf(stderr, "@@JIT_ALLOC@@ dualmap_ok rx=',
+         r"""	if (retrova_region && reinterpret_cast<uintptr_t>(rx_ptr) == static_cast<uintptr_t>(std::strtoull(retrova_region, nullptr, 16)))
+	{
+		s_retrova_kept_rx = rx_ptr;
+		s_retrova_kept_size = size;
+	}
+""" + '\tstd::fprintf(stderr, "@@JIT_ALLOC@@ dualmap_ok rx=', "dualmap_ok")
+
+    # Arrêt : la zone de Rétrova n'est ni rendue ni remise en réserve (remplace 8)
+    start = text.index("\t\t// Rétrova : zone remise en réserve")
+    begin = text.rindex("\tif (rx_ptr)\n\t{\n", 0, start)
+    end = text.index("\t\t\tmunmap(rx_ptr, size);\n\t}\n", start) + len("\t\t\tmunmap(rx_ptr, size);\n\t}\n")
+    text = text[:begin] + r"""	if (rx_ptr && rx_ptr == s_retrova_kept_rx)
+	{
+		// Rétrova : zone gardée pour la machine suivante (adresse basse, déjà préparée)
+		std::fprintf(stderr, "@@JIT_ALLOC@@ retrova_rx_kept rx=%p size=0x%zx\n", rx_ptr, size);
+		std::fflush(stderr);
+	}
+	else if (rx_ptr)
+		munmap(rx_ptr, size);
+""" + text[end:]
+    if "#include <cerrno>" not in text:
+        text = "#include <cerrno>\n" + text
+    darwin.write_text(text)
+    print("DarwinMisc.cpp : zone de code gardée d'une machine PS2 à la suivante")

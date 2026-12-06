@@ -21,6 +21,11 @@ struct PhotoBootScene {
     let powerButton: CGPoint
     let ejectButton: CGPoint
     let buttonSize: CGFloat
+    /// Bouton d'allumage photographié allumé (rouge en veille, vert allumé), même cadrage que la vue de face
+    var ledRed: UIImage? = nil
+    var ledGreen: UIImage? = nil
+    /// Place de ces deux vignettes dans la vue de face (fractions de l'image)
+    var ledRect: CGRect = .zero
 
     static func load(for console: Console, folder: URL?) -> PhotoBootScene? {
         guard console == .ps2,
@@ -36,7 +41,10 @@ struct PhotoBootScene {
                               discPerspective: 0.78,
                               powerButton: CGPoint(x: 0.887, y: 0.506),
                               ejectButton: CGPoint(x: 0.882, y: 0.592),
-                              buttonSize: 0.030)
+                              buttonSize: 0.030,
+                              ledRed: UIImage(contentsOfFile: dir.appendingPathComponent("led_red.png").path),
+                              ledGreen: UIImage(contentsOfFile: dir.appendingPathComponent("led_green.png").path),
+                              ledRect: CGRect(x: 1036.0 / 1195, y: 432.0 / 896, width: 48.0 / 1195, height: 48.0 / 896))
     }
 }
 
@@ -188,10 +196,30 @@ struct PhotoBootSequenceView: View {
             // L'image détourée garde l'ombre de la console au sol
             Image(uiImage: scene.front).resizable().interpolation(.high)
             buttonGlow(scene.ejectButton, color: Color(red: 0.25, green: 0.55, blue: 1), on: ejectLit, size: size)
-            buttonGlow(scene.powerButton, color: Color(red: 0.2, green: 1, blue: 0.55), on: powerLit, size: size)
+            if let red = scene.ledRed, let green = scene.ledGreen {
+                // Vraies photos du bouton : rouge en veille, puis vert à l'allumage
+                ledPatch(red, color: .red, size: size).opacity(powerLit ? 0 : 1)
+                ledPatch(green, color: .green, size: size).opacity(powerLit ? 1 : 0)
+            } else {
+                buttonGlow(scene.powerButton, color: Color(red: 0.2, green: 1, blue: 0.55), on: powerLit, size: size)
+            }
         }
         .frame(width: size.width, height: size.height)
         .offset(offset)
+    }
+
+    /// Vignette photo du bouton d'allumage, avec un léger halo de sa couleur
+    private func ledPatch(_ image: UIImage, color: Color, size: CGSize) -> some View {
+        let rect = CGRect(x: scene.ledRect.minX * size.width, y: scene.ledRect.minY * size.height,
+                          width: scene.ledRect.width * size.width, height: scene.ledRect.height * size.height)
+        return ZStack {
+            Image(uiImage: image).resizable().interpolation(.high).blur(radius: rect.width * 0.12).opacity(0.7)
+                .blendMode(.screen)
+            Image(uiImage: image).resizable().interpolation(.high)
+        }
+        .shadow(color: color.opacity(0.6), radius: rect.width * 0.18)
+        .frame(width: rect.width, height: rect.height)
+        .position(x: rect.midX, y: rect.midY)
     }
 
     /// Bouton de façade qui s'éclaire : halo coloré sur le pictogramme

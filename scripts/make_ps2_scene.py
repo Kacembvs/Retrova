@@ -64,3 +64,16 @@ front = erase_top_logo(Image.open(source / "front-closed.jpg").convert("RGB"))
 cutout(front).save(out / "front.png", optimize=True)
 cutout(Image.open(source / "top-tray-open.jpg")).save(out / "top_open.png", optimize=True)
 print("Vues PS2 prêtes :", sorted(p.name for p in out.iterdir()))
+
+# Bouton d'allumage allumé (photos de Kacem, même cadrage que la vue de face) : rouge en veille, vert allumé.
+# Seul le bouton est découpé, bords fondus, et posé par-dessus la vue de face (PhotoBootScene.powerPatch).
+from PIL import ImageDraw, ImageFilter
+LED_BOX = (1036, 432, 1084, 480)
+mask = Image.new("L", (LED_BOX[2] - LED_BOX[0], LED_BOX[3] - LED_BOX[1]), 0)
+ImageDraw.Draw(mask).rectangle((5, 5, mask.width - 6, mask.height - 6), fill=255)
+mask = mask.filter(ImageFilter.GaussianBlur(2.5))
+for colour in ("red", "green"):
+    patch = Image.open(source / f"front-led-{colour}.jpg").convert("RGB").crop(LED_BOX).convert("RGBA")
+    patch.putalpha(mask)
+    patch.save(out / f"led_{colour}.png", optimize=True)
+print("Bouton d'allumage : led_red.png, led_green.png")
