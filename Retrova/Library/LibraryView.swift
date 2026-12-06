@@ -32,7 +32,11 @@ struct LibraryView: View {
         NavigationStack(path: $router.path) {
             home
                 .navigationDestination(for: Console.self) { console in
-                    ConsoleBrowserView(model: router.browser(for: console))
+                    if theme == "linear" {
+                        LinearGameListView(model: router.browser(for: console))
+                    } else {
+                        ConsoleBrowserView(model: router.browser(for: console))
+                    }
                 }
         }
         .environmentObject(router)

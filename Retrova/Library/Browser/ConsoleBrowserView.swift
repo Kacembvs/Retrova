@@ -58,33 +58,11 @@ struct ConsoleBrowserView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
-        .confirmationDialog(conversionTitle, isPresented: Binding(
-            get: { model.pendingConversion != nil },
-            set: { if !$0 { model.pendingConversion = nil } }), titleVisibility: .visible) {
-            Button("Convertir et remplacer les originaux") { model.confirmConversion() }
-            Button("Annuler", role: .cancel) { model.pendingConversion = nil }
-        } message: {
-            Text("Chaque jeu est téléchargé, converti, contrôlé octet par octet, puis le .\(console.compressedFormat?.fileExtension ?? "chd") remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Mieux vaut être en Wi-Fi.")
-        }
-        .confirmationDialog(model.pendingDeletion.map { "Supprimer « \($0.title) » ?" } ?? "", isPresented: Binding(
-            get: { model.pendingDeletion != nil },
-            set: { if !$0 { model.pendingDeletion = nil } }), titleVisibility: .visible) {
-            Button("Supprimer", role: .destructive) { model.confirmDeletion() }
-            Button("Annuler", role: .cancel) { model.pendingDeletion = nil }
-        } message: {
-            Text(model.pendingDeletion?.isLinked == true
-                 ? "Le jeu est supprimé de ton dossier (pistes et disques compris). Dans iCloud Drive, il reste 30 jours dans « Supprimés récemment ». Tes sauvegardes et états sont gardés."
-                 : "Le jeu est supprimé de Rétrova. Tes sauvegardes et états sont gardés.")
-        }
+        .browserDialogs(model)
         .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: model.selecting)
         .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: model.keyboardOpen)
         .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: model.folder)
         .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: model.layout)
-    }
-
-    private var conversionTitle: String {
-        let count = model.pendingConversion?.count ?? 0
-        return "Convertir \(GameAccessibility.count(count)) en \(console.compressedFormat?.label ?? "CHD") ?"
     }
 
     /// Barre du mode sélection : tout cocher, nombre de jeux, convertir, annuler
@@ -341,8 +319,8 @@ struct ConsoleBrowserView: View {
     }
 }
 
-/// Appui long sur un jeu ou un dossier
-private struct EntryMenu: View {
+/// Appui long sur un jeu ou un dossier (liste classique et liste Linear)
+struct EntryMenu: View {
     let entry: ConsoleBrowserViewModel.Entry
     @ObservedObject var model: ConsoleBrowserViewModel
     @EnvironmentObject private var library: GameLibrary
@@ -420,4 +398,41 @@ struct ConsoleStatusChips: View {
             biosOK = !Storage.biosFiles(for: console).isEmpty
         }
     }
+}
+
+/// Confirmations de la page d'une console (conversion CHD / RVZ, suppression), communes aux deux styles de liste
+struct BrowserDialogs: ViewModifier {
+    @ObservedObject var model: ConsoleBrowserViewModel
+    private var console: Console { model.console }
+
+    private var conversionTitle: String {
+        let count = model.pendingConversion?.count ?? 0
+        return "Convertir \(GameAccessibility.count(count)) en \(console.compressedFormat?.label ?? "CHD") ?"
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog(conversionTitle, isPresented: Binding(
+            get: { model.pendingConversion != nil },
+            set: { if !$0 { model.pendingConversion = nil } }), titleVisibility: .visible) {
+            Button("Convertir et remplacer les originaux") { model.confirmConversion() }
+            Button("Annuler", role: .cancel) { model.pendingConversion = nil }
+        } message: {
+            Text("Chaque jeu est téléchargé, converti, contrôlé octet par octet, puis le .\(console.compressedFormat?.fileExtension ?? "chd") remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Mieux vaut être en Wi-Fi.")
+        }
+            .confirmationDialog(model.pendingDeletion.map { "Supprimer « \($0.title) » ?" } ?? "", isPresented: Binding(
+            get: { model.pendingDeletion != nil },
+            set: { if !$0 { model.pendingDeletion = nil } }), titleVisibility: .visible) {
+            Button("Supprimer", role: .destructive) { model.confirmDeletion() }
+            Button("Annuler", role: .cancel) { model.pendingDeletion = nil }
+        } message: {
+            Text(model.pendingDeletion?.isLinked == true
+                 ? "Le jeu est supprimé de ton dossier (pistes et disques compris). Dans iCloud Drive, il reste 30 jours dans « Supprimés récemment ». Tes sauvegardes et états sont gardés."
+                 : "Le jeu est supprimé de Rétrova. Tes sauvegardes et états sont gardés.")
+        }
+    }
+}
+
+extension View {
+    func browserDialogs(_ model: ConsoleBrowserViewModel) -> some View { modifier(BrowserDialogs(model: model)) }
 }

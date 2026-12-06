@@ -1,0 +1,488 @@
+import SwiftUI
+
+/// Fiche d'une console, reprise du thème Linear d'ES-DE (assets/systemart-esde/systems.json, licence MIT)
+struct SystemInfo: Decodable {
+    let name: String?
+    let manufacturer: String?
+    let year: String?
+    let releaseDate: String?
+    let hardware: String?
+    let description: String?
+    let color: String?
+
+    private static let all: [String: SystemInfo] = {
+        guard let url = Bundle.main.resourceURL?.appendingPathComponent("assets/systemart-esde/systems.json"),
+              let data = try? Data(contentsOf: url),
+              let decoded = try? JSONDecoder().decode([String: SystemInfo].self, from: data) else { return [:] }
+        return decoded
+    }()
+
+    static func of(_ console: Console) -> SystemInfo? {
+        let names = [console.folderName, console.rawValue] + console.folderAliases.sorted()
+        for name in names { if let info = all[name] ?? all[name.lowercased()] { return info } }
+        return nil
+    }
+}
+
+/// Liste des jeux d'une console façon ES-DE, thème Linear (variante Liste). Disposition reprise du thème
+/// (gamelist, paysage, fractions de l'écran) : nom de la console en haut à gauche, liste de titres à gauche
+/// (x 2 %, y 17,4 %, 37 % × 73,5 %, titre choisi en blanc avec un fin trait), image du jeu au centre (59,2 % ;
+/// 41,7 %), texte dessous (40,5 % ; 67,4 %), colonne d'informations à droite (centrée à 88 %, panneaux de
+/// 17 % × 8 %), logo de la console en filigrane en bas à droite, bandeau d'aides noir en bas.
+/// Téléphone debout : image et informations en haut, liste dessous.
+/// Même modèle que la liste classique (dossiers, recherche, favoris, manette) : seul l'affichage change.
+struct LinearGameListView: View {
+    @ObservedObject var model: ConsoleBrowserViewModel
+    @EnvironmentObject private var library: GameLibrary
+    @EnvironmentObject private var router: AppRouter
+    @ObservedObject private var stats = GameStatsStore.shared
+    @ObservedObject private var art = ConsoleArt.shared
+    @AppStorage(InterfacePreference.linearScheme) private var schemeName = "dark"
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var palette: LinearPalette { .named(schemeName) }
+    private var console: Console { model.console }
+    private var info: SystemInfo? { SystemInfo.of(console) }
+
+    /// Couleurs propres à la liste (colors.xml, Foncé)
+    private enum ListColor {
+        static let unselected = Color(white: 0x77 / 255)
+        static let folder = Color(white: 0xBB / 255)
+        static let panel = Color(white: 0x30 / 255)
+        static let label = Color(white: 0xAB / 255)
+    }
+
+    var body: some View {
+        let list = model.entries
+        return GeometryReader { geo in
+            let size = geo.size
+            let landscape = size.width > size.height
+            ZStack(alignment: .topLeading) {
+                palette.background.ignoresSafeArea()
+                if landscape { landscapeLayout(list, size: size) } else { portraitLayout(list, size: size) }
+                if model.keyboardOpen {
+                    ControllerKeyboardView(keyboard: model.keyboard, text: model.search,
+                                           placeholder: "Rechercher un jeu \(console.name)",
+                                           keyHeight: landscape ? 30 : 40) { model.tapKey(row: $0, column: $1) }
+                        .frame(maxWidth: landscape ? size.width * 0.55 : .infinity)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: landscape ? .bottomTrailing : .bottom)
+                        .padding(.bottom, helpHeight(size) + DS.Spacing.xs)
+                        .padding(.horizontal, DS.Spacing.sm)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                helpBar(size)
+            }
+        }
+        .ignoresSafeArea(edges: .bottom)
+        .toolbar(.hidden, for: .navigationBar)
+        .browserDialogs(model)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.keyboardOpen)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.folder)
+        .onAppear {
+            // Une seule colonne : haut/bas passent au titre suivant, même si la grille est choisie ailleurs
+            model.gridColumns = 1
+            art.load(console)
+            art.loadSystemArt(console)
+        }
+    }
+
+    // MARK: Paysage
+
+    private func landscapeLayout(_ list: [ConsoleBrowserViewModel.Entry], size: CGSize) -> some View {
+        let w = size.width, h = size.height
+        let focused = model.focusedGame(in: list)
+        return ZStack(alignment: .topLeading) {
+            header(size, landscape: true)
+                .frame(width: w * 0.6, alignment: .leading)
+                .position(x: w * 0.03 + w * 0.3, y: h * 0.075)
+            topRight(size)
+                .frame(width: w * 0.36, alignment: .trailing)
+                .position(x: w * 0.96 - w * 0.18, y: h * 0.075)
+            fadingLine(width: w * 0.36).position(x: w * 0.03 + w * 0.18, y: h * 0.155)
+            gameList(list, fontSize: max(13, h * 0.035), rowHeight: max(20, h * 0.035 * 1.5))
+                .frame(width: w * 0.37, height: h * 0.735)
+                .position(x: w * 0.02 + w * 0.185, y: h * 0.174 + h * 0.3675)
+            mediaView(list, focused: focused)
+                .frame(maxWidth: w * 0.377, maxHeight: h * 0.485)
+                .position(x: w * 0.592, y: h * 0.417)
+            descriptionView(focused, fontSize: max(11, h * 0.032))
+                .frame(width: w * 0.374, height: h * 0.268, alignment: .topLeading)
+                .position(x: w * 0.405 + w * 0.187, y: h * 0.674 + h * 0.134)
+            fadingLine(width: w * 0.17, centered: true).position(x: w * 0.88, y: h * 0.155)
+            metadataColumn(focused, size: size)
+                .frame(width: w * 0.17)
+                .position(x: w * 0.88, y: h * 0.174 + metadataHeight(size) / 2)
+            watermark(size).position(x: w * 0.88, y: h * 0.887)
+        }
+        .frame(width: w, height: h)
+    }
+
+    // MARK: Téléphone debout
+
+    private func portraitLayout(_ list: [ConsoleBrowserViewModel.Entry], size: CGSize) -> some View {
+        let w = size.width, h = size.height
+        let focused = model.focusedGame(in: list)
+        return VStack(alignment: .leading, spacing: DS.Spacing.sm) {
+            HStack(alignment: .top) {
+                header(size, landscape: false)
+                Spacer(minLength: DS.Spacing.sm)
+                topRight(size)
+            }
+            .padding(.horizontal, DS.Spacing.md)
+            .padding(.top, DS.Spacing.xs)
+            HStack(alignment: .top, spacing: DS.Spacing.md) {
+                mediaView(list, focused: focused)
+                    .frame(width: w * 0.4, height: h * 0.24)
+                metadataColumn(focused, size: size, compact: true)
+                    .frame(maxWidth: .infinity)
+            }
+            .padding(.horizontal, DS.Spacing.md)
+            fadingLine(width: w - DS.Spacing.md * 2).padding(.horizontal, DS.Spacing.md)
+            gameList(list, fontSize: 17, rowHeight: 34)
+                .padding(.horizontal, DS.Spacing.xs)
+                .padding(.bottom, helpHeight(size))
+        }
+        .frame(width: w, height: h, alignment: .top)
+    }
+
+    // MARK: En-tête
+
+    /// Nom de la console (ou du dossier ouvert), et dessous le dossier ou la recherche en cours
+    private func header(_ size: CGSize, landscape: Bool) -> some View {
+        let h = size.height
+        return HStack(alignment: .center, spacing: DS.Spacing.sm) {
+            Button { model.goBack() } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: landscape ? max(16, h * 0.04) : 20, weight: .light))
+                    .foregroundStyle(palette.primary)
+                    .frame(minWidth: 32, minHeight: 32)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Retour")
+            VStack(alignment: .leading, spacing: 2) {
+                Text(info?.name ?? console.name)
+                    .font(.system(size: landscape ? max(20, h * 0.05) : 26, weight: .light))
+                    .foregroundStyle(palette.primary)
+                    .lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                if model.searching && !model.keyboardOpen {
+                    searchField
+                } else if let subtitle {
+                    Text(subtitle)
+                        .font(.system(size: landscape ? max(12, h * 0.03) : 14, weight: .light))
+                        .foregroundStyle(palette.secondary)
+                        .lineLimit(1)
+                }
+            }
+        }
+    }
+
+    private var subtitle: String? {
+        if !model.query.isEmpty { return "Recherche : « \(model.query) »" }
+        if model.showsBreadcrumb, let last = model.trail.last { return last.displayName }
+        if let text = library.progressText { return text }
+        return [info?.manufacturer, info?.year].compactMap { $0 }.joined(separator: " · ").nilIfEmpty
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+            TextField("Rechercher", text: $model.search)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            if !model.search.isEmpty {
+                Button { model.search = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    .accessibilityLabel("Effacer la recherche")
+            }
+        }
+        .font(.subheadline)
+        .foregroundStyle(palette.primary)
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .background(ListColor.panel, in: RoundedRectangle(cornerRadius: 6))
+        .frame(maxWidth: 280)
+    }
+
+    /// En haut à droite : position dans la liste, recherche, options
+    private func topRight(_ size: CGSize) -> some View {
+        let list = model.entries
+        return HStack(spacing: DS.Spacing.sm) {
+            if library.isScanning || library.isImporting { ProgressView().controlSize(.small).tint(palette.primary) }
+            if !list.isEmpty {
+                Text("\(min(model.focus + 1, list.count)) / \(list.count)")
+                    .font(.system(size: max(12, min(size.width, size.height) * 0.032), weight: .light))
+                    .foregroundStyle(palette.primary)
+                    .monospacedDigit()
+            }
+            Button { model.toggleSearch() } label: { Image(systemName: "magnifyingglass") }
+                .accessibilityLabel("Rechercher")
+            optionsMenu
+        }
+        .font(.system(size: 17, weight: .light))
+        .foregroundStyle(palette.primary)
+        .buttonStyle(.plain)
+    }
+
+    private var optionsMenu: some View {
+        Menu {
+            Picker("Affichage", selection: $model.scope) {
+                Label("Par dossiers", systemImage: "folder").tag(LibraryScope.folders)
+                Label("Tous les jeux (A→Z)", systemImage: "textformat").tag(LibraryScope.all)
+            }
+            Divider()
+            Button { router.importRequest = .init(console: console, folder: true) } label: {
+                Label("Ajouter un dossier de jeux", systemImage: "folder.badge.plus")
+            }
+            Button { library.refresh(full: true) } label: { Label("Actualiser la liste", systemImage: "arrow.clockwise") }
+            if let format = console.compressedFormat {
+                Section("Format \(format.label) (gain de place)") {
+                    Button { model.startSelecting() } label: { Label("Choisir des jeux à convertir…", systemImage: "checklist") }
+                    Button { model.requestConversion(model.convertibleInScope) } label: {
+                        Label(model.folder == nil ? "Convertir toute la \(console.shortName)" : "Convertir ce dossier",
+                              systemImage: "arrow.down.right.and.arrow.up.left")
+                    }
+                }
+            }
+            if console.core?.runsInPS2Kit == true {
+                Button { router.launch(.ps2SystemMenu) } label: { Label("Menu de la console PS2", systemImage: "playstation.logo") }
+            }
+            Button { router.openSettings(.console(console)) } label: { Label("Réglages de la \(console.shortName)", systemImage: "slider.horizontal.3") }
+            Button { router.openSettings() } label: { Label("Réglages", systemImage: "gearshape") }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("Options")
+    }
+
+    /// Fine ligne qui s'efface vers la droite (ou des deux côtés)
+    private func fadingLine(width: CGFloat, centered: Bool = false) -> some View {
+        Rectangle()
+            .fill(palette.primary)
+            .frame(width: width, height: 1.5)
+            .mask(LinearGradient(stops: centered
+                                 ? [.init(color: .clear, location: 0), .init(color: .black, location: 0.25),
+                                    .init(color: .black, location: 0.75), .init(color: .clear, location: 1)]
+                                 : [.init(color: .black, location: 0), .init(color: .black, location: 0.75),
+                                    .init(color: .clear, location: 1)],
+                                 startPoint: .leading, endPoint: .trailing))
+            .accessibilityHidden(true)
+    }
+
+    // MARK: Liste des titres
+
+    private func gameList(_ list: [ConsoleBrowserViewModel.Entry], fontSize: CGFloat, rowHeight: CGFloat) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView(showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { index, entry in
+                        row(entry, focused: index == model.focus, fontSize: fontSize)
+                            .frame(height: rowHeight)
+                            .contentShape(Rectangle())
+                            .id(entry.id)
+                            .onTapGesture { model.tap(index, in: list) }
+                            .contextMenu { EntryMenu(entry: entry, model: model) }
+                    }
+                }
+            }
+            .refreshable { await library.refreshFully() }
+            .onAppear { if model.focus < list.count { proxy.scrollTo(list[model.focus].id, anchor: .center) } }
+            .onChange(of: model.focus) { index in
+                guard index < list.count else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { proxy.scrollTo(list[index].id, anchor: .center) }
+            }
+            .overlay {
+                if list.isEmpty {
+                    Text(model.allGames.isEmpty ? "Aucun jeu \(console.name) pour l'instant" : "Aucun jeu ne correspond")
+                        .font(.system(size: fontSize, weight: .light))
+                        .foregroundStyle(palette.secondary)
+                }
+            }
+        }
+    }
+
+    private func row(_ entry: ConsoleBrowserViewModel.Entry, focused: Bool, fontSize: CGFloat) -> some View {
+        HStack(spacing: 8) {
+            // Sélecteur : fin trait blanc devant le titre choisi
+            Rectangle()
+                .fill(focused ? palette.primary : .clear)
+                .frame(width: 3)
+                .padding(.vertical, 4)
+            switch entry {
+            case .folder(let node):
+                Image(systemName: "folder").font(.system(size: fontSize * 0.85, weight: .light))
+                Text(node.displayName).lineLimit(1)
+                Spacer(minLength: 4)
+                Text("\(node.gameCount)").monospacedDigit().opacity(0.8)
+            case .game(let game):
+                if let checked = model.checkState(game) {
+                    Image(systemName: checked ? "checkmark.circle.fill" : "circle")
+                }
+                Text(game.title).lineLimit(1)
+                Spacer(minLength: 4)
+                if stats.stat(game).favorite {
+                    Image(systemName: "star.fill").font(.system(size: fontSize * 0.7)).accessibilityLabel("Favori")
+                }
+                if game.inCloud {
+                    Image(systemName: "icloud").font(.system(size: fontSize * 0.7)).accessibilityLabel("Dans iCloud")
+                }
+            }
+        }
+        .font(.system(size: fontSize, weight: focused ? .regular : .light))
+        .foregroundStyle(focused ? palette.primary : (entry.isFolder ? ListColor.folder : ListColor.unselected))
+        .padding(.trailing, 6)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(focused ? [.isButton, .isSelected] : .isButton)
+    }
+
+    // MARK: Image, texte et informations du jeu choisi
+
+    @ViewBuilder
+    private func mediaView(_ list: [ConsoleBrowserViewModel.Entry], focused: Game?) -> some View {
+        if let game = focused {
+            Color.clear
+                .aspectRatio(DS.Size.coverAspect, contentMode: .fit)
+                .overlay { CoverArtwork(game: game, cornerRadius: 6) }
+                .shadow(color: .black.opacity(0.45), radius: 14, y: 8)
+                .id(game.id)
+                .transition(.opacity)
+                .onTapGesture { router.launch(game) }
+                .accessibilityLabel("Jouer à \(game.title)")
+                .accessibilityAddTraits(.isButton)
+        } else if model.focus < list.count, case .folder(let node) = list[model.focus] {
+            VStack(spacing: 8) {
+                Image(systemName: "folder.fill").font(.system(size: 64, weight: .ultraLight))
+                Text(node.displayName).font(.system(size: 18, weight: .light)).lineLimit(2).multilineTextAlignment(.center)
+                Text("\(node.gameCount) jeu\(node.gameCount > 1 ? "x" : "")").font(.system(size: 14, weight: .light))
+                    .foregroundStyle(palette.secondary)
+            }
+            .foregroundStyle(palette.primary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            systemArtFallback
+        }
+    }
+
+    @ViewBuilder
+    private var systemArtFallback: some View {
+        if let image = art.systemArt[console] {
+            Image(uiImage: image).resizable().aspectRatio(contentMode: .fit).padding(20)
+        } else {
+            ConsoleEmblem(console: console, height: 40, alignment: .center)
+        }
+    }
+
+    /// Sous l'image : la description de la console (les fiches des jeux viendront avec ScreenScraper)
+    private func descriptionView(_ game: Game?, fontSize: CGFloat) -> some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 6) {
+                if let game {
+                    Text(game.title)
+                        .font(.system(size: fontSize * 1.1, weight: .regular))
+                        .foregroundStyle(palette.primary)
+                        .lineLimit(2)
+                }
+                if let description = info?.description {
+                    Text(description)
+                        .font(.system(size: fontSize, weight: .light))
+                        .lineSpacing(fontSize * 0.2)
+                        .foregroundStyle(palette.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func metadataHeight(_ size: CGSize) -> CGFloat { size.height * (0.08 * 6 + 0.003 * 5) }
+
+    /// Colonne d'informations : un panneau par information, étiquette grise au-dessus de la valeur
+    private func metadataColumn(_ game: Game?, size: CGSize, compact: Bool = false) -> some View {
+        let h = size.height
+        let panelHeight = compact ? 40 : h * 0.08
+        let labelSize = compact ? 11 : max(10, h * 0.03 * 0.85)
+        let valueSize = compact ? 13 : max(11, h * 0.03)
+        let stat = game.map { stats.stat($0) }
+        let items: [(String, String)] = [
+            ("Format", game?.format ?? " "),
+            ("Taille", game.map { $0.size > 0 ? ByteCountFormatter.string(fromByteCount: $0.size, countStyle: .file) : "—" } ?? " "),
+            ("Emplacement", game.map { $0.inCloud ? "iCloud" : ($0.isLinked ? "Mes dossiers" : "Rétrova") } ?? " "),
+            ("Favori", stat.map { $0.favorite ? "Oui" : "Non" } ?? " "),
+            ("Dernière partie", stat?.lastPlayed.map { Self.dateFormatter.string(from: $0) } ?? (game == nil ? " " : "Jamais")),
+            ("Temps de jeu", stat.map { $0.playSeconds > 0 ? GameStatsStore.format($0.playSeconds) : "—" } ?? " ")
+        ]
+        return VStack(spacing: compact ? 3 : h * 0.003) {
+            ForEach(items, id: \.0) { label, value in
+                VStack(spacing: compact ? 1 : h * 0.006) {
+                    Text(label).font(.system(size: labelSize, weight: .light)).foregroundStyle(ListColor.label)
+                    Text(value).font(.system(size: valueSize, weight: .light)).foregroundStyle(palette.primary)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                }
+                .frame(maxWidth: .infinity)
+                .frame(height: panelHeight)
+                .background(ListColor.panel)
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private static let dateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "fr_FR")
+        f.dateStyle = .short
+        f.timeStyle = .none
+        return f
+    }()
+
+    /// Logo de la console en filigrane, en bas à droite
+    private func watermark(_ size: CGSize) -> some View {
+        ConsoleEmblem(console: console, height: size.height * 0.07, alignment: .center)
+            .frame(maxWidth: size.width * 0.145)
+            .opacity(0.3)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    // MARK: Bandeau d'aides
+
+    private func helpHeight(_ size: CGSize) -> CGFloat { max(40, min(size.width, size.height) * 0.06) }
+
+    private func helpBar(_ size: CGSize) -> some View {
+        let height = helpHeight(size)
+        let focusedGame = model.focusedGame(in: model.entries)
+        return VStack(spacing: 0) {
+            Spacer()
+            HStack(spacing: DS.Spacing.lg) {
+                helpEntry("a.circle.fill", "Jouer") {
+                    let list = model.entries
+                    if model.focus < list.count { model.activate(list[model.focus]) }
+                }
+                helpEntry("b.circle.fill", "Retour") { model.goBack() }
+                helpEntry("x.circle.fill", "Favori") { if let game = focusedGame { model.toggleFavorite(game) } }
+                helpEntry("magnifyingglass.circle.fill", "Rechercher") { model.toggleSearch() }
+            }
+            .font(.system(size: max(13, height * 0.36), weight: .light))
+            .foregroundStyle(palette.primary)
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .padding(.bottom, safeBottom)
+            .background(palette.helpPanel)
+        }
+    }
+
+    private var safeBottom: CGFloat {
+        (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first?.safeAreaInsets.bottom ?? 0
+    }
+
+    private func helpEntry(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) { Image(systemName: symbol); Text(label) }
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private extension ConsoleBrowserViewModel.Entry {
+    var isFolder: Bool { if case .folder = self { return true } else { return false } }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}
