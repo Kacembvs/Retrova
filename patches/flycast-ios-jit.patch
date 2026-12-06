@@ -59,7 +59,7 @@ diff --git a/core/linux/posix_vmem.cpp b/core/linux/posix_vmem.cpp
 index 2d42410..9e74541 100644
 --- a/core/linux/posix_vmem.cpp
 +++ b/core/linux/posix_vmem.cpp
-@@ -286,6 +286,150 @@ void release_jit_block(void *code_area, size_t size)
+@@ -286,6 +286,180 @@ void release_jit_block(void *code_area, size_t size)
  	munmap(code_area, size);
  }
  
@@ -119,11 +119,41 @@ index 2d42410..9e74541 100644
 +static JitRegion jitRegions[8];
 +static std::mutex jitRegionsMutex;
 +
++// Rétrova : zone de code réservée au démarrage, dans le bas de la mémoire (RetrovaCore.m). Sur les iPhone
++// à TXM, une zone JIT placée haut est préparée par le débogueur mais ne s'exécute pas. Les blocs y sont
++// posés à la suite ; sans réserve (ou pleine), le débogueur choisit l'adresse comme avant.
++static uintptr_t reservedNext, reservedEnd;
++static bool reservedLoaded;
++
++static void *takeReservedRx(size_t size)
++{
++	if (!reservedLoaded)
++	{
++		reservedLoaded = true;
++		const char *region = getenv("RETROVA_FLYCAST_CODE_REGION");
++		const char *length = getenv("RETROVA_FLYCAST_CODE_SIZE");
++		if (region != nullptr && length != nullptr)
++		{
++			reservedNext = (uintptr_t)strtoull(region, nullptr, 16);
++			reservedEnd = reservedNext + (uintptr_t)strtoull(length, nullptr, 16);
++		}
++	}
++	const uintptr_t page = 0x4000;
++	const uintptr_t rounded = ((uintptr_t)size + page - 1) & ~(page - 1);
++	if (reservedNext == 0 || reservedNext + rounded > reservedEnd)
++		return nullptr;
++	void *rx = mmap((void *)reservedNext, size, PROT_READ | PROT_EXEC, MAP_PRIVATE | MAP_ANON | MAP_FIXED, -1, 0);
++	if (rx == MAP_FAILED)
++		return nullptr;
++	reservedNext += rounded;
++	return rx;
++}
++
 +static void *allocateRx(size_t size)
 +{
 +	if (useTxmJit())
 +	{
-+		void *rx = retrova_jit26_prepare_region(nullptr, size);
++		void *rx = retrova_jit26_prepare_region(takeReservedRx(size), size);
 +		if (rx == nullptr || (uintptr_t)rx == 0xE0000069)
 +		{
 +			ERROR_LOG(DYNAREC, "Retrova JIT: the debugger did not prepare a JIT region (is StikDebug using universal.js?)");
@@ -210,7 +240,7 @@ index 2d42410..9e74541 100644
  // Use two addr spaces: need to remap something twice, therefore use allocate_shared_filemem()
  bool prepare_jit_block(void *code_area, size_t size, void **code_area_rw, ptrdiff_t *rx_offset)
  {
-@@ -322,6 +466,7 @@ void release_jit_block(void *code_area1, void *code_area2, size_t size)
+@@ -322,6 +496,7 @@ void release_jit_block(void *code_area1, void *code_area2, size_t size)
  	// keep code_area1 (RX) mapped since it's statically allocated
  	munmap(code_area2, size);
  }

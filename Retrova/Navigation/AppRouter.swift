@@ -26,9 +26,9 @@ final class AppRouter: ObservableObject {
         let game: Game?
     }
 
-    /// Moteurs lourds à JIT : chacun prépare la mémoire, le JIT et ses gestionnaires de fautes à sa façon,
-    /// pour tout le processus. Un seul par session : passer à un autre demande de redémarrer Rétrova
-    /// (le jeu choisi se relance alors tout seul).
+    /// Moteurs lourds à JIT (PS2 ; GameCube et Wii ; Dreamcast, Naomi et Atomiswave). Ils se succèdent dans
+    /// la même session : chacun a sa zone de code réservée au démarrage de Rétrova, et les gestionnaires de
+    /// fautes d'un moteur sont rendus à l'arrêt de sa partie. Aucun redémarrage de l'app.
     enum HeavyEngine: String {
         case ps2, dolphin, flycast
 
@@ -47,8 +47,11 @@ final class AppRouter: ObservableObject {
         let from: Console
     }
 
-    /// Premier moteur lourd lancé dans ce processus (et sa console, pour le message)
-    private var sessionEngine: (engine: HeavyEngine, console: Console)?
+    /// Moteurs lourds déjà démarrés dans ce processus. La PS2 garde sa zone de code préparée : elle n'a plus
+    /// besoin du script pour relancer une partie (ARMSX2 le détache exprès). Dolphin et Flycast préparent
+    /// leur zone à chaque partie : il leur faut le script à chaque lancement.
+    private var startedEngines: Set<HeavyEngine> = []
+    /// Ancien chemin de secours (redémarrer l'app) : plus déclenché, gardé pour l'écran existant
     @Published private(set) var restartRequest: RestartRequest?
     private static let pendingLaunchKey = "retrova.pendingLaunch"
 
@@ -200,18 +203,16 @@ final class AppRouter: ObservableObject {
             library.lastImportMessage = "La PlayStation 2 a besoin du BIOS de ta console (fichier scph….bin de 4 Mo). Touche la pastille « BIOS manquant » de l'écran PlayStation 2 et choisis le fichier ou le dossier qui le contient : Rétrova le reconnaît et le range tout seul."
             return
         }
-        if let engine = HeavyEngine(console: game.console), let session = sessionEngine, session.engine != engine {
-            BuiltInJIT.trace("Changement de moteur lourd (\(session.engine.rawValue) → \(engine.rawValue)) : redémarrage proposé")
-            restartRequest = RestartRequest(game: game, from: session.console)
-            return
-        }
         refreshJIT()
         // JIT utilisable maintenant (script encore actif) : sinon on le (ré)active, puis le jeu se lance
         if game.console.needsJIT {
-            // Moteur déjà démarré dans cette session : il garde sa zone de code, le script n'est plus utile
-            // (ARMSX2 le détache exprès : rattaché, chaque faute mémoire passerait par lui et la PS2 se figerait)
-            let engineReady = sessionEngine != nil && sessionEngine?.engine == HeavyEngine(console: game.console)
-            let responds = engineReady ? RetrovaIsJITEnabled() : RetrovaJITScriptResponds()
+            // PS2 déjà démarrée : sa zone de code reste préparée, le script n'est plus utile. S'il a été
+            // rattaché entre-temps (GameCube, Dreamcast…), on le détache : rattaché, chaque faute mémoire
+            // passerait par lui et la PS2 se figerait. Autres moteurs : le script doit répondre maintenant,
+            // sinon on le rattache (fenêtre d'attente, l'app reste ouverte).
+            let ps2Ready = HeavyEngine(console: game.console) == .ps2 && startedEngines.contains(.ps2)
+            if ps2Ready, RetrovaJITDetachScript() { BuiltInJIT.trace("Script JIT détaché avant la reprise de la PS2") }
+            let responds = ps2Ready ? RetrovaIsJITEnabled() : RetrovaJITScriptResponds()
             BuiltInJIT.trace("Lancement \(game.console.rawValue) « \(game.title) » : JIT \(responds ? "prêt" : "à activer")")
             guard responds else { activateJIT(then: game); return }
         }
@@ -220,9 +221,9 @@ final class AppRouter: ObservableObject {
         Task {
             // Source liée : téléchargement iCloud et extraction éventuels avant de lancer
             if let ready = await library.prepareForLaunch(game) {
-                if sessionEngine == nil, let engine = HeavyEngine(console: ready.console) {
-                    sessionEngine = (engine, ready.console)
-                    if engine != .ps2 { RetrovaReleasePS2CodeRegion() }
+                if let engine = HeavyEngine(console: ready.console), !startedEngines.contains(engine) {
+                    startedEngines.insert(engine)
+                    BuiltInJIT.trace("Moteur \(engine.rawValue) démarré (déjà actifs : \(startedEngines.map(\.rawValue).sorted().joined(separator: ", ")))")
                 }
                 playing = ready
             }
@@ -262,7 +263,7 @@ final class AppRouter: ObservableObject {
         UserDefaults.standard.synchronize()
         BuiltInJIT.trace("Redémarrage pour lancer « \(request.game.title) »")
         // Laisse le journal s'écrire avant de quitter
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { exit(0) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { _exit(0) }
     }
 
     func cancelRestart() { restartRequest = nil }

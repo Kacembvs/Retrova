@@ -36,43 +36,54 @@ BOOL RetrovaIsJITEnabled(void)
     return (flags & RETROVA_CS_DEBUGGED) != 0;
 }
 
-// Zone de code de la PS2 réservée dès le démarrage, dans le bas de la mémoire. Sur iPhone avec TXM, une zone
-// JIT placée haut (0x70xxxxxxxx) est préparée par le script mais ne s'exécute pas (test d'ARMSX2 en échec,
-// mode lent) ; au moment où la PS2 démarre, le bas de la mémoire est souvent trop morcelé pour ses 305 Mo.
-// La réserve (sans accès, aucune mémoire réelle consommée) est transmise à ARMSX2 par l'environnement.
-static const size_t kRetrovaPS2CodeReserve = 0x14000000;          // 320 Mo (ARMSX2 en demande 0x13100000)
+// Zones de code JIT réservées dès le démarrage, dans le bas de la mémoire, une par moteur lourd.
+// Sur iPhone avec TXM, une zone JIT placée haut (0x70xxxxxxxx) est préparée par le script mais ne s'exécute
+// pas (journaux du 6 déc. : test d'ARMSX2 en échec, mode lent) ; au moment où un moteur démarre, le bas de la
+// mémoire est souvent trop morcelé. Chaque réserve (sans accès, aucune mémoire réelle consommée) est
+// transmise au moteur par l'environnement ; il s'y installe (MAP_FIXED). Les moteurs peuvent ainsi se
+// succéder dans la même session, sans redémarrer Rétrova.
+typedef struct {
+    const char *name;        // préfixe des variables d'environnement (RETROVA_<name>_CODE_REGION / _SIZE)
+    size_t size;
+    void *address;
+} RetrovaCodeReserve;
+
+static RetrovaCodeReserve gCodeReserves[] = {
+    { "PS2",      0x14000000, NULL },   // ARMSX2 : 320 Mo (il en demande 0x13100000)
+    { "DOLPHIN",  0x20000000, NULL },   // Dolphin (GameCube, Wii) : 512 Mo
+    { "FLYCAST",  0x02000000, NULL },   // Flycast (Dreamcast, Naomi, Atomiswave) : 32 Mo pour ses blocs
+};
 static const uintptr_t kRetrovaLowMemoryLimit = 0x1000000000ull;  // 64 Go
-static void *gPS2CodeReserve = NULL;
 
 __attribute__((constructor))
-static void RetrovaReservePS2CodeRegion(void)
+static void RetrovaReserveCodeRegions(void)
 {
-    void *reserve = mmap(NULL, kRetrovaPS2CodeReserve, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0);
-    if (reserve == MAP_FAILED) return;
-    if ((uintptr_t)reserve + kRetrovaPS2CodeReserve > kRetrovaLowMemoryLimit) {
-        munmap(reserve, kRetrovaPS2CodeReserve);
-        return;
+    for (size_t i = 0; i < sizeof(gCodeReserves) / sizeof(gCodeReserves[0]); i++) {
+        RetrovaCodeReserve *reserve = &gCodeReserves[i];
+        void *address = mmap(NULL, reserve->size, PROT_NONE, MAP_ANON | MAP_PRIVATE, -1, 0);
+        if (address == MAP_FAILED) continue;
+        if ((uintptr_t)address + reserve->size > kRetrovaLowMemoryLimit) {
+            munmap(address, reserve->size);
+            continue;
+        }
+        reserve->address = address;
+        char key[64], value[32];
+        snprintf(key, sizeof(key), "RETROVA_%s_CODE_REGION", reserve->name);
+        snprintf(value, sizeof(value), "%lx", (unsigned long)(uintptr_t)address);
+        setenv(key, value, 1);
+        snprintf(key, sizeof(key), "RETROVA_%s_CODE_SIZE", reserve->name);
+        snprintf(value, sizeof(value), "%lx", (unsigned long)reserve->size);
+        setenv(key, value, 1);
     }
-    gPS2CodeReserve = reserve;
-    char address[32], size[32];
-    snprintf(address, sizeof(address), "%lx", (unsigned long)(uintptr_t)reserve);
-    snprintf(size, sizeof(size), "%lx", (unsigned long)kRetrovaPS2CodeReserve);
-    setenv("RETROVA_PS2_CODE_REGION", address, 1);
-    setenv("RETROVA_PS2_CODE_SIZE", size, 1);
 }
 
-void RetrovaReleasePS2CodeRegion(void)
+NSString *RetrovaCodeRegionsDescription(void)
 {
-    // Session sans PS2 (un seul moteur lourd par session) : la place revient aux autres moteurs
-    if (gPS2CodeReserve == NULL || getenv("RETROVA_PS2_CODE_REGION") == NULL) return;
-    unsetenv("RETROVA_PS2_CODE_REGION");
-    munmap(gPS2CodeReserve, kRetrovaPS2CodeReserve);
-    gPS2CodeReserve = NULL;
-}
-
-NSString *RetrovaPS2CodeRegionDescription(void)
-{
-    return gPS2CodeReserve ? [NSString stringWithFormat:@"%p", gPS2CodeReserve] : @"aucune";
+    NSMutableArray *parts = [NSMutableArray array];
+    for (size_t i = 0; i < sizeof(gCodeReserves) / sizeof(gCodeReserves[0]); i++)
+        [parts addObject:[NSString stringWithFormat:@"%s %@", gCodeReserves[i].name,
+                          gCodeReserves[i].address ? [NSString stringWithFormat:@"%p", gCodeReserves[i].address] : @"aucune"]];
+    return [parts componentsJoinedByString:@", "];
 }
 
 // Lecture des autorisations de signature du processus (interface interne de Security.framework)
@@ -168,6 +179,31 @@ BOOL RetrovaJITScriptResponds(void)
     void *region = probePrepareRegion(NULL, 0x4000);
     sigaction(SIGTRAP, &old, NULL);
     return !gTrapHit && region != NULL && (uintptr_t)region != 0xE0000069;
+}
+
+__attribute__((noinline, naked)) static void detachJITScript(void)
+{
+    __asm__("mov x16, #0 \n"
+            "brk #0xf00d \n"
+            "ret");
+}
+
+BOOL RetrovaJITDetachScript(void)
+{
+    // Convention de universal.js : x16 = 0 détache le script (comme le fait ARMSX2 après sa préparation).
+    // La PS2 l'exige : script rattaché, chaque faute mémoire de son recompilateur passerait par le
+    // débogueur et le jeu se figerait. Uniquement si le script répond (sinon le brk planterait).
+    if (RetrovaIOSMajorVersion() < 26 || !RetrovaJITScriptResponds()) return NO;
+    struct sigaction sa, old;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_sigaction = probeTrapHandler;
+    sa.sa_flags = SA_SIGINFO;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGTRAP, &sa, &old);
+    gTrapHit = 0;
+    detachJITScript();
+    sigaction(SIGTRAP, &old, NULL);
+    return !gTrapHit;
 }
 
 RetrovaJITScriptStatus RetrovaCheckJITScript(void)
@@ -330,6 +366,29 @@ static void crashHandler(int sig, siginfo_t *info, void *context)
     }
     signal(sig, SIG_DFL);
     raise(sig);
+}
+
+// Gestionnaires de signaux en place avant une partie libretro : rendus à l'arrêt de la partie. Sinon ceux
+// de Rétrova (ou de Flycast, qui a installé les siens par-dessus) restent actifs pour tout le processus et
+// interceptent les fautes volontaires du moteur suivant (Dolphin, ARMSX2) : plantage ou jeu figé.
+static const int kSavedSignals[] = { SIGSEGV, SIGBUS, SIGILL, SIGTRAP, SIGABRT, SIGFPE };
+static struct sigaction gSavedSignalActions[sizeof(kSavedSignals) / sizeof(kSavedSignals[0])];
+static BOOL gSignalActionsSaved;
+
+static void saveSignalActions(void)
+{
+    if (gSignalActionsSaved) return;  // déjà retenus pour la partie en cours
+    for (size_t i = 0; i < sizeof(kSavedSignals) / sizeof(kSavedSignals[0]); i++)
+        sigaction(kSavedSignals[i], NULL, &gSavedSignalActions[i]);
+    gSignalActionsSaved = YES;
+}
+
+static void restoreSignalActions(void)
+{
+    if (!gSignalActionsSaved) return;
+    for (size_t i = 0; i < sizeof(kSavedSignals) / sizeof(kSavedSignals[0]); i++)
+        sigaction(kSavedSignals[i], &gSavedSignalActions[i], NULL);
+    gSignalActionsSaved = NO;
 }
 
 static void installCrashLogger(void)
@@ -541,8 +600,41 @@ static void startRunWatchdog(void)
     });
 }
 
+// Ports d'exception EXC_BAD_ACCESS en place avant le pont (ceux du débogueur ou du système) : rendus à
+// l'arrêt de la partie Flycast, pour que le moteur suivant (Dolphin, ARMSX2) reçoive ses fautes normalement.
+static exception_mask_t gSavedExcMasks[EXC_TYPES_COUNT];
+static mach_port_t gSavedExcPorts[EXC_TYPES_COUNT];
+static exception_behavior_t gSavedExcBehaviors[EXC_TYPES_COUNT];
+static thread_state_flavor_t gSavedExcFlavors[EXC_TYPES_COUNT];
+static mach_msg_type_number_t gSavedExcCount;
+static BOOL gMachBridgeActive;
+
+static void removeMachFaultBridge(void)
+{
+    if (!gMachBridgeActive) return;
+    gMachBridgeActive = NO;
+    // Aucun port retenu (personne avant nous) : on rend EXC_BAD_ACCESS au comportement par défaut
+    kern_return_t kr = task_set_exception_ports(mach_task_self(), EXC_MASK_BAD_ACCESS, MACH_PORT_NULL,
+                                                EXCEPTION_DEFAULT, THREAD_STATE_NONE);
+    for (mach_msg_type_number_t i = 0; i < gSavedExcCount; i++) {
+        if (!MACH_PORT_VALID(gSavedExcPorts[i])) continue;
+        kr = task_set_exception_ports(mach_task_self(), gSavedExcMasks[i], gSavedExcPorts[i],
+                                      gSavedExcBehaviors[i], gSavedExcFlavors[i]);
+        mach_port_deallocate(mach_task_self(), gSavedExcPorts[i]);
+    }
+    gSavedExcCount = 0;
+    retrovaLog("Pont Mach des fautes mémoire retiré (ports précédents rendus : %d)", kr);
+}
+
 static void installMachFaultBridge(void)
 {
+    if (!gMachBridgeActive) {
+        gSavedExcCount = EXC_TYPES_COUNT;
+        if (task_get_exception_ports(mach_task_self(), EXC_MASK_BAD_ACCESS, gSavedExcMasks, &gSavedExcCount,
+                                     gSavedExcPorts, gSavedExcBehaviors, gSavedExcFlavors) != KERN_SUCCESS)
+            gSavedExcCount = 0;
+        gMachBridgeActive = YES;
+    }
     if (gExcPort == MACH_PORT_NULL) {
         mach_port_t port;
         if (mach_port_allocate(mach_task_self(), MACH_PORT_RIGHT_RECEIVE, &port) != KERN_SUCCESS
@@ -1557,6 +1649,7 @@ static bool environment(unsigned cmd, void *data)
     RetrovaResetInput();
     ringReset();
 
+    saveSignalActions();
     installCrashLogger();
     resetOptions();
     gCore.set_environment(environment);
@@ -1863,6 +1956,9 @@ static bool environment(unsigned cmd, void *data)
     if (gHW.context_destroy) gHW.context_destroy();
     gCore.unload_game();
     gCore.deinit();
+    // Le processus redevient neutre pour le moteur suivant : fautes mémoire et signaux
+    removeMachFaultBridge();
+    restoreSignalActions();
     self.gameLoaded = NO;
     self.running = NO;
     if (gFBO) {

@@ -95,11 +95,27 @@ if "Rétrova : taille de zone JIT adaptée" not in text:
   u8* rx_ptr = nullptr;
   vm_address_t rw_region = 0;
   kern_return_t retval = KERN_NO_SPACE;
+  // Zone réservée par Rétrova dès son démarrage, dans le bas de la mémoire (RetrovaCore.m) : sur les
+  // iPhone à TXM, une zone JIT placée haut est préparée mais ne s'exécute pas. Utilisée une seule fois.
+  uintptr_t reserved = 0;
+  size_t reserved_size = 0;
+  if (const char* region = std::getenv("RETROVA_DOLPHIN_CODE_REGION"))
+  {
+    reserved = static_cast<uintptr_t>(std::strtoull(region, nullptr, 16));
+    if (const char* length = std::getenv("RETROVA_DOLPHIN_CODE_SIZE"))
+      reserved_size = static_cast<size_t>(std::strtoull(length, nullptr, 16));
+    unsetenv("RETROVA_DOLPHIN_CODE_REGION");
+  }
   for (; size >= MIN_EXECUTABLE_REGION_SIZE; size /= 2)
   {
-    // Adresse basse d'abord (sous 64 Go) : plus haut, l'exécution TXM échoue (constaté avec ARMSX2)
     void* mapped = MAP_FAILED;
-    for (uintptr_t hint = 0x140000000ull; hint + size <= 0x1000000000ull; hint += 0x40000000ull)
+    if (reserved != 0 && size <= reserved_size)
+    {
+      mapped = mmap(reinterpret_cast<void*>(reserved), size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE | MAP_FIXED, -1, 0);
+      reserved = 0;
+    }
+    // Sinon, adresse basse d'abord (sous 64 Go), puis n'importe où
+    for (uintptr_t hint = 0x140000000ull; mapped == MAP_FAILED && hint + size <= 0x1000000000ull; hint += 0x40000000ull)
     {
       void* candidate = mmap(reinterpret_cast<void*>(hint), size, PROT_READ | PROT_EXEC, MAP_ANON | MAP_PRIVATE, -1, 0);
       if (candidate == MAP_FAILED)
@@ -139,11 +155,11 @@ if "Rétrova : taille de zone JIT adaptée" not in text:
     PanicAlertFmt("AllocateExecutableMemoryRegion failed! no room for the JIT region (last vm_remap {0:#x})", retval);
     return;
   }
-  std::fprintf(stderr, "Rétrova GC: zone JIT de %zu Mo\\n", size / (1024 * 1024));
+  std::fprintf(stderr, "Rétrova GC: zone JIT de %zu Mo à %p\\n", size / (1024 * 1024), static_cast<void*>(rx_ptr));
 
 """
     text = text[:start] + new + text[end:]
     if "#include <cstdio>" not in text:
-        text = text.replace("#include ", "#include <cstdio>\n#include ", 1)
+        text = text.replace("#include ", "#include <cstdio>\n#include <cstdlib>\n#include ", 1)
     txm.write_text(text)
     print("MemoryUtil_iOS_LuckTXM.cpp : taille de zone JIT adaptée")
