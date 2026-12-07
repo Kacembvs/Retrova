@@ -198,7 +198,15 @@ final class GameMetadataStore: ObservableObject {
         return names
     }
 
-    private func indexKey(_ game: Game) -> String { game.console.folderName + "/" + Self.baseName(for: game) + ".json" }
+    /// Nom de la fiche de chaque jeu, calculé une seule fois par jeu
+    private var indexKeys: [String: String] = [:]
+
+    private func indexKey(_ game: Game) -> String {
+        if let known = indexKeys[game.key] { return known }
+        let value = game.console.folderName + "/" + Self.baseName(for: game) + ".json"
+        indexKeys[game.key] = value
+        return value
+    }
 
     nonisolated static var root: URL { Storage.documents.appendingPathComponent("Fiches", isDirectory: true) }
 
@@ -211,7 +219,13 @@ final class GameMetadataStore: ObservableObject {
     nonisolated static func baseName(for game: Game) -> String {
         let stem = game.url.deletingPathExtension().lastPathComponent
             .components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "_")
-        let digest = SHA256.hash(data: Data(game.key.utf8)).map { String(format: "%02x", $0) }.joined().prefix(6)
+        // 3 premiers octets de l'empreinte, en hexadécimal (même résultat qu'avant, sans 32 conversions de texte)
+        let digits = Array("0123456789abcdef")
+        var digest = ""
+        for byte in SHA256.hash(data: Data(game.key.utf8)).prefix(3) {
+            digest.append(digits[Int(byte >> 4)])
+            digest.append(digits[Int(byte & 0x0F)])
+        }
         return "\(stem.prefix(80))-\(digest)"
     }
 

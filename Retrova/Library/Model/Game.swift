@@ -5,7 +5,9 @@ struct Game: Identifiable, Hashable, Codable {
     let url: URL
     let console: Console
     /// Dossier de la console qui contient le jeu (ROMs/psx dans l'app, ou psx d'un dossier lié)
-    var consoleRoot: URL
+    var consoleRoot: URL {
+        didSet { key = Self.makeKey(url: url, console: console, root: consoleRoot) }
+    }
     /// Jeu lu directement dans un dossier lié (iCloud Drive, Sur mon iPhone…), pas copié dans l'app
     var isLinked = false
     /// Pas encore téléchargé depuis iCloud
@@ -20,22 +22,49 @@ struct Game: Identifiable, Hashable, Codable {
     /// Titre lisible, calculé une seule fois (le tri de milliers de jeux le relit sans cesse)
     let title: String
 
+    /// Identifiant stable (chemin relatif au dossier de la console) : le même jeu garde ses statistiques et
+    /// favoris qu'il soit dans l'app ou dans un dossier lié. Calculé une seule fois : il était recalculé à chaque
+    /// lecture (deux chemins normalisés), des dizaines de milliers de fois par écran — c'était la lenteur des
+    /// réglages et du scraper (journal des blocages, build-164).
+    private(set) var key: String
+
     init(url: URL, console: Console, consoleRoot: URL? = nil) {
         self.url = url
         self.console = console
-        self.consoleRoot = consoleRoot ?? console.gamesDir
+        let root = consoleRoot ?? console.gamesDir
+        self.consoleRoot = root
         self.title = Self.makeTitle(url: url, console: console)
+        self.key = Self.makeKey(url: url, console: console, root: root)
     }
 
-    var id: String { url.path }
-    /// Identifiant stable (chemin relatif au dossier de la console) : le même jeu garde ses
-    /// statistiques et favoris qu'il soit dans l'app ou dans un dossier lié.
-    var key: String {
-        let root = consoleRoot.standardizedFileURL.path
+    private static func makeKey(url: URL, console: Console, root rootURL: URL) -> String {
+        let root = rootURL.standardizedFileURL.path
         let path = url.standardizedFileURL.path
         let relative = path.hasPrefix(root) ? String(path.dropFirst(root.count)) : "/" + url.lastPathComponent
         return console == .dreamcast ? relative : "\(console.rawValue):\(relative)"
     }
+
+    // Liste des jeux gardée en JSON : l'identifiant n'y est pas écrit, il est recalculé une fois à la lecture
+    private enum CodingKeys: String, CodingKey {
+        case url, console, consoleRoot, isLinked, inCloud, missingTracks, launchURL, size, title
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        url = try c.decode(URL.self, forKey: .url)
+        console = try c.decode(Console.self, forKey: .console)
+        let root = try c.decode(URL.self, forKey: .consoleRoot)
+        consoleRoot = root
+        isLinked = try c.decodeIfPresent(Bool.self, forKey: .isLinked) ?? false
+        inCloud = try c.decodeIfPresent(Bool.self, forKey: .inCloud) ?? false
+        missingTracks = try c.decodeIfPresent([String].self, forKey: .missingTracks) ?? []
+        launchURL = try c.decodeIfPresent(URL.self, forKey: .launchURL)
+        size = try c.decodeIfPresent(Int64.self, forKey: .size) ?? 0
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? Self.makeTitle(url: url, console: console)
+        key = Self.makeKey(url: url, console: console, root: root)
+    }
+
+    var id: String { url.path }
     var fileName: String { url.lastPathComponent }
     var format: String { url.pathExtension.uppercased() }
     /// Jeu d'arcade FBNeo : « mslug.zip »
