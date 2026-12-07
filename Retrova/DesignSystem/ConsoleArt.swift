@@ -44,6 +44,7 @@ final class ConsoleArt: ObservableObject {
     }
 
     private func flushArt() {
+        HangDetector.mark("Images des consoles : mise à jour")
         flushScheduled = false
         guard !pendingArt.isEmpty else { return }
         var art = systemArt

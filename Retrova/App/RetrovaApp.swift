@@ -9,6 +9,11 @@ struct RetrovaApp: App {
     @AppStorage(InterfacePreference.theme) private var theme = "linear"
     @AppStorage(InterfacePreference.linearScheme) private var linearScheme = "dark"
 
+    init() {
+        // Journal des blocages de l'écran (Fichiers › Rétrova › Journaux › blocages.log)
+        HangDetector.shared.start()
+    }
+
     var body: some Scene {
         WindowGroup {
             LibraryView(library: library)

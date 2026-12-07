@@ -69,6 +69,7 @@ struct LinearHomeView: View {
     }
 
     var body: some View {
+        let _ = HangDetector.mark("Accueil Linear : affichage")
         GeometryReader { geo in
             let size = geo.size
             let landscape = size.width > size.height

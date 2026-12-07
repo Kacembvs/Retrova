@@ -88,6 +88,7 @@ struct ScraperSettingsPage: View {
     // MARK: Lancement
 
     private var runSections: [SettingSection] {
+        HangDetector.mark("Réglages › Scraper : calcul des lignes")
         var run: [SettingItem] = []
         if scraper.running {
             run.append(SettingItem(id: "progress", title: "En cours : \(scraper.done) / \(scraper.total)",
@@ -259,6 +260,13 @@ final class ScraperSecrets: ObservableObject {
     @Published private(set) var devPassword = Keychain.get(ScraperSettings.screenScraperDevPasswordAccount)
     @Published private(set) var gamesDBKey = Keychain.get(ScraperSettings.gamesDBKeyAccount)
     @Published private(set) var igdbSecret = Keychain.get(ScraperSettings.igdbSecretAccount)
+
+    func reload() {
+        ssPassword = Keychain.get(ScraperSettings.screenScraperPasswordAccount)
+        devPassword = Keychain.get(ScraperSettings.screenScraperDevPasswordAccount)
+        gamesDBKey = Keychain.get(ScraperSettings.gamesDBKeyAccount)
+        igdbSecret = Keychain.get(ScraperSettings.igdbSecretAccount)
+    }
 
     func set(_ value: String, account: String) {
         Keychain.set(value, for: account)

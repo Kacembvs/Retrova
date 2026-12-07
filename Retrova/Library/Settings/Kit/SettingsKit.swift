@@ -134,7 +134,7 @@ struct SettingsPage: View {
     private var focusable: [SettingItem] { current.sections.flatMap(\.items).filter(\.focusable) }
 
     var body: some View {
-        let _ = { current.sections = sections }()
+        let _ = { current.sections = sections; HangDetector.mark("Affichage des réglages : \(title)") }()
         // Largeur imposée par l'écran : une ligne trop longue (texte d'aide, valeur) ne peut plus élargir la
         // page au-delà de l'écran (constaté en paysage : lignes vides, texte d'aide sur une seule ligne).
         return GeometryReader { geometry in

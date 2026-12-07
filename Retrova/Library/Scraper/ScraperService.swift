@@ -111,6 +111,7 @@ final class ScraperService: ObservableObject {
 
     /// Renvoie true quand il faut tout arrêter (aucune source utilisable)
     private func scrapeOne(_ game: Game, overwrite: Bool) async -> Bool {
+        HangDetector.mark("Scraper : \(game.title) · début")
         var merged: GameMetadata?
         var media: [ScrapedMedia] = []
         var screenScraperDown = false
@@ -157,6 +158,7 @@ final class ScraperService: ObservableObject {
         }
 
         let needsMore = merged == nil || merged?.summary == nil || !media.contains(where: { $0.kind == .cover })
+        HangDetector.mark("Scraper : \(game.title) · TheGamesDB / IGDB")
         if needsMore, gamesDBReady, let result = try? await TheGamesDBSource.shared.scrape(game, apiKey: ScraperSettings.gamesDBKey) {
             absorb(result)
         }
@@ -172,6 +174,7 @@ final class ScraperService: ObservableObject {
         let keylessWikipedia = ScraperSettings.bool(KeylessSettings.wikipediaEnabled, true)
         let missingInfo = merged == nil || merged?.developer == nil || merged?.genre == nil
             || !media.contains(where: { $0.kind == .cover }) || !media.contains(where: { $0.kind == .screenshot })
+        HangDetector.mark("Scraper : \(game.title) · libretro / Wikipédia")
         if missingInfo, keylessLibretro, let result = try? await LibretroSource.shared.scrape(game) {
             absorb(result)
         }
@@ -198,6 +201,7 @@ final class ScraperService: ObservableObject {
             meta = fresh
         }
 
+        HangDetector.mark("Scraper : \(game.title) · images et enregistrement")
         let folder = GameMetadataStore.folder(for: game.console)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let base = GameMetadataStore.baseName(for: game)

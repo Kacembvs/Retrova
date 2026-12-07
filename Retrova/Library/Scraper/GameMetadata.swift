@@ -2,26 +2,73 @@ import SwiftUI
 import Security
 import CryptoKit
 
-/// Mots de passe et clés des sources de scraping : rangés dans le trousseau d'iOS, jamais en clair
+/// Mots de passe et clés des sources de scraping. Rangés dans un fichier privé de l'appli (Application Support,
+/// chiffré par iOS tant que l'iPhone est verrouillé, invisible dans Fichiers) et gardés en mémoire : le trousseau
+/// d'iOS répondait en plusieurs secondes sur une appli re-signée (AltStore), et chaque lecture figeait l'écran.
+/// Les anciennes valeurs du trousseau sont reprises une fois, hors du fil principal.
 enum Keychain {
-    private static let service = "com.retrova.scraper"
+    private static let lock = NSLock()
+    private static var values: [String: String]?
+
+    private static var file: URL {
+        let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return folder.appendingPathComponent("scraper-secrets.plist")
+    }
+
+    private static func load() -> [String: String] {
+        if let values { return values }
+        let loaded = (try? Data(contentsOf: file)).flatMap { try? PropertyListDecoder().decode([String: String].self, from: $0) }
+        values = loaded ?? [:]
+        if loaded == nil { migrateFromKeychain() }
+        return values ?? [:]
+    }
 
     static func get(_ account: String) -> String {
-        let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service,
-                                      kSecAttrAccount: account, kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne]
-        var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return "" }
-        return String(data: data, encoding: .utf8) ?? ""
+        lock.lock(); defer { lock.unlock() }
+        return load()[account] ?? ""
     }
 
     static func set(_ value: String, for account: String) {
-        let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account]
-        SecItemDelete(query as CFDictionary)
-        guard !value.isEmpty else { return }
-        var add = query
-        add[kSecValueData] = Data(value.utf8)
-        add[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlock
-        SecItemAdd(add as CFDictionary, nil)
+        lock.lock()
+        var current = load()
+        if value.isEmpty { current[account] = nil } else { current[account] = value }
+        values = current
+        lock.unlock()
+        save(current)
+    }
+
+    private static func save(_ snapshot: [String: String]) {
+        DispatchQueue.global(qos: .utility).async {
+            let url = file
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            guard let data = try? PropertyListEncoder().encode(snapshot) else { return }
+            try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+    }
+
+    /// Reprise des valeurs saisies avec les builds 159 à 163 (trousseau), en arrière-plan
+    private static func migrateFromKeychain() {
+        let accounts = [ScraperSettings.screenScraperPasswordAccount, ScraperSettings.screenScraperDevPasswordAccount,
+                        ScraperSettings.gamesDBKeyAccount, ScraperSettings.igdbSecretAccount]
+        DispatchQueue.global(qos: .utility).async {
+            var found: [String: String] = [:]
+            for account in accounts {
+                let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.retrova.scraper",
+                                              kSecAttrAccount: account, kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne]
+                var result: CFTypeRef?
+                if SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data,
+                   let text = String(data: data, encoding: .utf8), !text.isEmpty {
+                    found[account] = text
+                }
+            }
+            lock.lock()
+            var merged = values ?? [:]
+            for (key, value) in found where merged[key] == nil { merged[key] = value }
+            values = merged
+            lock.unlock()
+            save(merged)
+            if !found.isEmpty { Task { @MainActor in ScraperSecrets.shared.reload() } }
+        }
     }
 }
 
@@ -139,6 +186,7 @@ final class GameMetadataStore: ObservableObject {
 
     private func existing() -> Set<String> {
         if let index { return index }
+        HangDetector.mark("Index des fiches")
         var names = Set<String>()
         let fm = FileManager.default
         for folder in (try? fm.contentsOfDirectory(at: Self.root, includingPropertiesForKeys: nil)) ?? [] {
