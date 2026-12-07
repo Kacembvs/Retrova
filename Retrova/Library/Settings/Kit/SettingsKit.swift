@@ -18,6 +18,8 @@ enum SettingKind {
     case action(destructive: Bool, () -> Void)
     case link(SettingsDestination)
     case info(String)
+    /// Champ de saisie (pseudo, mot de passe, clé) : au doigt, le clavier d'iOS s'ouvre
+    case text(Binding<String>, placeholder: String, secure: Bool)
 }
 
 extension SettingKind {
@@ -62,6 +64,7 @@ enum SettingsDestination: Hashable {
     case addFolderForConsole
     case jit
     case launchScreen
+    case scraper
 }
 
 // MARK: - Navigation (pile d'écrans + aiguillage de la manette)
@@ -255,7 +258,7 @@ struct SettingsPage: View {
         case .link(let destination):
             guard !fromDirection || step > 0 else { return }
             navigator.push(destination)
-        case .info:
+        case .info, .text:
             break
         }
     }
@@ -384,6 +387,20 @@ struct SettingRow: View {
             }
         case .link:
             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(DS.Palette.textSecondary)
+        case .text(let binding, let placeholder, let secure):
+            Group {
+                if secure {
+                    SecureField(placeholder, text: binding)
+                } else {
+                    TextField(placeholder, text: binding)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                }
+            }
+            .font(.subheadline)
+            .multilineTextAlignment(.trailing)
+            .foregroundStyle(DS.Palette.textPrimary)
+            .frame(width: 170)
         case .info(let value):
             Text(Self.short(value, max: 24)).font(.subheadline).foregroundStyle(DS.Palette.textSecondary).lineLimit(1)
         case .action:

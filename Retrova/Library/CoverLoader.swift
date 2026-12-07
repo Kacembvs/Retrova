@@ -86,6 +86,13 @@ actor CoverLoader {
         return url
     }
 
+    /// Une fiche vient d'arriver : l'ancienne jaquette (ou l'échec mémorisé) est oubliée pour relire la nouvelle
+    func forget(_ game: Game) {
+        for size in [Size.small, .medium, .large] { memory.removeObject(forKey: "\(size.rawValue)|\(game.key)" as NSString) }
+        try? FileManager.default.removeItem(at: cacheFile("v3:" + game.key, miss: false))
+        try? FileManager.default.removeItem(at: cacheFile("v3:" + game.key, miss: true))
+    }
+
     private nonisolated func cacheFile(_ key: String, miss: Bool) -> URL {
         let digest = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined().prefix(24)
         return cacheDir.appendingPathComponent(String(digest) + (miss ? ".miss" : ".png"))
@@ -96,8 +103,9 @@ actor CoverLoader {
         let hit = cacheFile(cacheKey, miss: false)
         if FileManager.default.fileExists(atPath: hit.path) { return hit }
 
+        // 0. Jaquette récupérée par le scraper (Fichiers › Rétrova › Fiches)
         // 1. Images rangées à côté des jeux (réduites une fois, hors de l'acteur)
-        if let local = localImage(for: game) {
+        if let local = GameMetadataStore.coverFile(for: game) ?? localImage(for: game) {
             let saved = await Self.offActor { () -> Bool in
                 guard let image = Self.thumbnail(local), let png = image.pngData() else { return false }
                 return (try? png.write(to: hit)) != nil

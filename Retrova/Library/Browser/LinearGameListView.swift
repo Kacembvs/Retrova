@@ -37,6 +37,7 @@ struct LinearGameListView: View {
     @EnvironmentObject private var router: AppRouter
     @ObservedObject private var stats = GameStatsStore.shared
     @ObservedObject private var art = ConsoleArt.shared
+    @ObservedObject private var sheets = GameMetadataStore.shared
     @AppStorage(InterfacePreference.linearScheme) private var schemeName = "dark"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -378,9 +379,10 @@ struct LinearGameListView: View {
         }
     }
 
-    /// Sous l'image : la description de la console (les fiches des jeux viendront avec ScreenScraper)
+    /// Sous l'image : le résumé du jeu (fiche du scraper), à défaut la description de la console
     private func descriptionView(_ game: Game?, fontSize: CGFloat) -> some View {
-        ScrollView(showsIndicators: false) {
+        let summary = game.flatMap { sheets.metadata(for: $0)?.summary } ?? info?.description
+        return ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 6) {
                 if let game {
                     Text(game.title)
@@ -388,7 +390,7 @@ struct LinearGameListView: View {
                         .foregroundStyle(palette.primary)
                         .lineLimit(2)
                 }
-                if let description = info?.description {
+                if let description = summary {
                     Text(description)
                         .font(.system(size: fontSize, weight: .light))
                         .lineSpacing(fontSize * 0.2)
@@ -399,7 +401,10 @@ struct LinearGameListView: View {
         }
     }
 
-    private func metadataHeight(_ size: CGSize) -> CGFloat { size.height * (0.08 * 6 + 0.003 * 5) }
+    private func metadataHeight(_ size: CGSize) -> CGFloat {
+        let count: CGFloat = model.focusedGame(in: model.entries).flatMap { sheets.metadata(for: $0) } == nil ? 6 : 8
+        return size.height * (0.08 * count + 0.003 * (count - 1))
+    }
 
     /// Colonne d'informations : un panneau par information, étiquette grise au-dessus de la valeur
     private func metadataColumn(_ game: Game?, size: CGSize, compact: Bool = false) -> some View {
@@ -408,7 +413,24 @@ struct LinearGameListView: View {
         let labelSize = compact ? 11 : max(10, h * 0.03 * 0.85)
         let valueSize = compact ? 13 : max(11, h * 0.03)
         let stat = game.map { stats.stat($0) }
-        let items: [(String, String)] = [
+        let lastPlayed = stat?.lastPlayed.map { Self.dateFormatter.string(from: $0) } ?? (game == nil ? " " : "Jamais")
+        let playTime = stat.map { $0.playSeconds > 0 ? GameStatsStore.format($0.playSeconds) : "—" } ?? " "
+        // Fiche du scraper : les huit panneaux de Linear (note, sortie, joueurs, genre, développeur, éditeur…)
+        let sheet = game.flatMap { sheets.metadata(for: $0) }
+        let items: [(String, String)] = sheet.map { meta in
+            let full: [(String, String)] = [
+                ("Note", meta.ratingDisplay ?? "—"),
+                ("Sortie", meta.releaseDisplay ?? "—"),
+                ("Joueurs", meta.players ?? "—"),
+                ("Genre", meta.genre ?? "—"),
+                ("Développeur", meta.developer ?? "—"),
+                ("Éditeur", meta.publisher ?? "—"),
+                ("Dernière partie", lastPlayed),
+                ("Temps de jeu", playTime)
+            ]
+            // Debout : six panneaux suffisent à côté de la jaquette
+            return compact ? [full[3], full[2], full[1], full[4], full[0], full[6]] : full
+        } ?? [
             ("Format", game?.format ?? " "),
             ("Taille", game.map { $0.size > 0 ? ByteCountFormatter.string(fromByteCount: $0.size, countStyle: .file) : "—" } ?? " "),
             ("Emplacement", game.map { $0.inCloud ? "iCloud" : ($0.isLinked ? "Mes dossiers" : "Rétrova") } ?? " "),
@@ -501,6 +523,7 @@ struct BareCover: View {
     let game: Game
     var cornerRadius: CGFloat = 6
     @State private var cover: UIImage?
+    @ObservedObject private var sheets = GameMetadataStore.shared
 
     var body: some View {
         Group {
@@ -524,7 +547,7 @@ struct BareCover: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityHidden(true)
-        .task(id: game.key) { cover = await CoverLoader.shared.cover(for: game, size: .large) }
+        .task(id: "\(game.key)#\(sheets.revision)") { cover = await CoverLoader.shared.cover(for: game, size: .large) }
     }
 }
 

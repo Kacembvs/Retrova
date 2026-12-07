@@ -1,0 +1,169 @@
+import SwiftUI
+import Security
+import CryptoKit
+
+/// Mots de passe et clés des sources de scraping : rangés dans le trousseau d'iOS, jamais en clair
+enum Keychain {
+    private static let service = "com.retrova.scraper"
+
+    static func get(_ account: String) -> String {
+        let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service,
+                                      kSecAttrAccount: account, kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne]
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return "" }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    static func set(_ value: String, for account: String) {
+        let query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account]
+        SecItemDelete(query as CFDictionary)
+        guard !value.isEmpty else { return }
+        var add = query
+        add[kSecValueData] = Data(value.utf8)
+        add[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlock
+        SecItemAdd(add as CFDictionary, nil)
+    }
+}
+
+/// Fiche d'un jeu récupérée par le scraper (ScreenScraper, IGDB…), rangée dans Fichiers › Rétrova › Fiches
+struct GameMetadata: Codable, Equatable {
+    var title: String?
+    var summary: String?
+    /// Note sur 100
+    var rating: Int?
+    var releaseDate: String?
+    var players: String?
+    var genre: String?
+    var developer: String?
+    var publisher: String?
+    /// Sources qui ont fourni la fiche (« ScreenScraper », « IGDB »)
+    var sources: [String] = []
+    /// Fichiers des images et de la vidéo, relatifs au dossier de la console dans Fiches
+    var cover: String?
+    var screenshot: String?
+    var logo: String?
+    var video: String?
+    var updated = Date()
+    /// Modifiée à la main : un nouveau scraping ne l'écrase jamais
+    var userEdited = false
+
+    var isEmpty: Bool { summary == nil && genre == nil && cover == nil && developer == nil && releaseDate == nil }
+
+    /// Complète les champs vides avec ceux d'une autre source
+    mutating func fill(from other: GameMetadata) {
+        if title == nil { title = other.title }
+        if summary == nil { summary = other.summary }
+        if rating == nil { rating = other.rating }
+        if releaseDate == nil { releaseDate = other.releaseDate }
+        if players == nil { players = other.players }
+        if genre == nil { genre = other.genre }
+        if developer == nil { developer = other.developer }
+        if publisher == nil { publisher = other.publisher }
+        if cover == nil { cover = other.cover }
+        if screenshot == nil { screenshot = other.screenshot }
+        if logo == nil { logo = other.logo }
+        if video == nil { video = other.video }
+        for source in other.sources where !sources.contains(source) { sources.append(source) }
+    }
+
+    /// « 2001-05-11 » → « 11/05/2001 » ; « 2001 » reste « 2001 »
+    var releaseDisplay: String? {
+        guard let raw = releaseDate else { return nil }
+        let parts = raw.prefix(10).split(separator: "-")
+        if parts.count == 3 { return "\(parts[2])/\(parts[1])/\(parts[0])" }
+        return String(raw.prefix(4))
+    }
+
+    var ratingDisplay: String? { rating.map { String(format: "%.1f / 5", Double($0) / 20) } }
+}
+
+/// Fiches des jeux : lues à la demande et gardées en mémoire ; un jeu scrapé redessine les écrans qui l'affichent
+@MainActor
+final class GameMetadataStore: ObservableObject {
+    static let shared = GameMetadataStore()
+
+    @Published private(set) var revision = 0
+    private var cache: [String: GameMetadata?] = [:]
+
+    static var root: URL { Storage.documents.appendingPathComponent("Fiches", isDirectory: true) }
+
+    nonisolated static func folder(for console: Console) -> URL {
+        Storage.documents.appendingPathComponent("Fiches", isDirectory: true)
+            .appendingPathComponent(console.folderName, isDirectory: true)
+    }
+
+    /// Nom de fichier lisible et unique : « Crazy Taxi 2 (Europe)-3fa2c1 »
+    nonisolated static func baseName(for game: Game) -> String {
+        let stem = game.url.deletingPathExtension().lastPathComponent
+            .components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "_")
+        let digest = SHA256.hash(data: Data(game.key.utf8)).map { String(format: "%02x", $0) }.joined().prefix(6)
+        return "\(stem.prefix(80))-\(digest)"
+    }
+
+    nonisolated static func jsonURL(for game: Game) -> URL {
+        folder(for: game.console).appendingPathComponent(baseName(for: game) + ".json")
+    }
+
+    func metadata(for game: Game) -> GameMetadata? {
+        if let cached = cache[game.key] { return cached }
+        let value = (try? Data(contentsOf: Self.jsonURL(for: game))).flatMap { try? Self.decoder.decode(GameMetadata.self, from: $0) }
+        cache[game.key] = value
+        return value
+    }
+
+    func hasMetadata(_ game: Game) -> Bool { metadata(for: game) != nil }
+
+    func save(_ metadata: GameMetadata, for game: Game) {
+        let url = Self.jsonURL(for: game)
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? Self.encoder.encode(metadata) { try? data.write(to: url, options: .atomic) }
+        cache[game.key] = metadata
+        revision += 1
+    }
+
+    func remove(_ game: Game) {
+        guard let meta = metadata(for: game) else { return }
+        let folder = Self.folder(for: game.console)
+        for file in [meta.cover, meta.screenshot, meta.logo, meta.video].compactMap({ $0 }) {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
+        }
+        try? FileManager.default.removeItem(at: Self.jsonURL(for: game))
+        cache[game.key] = .some(nil)
+        revision += 1
+    }
+
+    /// Efface toutes les fiches et leurs images (Réglages › Scraper › Avancé)
+    func removeAll() {
+        try? FileManager.default.removeItem(at: Self.root)
+        cache.removeAll()
+        revision += 1
+    }
+
+    func mediaURL(_ file: String?, console: Console) -> URL? {
+        guard let file else { return nil }
+        let url = Self.folder(for: console).appendingPathComponent(file)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    /// Jaquette scrapée, lue par CoverLoader avant toute autre (hors acteur principal : lecture directe du JSON)
+    nonisolated static func coverFile(for game: Game) -> URL? {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let data = try? Data(contentsOf: jsonURL(for: game)),
+              let meta = try? decoder.decode(GameMetadata.self, from: data), let cover = meta.cover else { return nil }
+        let url = folder(for: game.console).appendingPathComponent(cover)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
+    private static let encoder: JSONEncoder = {
+        let e = JSONEncoder()
+        e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        e.dateEncodingStrategy = .iso8601
+        return e
+    }()
+    private static let decoder: JSONDecoder = {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }()
+}

@@ -227,11 +227,27 @@ private struct LinearOverlays: ViewModifier {
     @ObservedObject var router: AppRouter
     let library: GameLibrary
     @ObservedObject private var screensaver = Screensaver.shared
+    @ObservedObject private var scraper = ScraperService.shared
 
     func body(content: Content) -> some View {
         content
             // Tout toucher repousse l'écran de veille (sans gêner les gestes des écrans)
             .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in screensaver.noteActivity() })
+            // Scraping en cours : pastille discrète en haut, visible sur tous les écrans
+            .overlay(alignment: .top) {
+                if let text = scraper.progressText, router.playing == nil {
+                    Label(text, systemImage: "arrow.triangle.2.circlepath")
+                        .font(.caption.weight(.medium))
+                        .lineLimit(1)
+                        .foregroundStyle(DS.Palette.textPrimary)
+                        .padding(.horizontal, DS.Spacing.sm).padding(.vertical, 6)
+                        .background(Color.black.opacity(0.75), in: Capsule())
+                        .padding(.top, 4)
+                        .frame(maxWidth: 420)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
             .overlay {
                 if screensaver.active {
                     ScreensaverView(games: Array(library.games.lazy.filter { !$0.inCloud }.prefix(400))) { screensaver.wake() }

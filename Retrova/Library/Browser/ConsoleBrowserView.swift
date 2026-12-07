@@ -338,6 +338,9 @@ struct EntryMenu: View {
                 Label(model.isFavorite(game) ? "Retirer des favoris" : "Ajouter aux favoris",
                       systemImage: model.isFavorite(game) ? "star.slash" : "star")
             }
+            Button { ScraperService.shared.scrape([game], force: true) } label: {
+                Label("Récupérer la fiche (scraper)", systemImage: "square.and.arrow.down")
+            }
             if game.isLinked {
                 if game.inCloud {
                     Button { Task { _ = await library.prepareForLaunch(game) } } label: {

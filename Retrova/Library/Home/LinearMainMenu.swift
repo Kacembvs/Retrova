@@ -50,6 +50,9 @@ final class LinearMainMenuModel: ObservableObject {
             Item(id: "bios", title: "Ajouter des BIOS", symbol: "cpu", separated: true) {
                 router.showBIOSPicker = true
             },
+            Item(id: "scraper", title: "Scraper (fiches et images)", symbol: "square.and.arrow.down.on.square") {
+                router.openSettings(.scraper)
+            },
             Item(id: "launch", title: "Écran de lancement", symbol: "opticaldisc") {
                 router.openSettings(.launchScreen)
             },
