@@ -39,20 +39,17 @@ struct ScraperSettingsPage: View {
     var body: some View {
         SettingsPage(title: "Scraper", sections: runSections + sourceSections + optionSections)
             .onAppear { ScraperKeysFile.importKeys() }
-            .alert(editing?.title ?? "", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
-                if let editing {
-                    if let first = editing.firstLabel {
-                        TextField(first, text: $draftFirst)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
+            // Page de saisie (une fenêtre d'alerte ne gardait pas toujours ce qui était tapé)
+            .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
+                if let editor = editing {
+                    CredentialSheet(editor: editor, first: draftFirst, second: draftSecond) { first, second in
+                        draftFirst = first
+                        draftSecond = second
+                        save(editor)
+                    } onCancel: {
+                        editing = nil
                     }
-                    SecureField(editing.secondLabel, text: $draftSecond)
-                    Button("Enregistrer") { save(editing) }
-                    Button("Effacer", role: .destructive) { draftFirst = ""; draftSecond = ""; save(editing) }
-                    Button("Annuler", role: .cancel) {}
                 }
-            } message: {
-                Text(editing?.help ?? "")
             }
             .confirmationDialog("Effacer toutes les fiches et leurs images ?", isPresented: $confirmErase, titleVisibility: .visible) {
                 Button("Effacer les fiches", role: .destructive) { store.removeAll() }
@@ -327,5 +324,60 @@ final class ScraperSecrets: ObservableObject {
         case ScraperSettings.igdbSecretAccount: igdbSecret = value
         default: break
         }
+    }
+}
+
+/// Saisie d'un compte ou d'une clé : champs normaux, bouton Enregistrer, valeur gardée telle que tapée
+private struct CredentialSheet: View {
+    let editor: CredentialEditor
+    @State var first: String
+    @State var second: String
+    let onSave: (String, String) -> Void
+    let onCancel: () -> Void
+    @State private var reveal = false
+
+    init(editor: CredentialEditor, first: String, second: String,
+         onSave: @escaping (String, String) -> Void, onCancel: @escaping () -> Void) {
+        self.editor = editor
+        _first = State(initialValue: first)
+        _second = State(initialValue: second)
+        self.onSave = onSave
+        self.onCancel = onCancel
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    if let label = editor.firstLabel {
+                        TextField(label, text: $first)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .textContentType(.username)
+                    }
+                    Group {
+                        if reveal {
+                            TextField(editor.secondLabel, text: $second)
+                        } else {
+                            SecureField(editor.secondLabel, text: $second)
+                        }
+                    }
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    Toggle("Afficher", isOn: $reveal)
+                } footer: {
+                    Text(editor.help)
+                }
+            }
+            .navigationTitle(editor.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Annuler", action: onCancel) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Enregistrer") { onSave(first, second) }.fontWeight(.semibold)
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
