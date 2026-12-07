@@ -77,7 +77,7 @@ struct LinearHomeView: View {
                 // Plein écran : le fond passe sous l'heure, la batterie et l'île (debout) et sous les bords (paysage) ;
                 // les lignes vont d'un bord à l'autre de l'écran, le contenu reste dans la zone sûre
                 palette.background.ignoresSafeArea()
-                GeometryReader { full in lines(full.size) }
+                GeometryReader { full in lines(full.size, edge: max(geo.safeAreaInsets.leading, geo.safeAreaInsets.trailing)) }
                     .ignoresSafeArea(edges: .horizontal)
                 counter(size)
                 carousel(size, landscape: landscape)
@@ -109,25 +109,31 @@ struct LinearHomeView: View {
 
     // MARK: Décor
 
-    /// Les deux fines lignes de chaque côté, qui s'effacent vers le centre
-    private func lines(_ size: CGSize) -> some View {
+    /// Les deux fines lignes de chaque côté, qui s'effacent vers le centre. En paysage, elles apparaissent aussi
+    /// en fondu depuis les bords, sur la largeur de l'île (zone réservée par iOS), des deux côtés pour rester
+    /// symétriques : elles ne la traversent plus
+    private func lines(_ size: CGSize, edge: CGFloat) -> some View {
         let width = size.width * Layout.lineWidth
         let fade = size.width * Layout.fadeWidth
         return ZStack {
             ForEach([Layout.lineUpper, Layout.lineLower], id: \.self) { y in
-                line(width: width, fade: fade, leading: true).position(x: width / 2, y: size.height * y)
-                line(width: width, fade: fade, leading: false).position(x: size.width - width / 2, y: size.height * y)
+                line(width: width, fade: fade, edge: edge, leading: true).position(x: width / 2, y: size.height * y)
+                line(width: width, fade: fade, edge: edge, leading: false).position(x: size.width - width / 2, y: size.height * y)
             }
         }
         .accessibilityHidden(true)
     }
 
-    private func line(width: CGFloat, fade: CGFloat, leading: Bool) -> some View {
-        Rectangle()
+    private func line(width: CGFloat, fade: CGFloat, edge: CGFloat, leading: Bool) -> some View {
+        let start = min(0.4, edge * 0.7 / max(width, 1))
+        let full = min(0.45, edge * 1.25 / max(width, 1))
+        return Rectangle()
             .fill(palette.primary)
             .frame(width: width, height: 1.5)
             .mask(LinearGradient(stops: [
-                .init(color: .black, location: 0),
+                .init(color: edge > 0 ? .clear : .black, location: 0),
+                .init(color: edge > 0 ? .clear : .black, location: start),
+                .init(color: .black, location: full),
                 .init(color: .black, location: max(0, 1 - fade / width)),
                 .init(color: .clear, location: 1)
             ], startPoint: leading ? .leading : .trailing, endPoint: leading ? .trailing : .leading))
