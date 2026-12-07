@@ -190,6 +190,8 @@ struct SettingsPage: View {
                         .onTapGesture {
                             guard item.focusable else { return }
                             focusID = item.id
+                            // Durées et pourcentages : les boutons − et + changent la valeur, un toucher sur la ligne la choisit
+                            if case .slider = item.kind { return }
                             activate(item, step: 1)
                         }
                 }
@@ -306,6 +308,30 @@ struct SettingRow: View {
         .accessibilityAddTraits(focused ? [.isButton, .isSelected] : .isButton)
     }
 
+    static func clamp(_ value: Double, _ range: ClosedRange<Double>, _ step: Double) -> Double {
+        let bounded = min(range.upperBound, max(range.lowerBound, value))
+        return (bounded / step).rounded() * step
+    }
+
+    /// Bouton rond − ou + des réglages à durée ou pourcentage (cercle fin, façon Linear)
+    private func stepButton(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        Button {
+            action()
+            FocusFeedback.shared.moved()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(DS.Palette.textPrimary)
+                .frame(width: 32, height: 32)
+                .overlay(Circle().stroke(DS.Palette.textSecondary.opacity(0.6), lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!enabled || !item.enabled)
+        .opacity(enabled ? 1 : 0.3)
+        .accessibilityLabel(label)
+    }
+
     /// Valeur affichée à droite, raccourcie pour laisser la place au titre
     static func short(_ text: String, max: Int = 18) -> String {
         text.count > max ? String(text.prefix(max - 1)).trimmingCharacters(in: .whitespaces) + "…" : text
@@ -320,7 +346,7 @@ struct SettingRow: View {
     private var accessory: some View {
         switch item.kind {
         case .toggle(let binding):
-            Toggle("", isOn: binding).labelsHidden().tint(DS.Palette.accent).allowsHitTesting(false)
+            Toggle("", isOn: binding).labelsHidden().tint(DS.Palette.toggleOn).allowsHitTesting(false)
         case .choice(let options, let binding):
             Menu {
                 ForEach(options, id: \.self) { option in
@@ -336,10 +362,26 @@ struct SettingRow: View {
                 .font(.subheadline)
                 .foregroundStyle(focused ? DS.Palette.accent : DS.Palette.textSecondary)
             }
-        case .slider(let binding, _, _, let format):
-            Text(format(binding.wrappedValue))
-                .font(.subheadline.monospacedDigit())
-                .foregroundStyle(focused ? DS.Palette.accent : DS.Palette.textSecondary)
+        case .slider(let binding, let range, let step, let format):
+            // − valeur + : toucher les boutons pour diminuer ou augmenter (à la manette : gauche / droite)
+            HStack(spacing: DS.Spacing.xs) {
+                stepButton("minus", label: "Diminuer", enabled: binding.wrappedValue > range.lowerBound + step / 2) {
+                    binding.wrappedValue = Self.clamp(binding.wrappedValue - step, range, step)
+                }
+                Text(format(binding.wrappedValue))
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(focused ? DS.Palette.accent : DS.Palette.textSecondary)
+                    .frame(minWidth: 52)
+                stepButton("plus", label: "Augmenter", enabled: binding.wrappedValue < range.upperBound - step / 2) {
+                    binding.wrappedValue = Self.clamp(binding.wrappedValue + step, range, step)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityValue(format(binding.wrappedValue))
+            .accessibilityAdjustableAction { direction in
+                let delta = direction == .increment ? step : -step
+                binding.wrappedValue = Self.clamp(binding.wrappedValue + delta, range, step)
+            }
         case .link:
             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(DS.Palette.textSecondary)
         case .info(let value):
