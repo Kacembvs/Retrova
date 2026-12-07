@@ -23,22 +23,61 @@ struct ScraperSettingsPage: View {
     @AppStorage(ScraperSettings.hashMaxSize) private var hashMaxSize = 160.0
     @AppStorage(ScraperSettings.convertUnderscores) private var convertUnderscores = true
     @AppStorage(ScraperSettings.retries) private var retries = 3.0
-    @State private var ssPassword = Keychain.get(ScraperSettings.screenScraperPasswordAccount)
-    @State private var devPassword = Keychain.get(ScraperSettings.screenScraperDevPasswordAccount)
-    @State private var gamesDBKey = Keychain.get(ScraperSettings.gamesDBKeyAccount)
-    @State private var igdbSecret = Keychain.get(ScraperSettings.igdbSecretAccount)
+    @ObservedObject private var secrets = ScraperSecrets.shared
+    /// Compte en cours de saisie : les champs n'existent que dans cette petite fenêtre (un champ de mot de passe
+    /// posé dans la page déclenchait le remplissage automatique d'iOS à chaque affichage : page figée, lente)
+    @State private var editing: CredentialEditor?
+    @State private var draftFirst = ""
+    @State private var draftSecond = ""
     @State private var content: [String: Bool] = Dictionary(uniqueKeysWithValues: ScraperSettings.Content.allCases.map { ($0.rawValue, $0.isOn) })
     @State private var confirmErase = false
 
     var body: some View {
         SettingsPage(title: "Scraper", sections: runSections + sourceSections + optionSections)
+            .alert(editing?.title ?? "", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
+                if let editing {
+                    if let first = editing.firstLabel {
+                        TextField(first, text: $draftFirst)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                    SecureField(editing.secondLabel, text: $draftSecond)
+                    Button("Enregistrer") { save(editing) }
+                    Button("Effacer", role: .destructive) { draftFirst = ""; draftSecond = ""; save(editing) }
+                    Button("Annuler", role: .cancel) {}
+                }
+            } message: {
+                Text(editing?.help ?? "")
+            }
             .confirmationDialog("Effacer toutes les fiches et leurs images ?", isPresented: $confirmErase, titleVisibility: .visible) {
                 Button("Effacer les fiches", role: .destructive) { store.removeAll() }
             }
     }
 
-    private func keychainBinding(_ value: Binding<String>, account: String) -> Binding<String> {
-        Binding(get: { value.wrappedValue }, set: { value.wrappedValue = $0; Keychain.set($0, for: account) })
+    private func edit(_ editor: CredentialEditor) {
+        switch editor {
+        case .screenScraper: draftFirst = ssUser; draftSecond = secrets.ssPassword
+        case .developer: draftFirst = devID; draftSecond = secrets.devPassword
+        case .gamesDB: draftFirst = ""; draftSecond = secrets.gamesDBKey
+        case .igdb: draftFirst = igdbClientID; draftSecond = secrets.igdbSecret
+        }
+        editing = editor
+    }
+
+    private func save(_ editor: CredentialEditor) {
+        let first = draftFirst.trimmingCharacters(in: .whitespacesAndNewlines)
+        let second = draftSecond.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch editor {
+        case .screenScraper: ssUser = first; secrets.set(second, account: ScraperSettings.screenScraperPasswordAccount)
+        case .developer: devID = first; secrets.set(second, account: ScraperSettings.screenScraperDevPasswordAccount)
+        case .gamesDB: secrets.set(second, account: ScraperSettings.gamesDBKeyAccount)
+        case .igdb: igdbClientID = first; secrets.set(second, account: ScraperSettings.igdbSecretAccount)
+        }
+        editing = nil
+    }
+
+    private func status(_ configured: Bool, _ detail: String? = nil) -> String {
+        configured ? (detail.map { "Configuré · \($0)" } ?? "Configuré") : "Non configuré"
     }
 
     private func contentBinding(_ item: ScraperSettings.Content) -> Binding<Bool> {
@@ -107,29 +146,24 @@ struct ScraperSettingsPage: View {
                            footer: "Nécessite les identifiants développeur de Rétrova (Avancé, en bas) : tant qu'ils manquent, ScreenScraper est simplement sauté. Sans compte : peu de jeux par jour, un seul à la fois. Avec ton compte screenscraper.fr (pseudo ou e-mail et mot de passe) : bien plus de jeux par jour, comme dans ES-DE. Le mot de passe est rangé dans le trousseau de l'iPhone.",
                            items: [
                 SettingItem(id: "ssEnabled", title: "Utiliser ScreenScraper", icon: "server.rack", kind: .toggle($ssEnabled)),
-                SettingItem(id: "ssUser", title: "Pseudo ou e-mail", icon: "person", enabled: ssEnabled,
-                            kind: .text($ssUser, placeholder: "Sans compte", secure: false)),
-                SettingItem(id: "ssPassword", title: "Mot de passe", icon: "key", enabled: ssEnabled,
-                            kind: .text(keychainBinding($ssPassword, account: ScraperSettings.screenScraperPasswordAccount),
-                                        placeholder: "Sans compte", secure: true))
+                SettingItem(id: "ssAccount", title: "Mon compte ScreenScraper",
+                            subtitle: status(!ssUser.isEmpty && !secrets.ssPassword.isEmpty, ssUser.isEmpty ? nil : ssUser),
+                            icon: "person.crop.circle", enabled: ssEnabled, kind: .run { edit(.screenScraper) })
             ]),
             SettingSection(id: "tgdb", title: "TheGamesDB (deuxième source)",
                            footer: "Deuxième source d'ES-DE : complète ce que ScreenScraper n'a pas. Clé d'API gratuite à demander sur forums.thegamesdb.net.",
                            items: [
                 SettingItem(id: "tgdbEnabled", title: "Utiliser TheGamesDB", icon: "books.vertical", kind: .toggle($gamesDBEnabled)),
-                SettingItem(id: "tgdbKey", title: "Clé d'API", icon: "key", enabled: gamesDBEnabled,
-                            kind: .text(keychainBinding($gamesDBKey, account: ScraperSettings.gamesDBKeyAccount),
-                                        placeholder: "Clé", secure: true))
+                SettingItem(id: "tgdbKey", title: "Clé d'API", subtitle: status(!secrets.gamesDBKey.isEmpty), icon: "key",
+                            enabled: gamesDBEnabled, kind: .run { edit(.gamesDB) })
             ]),
             SettingSection(id: "igdb", title: "IGDB (troisième source)",
                            footer: "Application Twitch gratuite (dev.twitch.tv › Console › Applications) : copie ici son Client ID et son secret. Les jaquettes libretro restent toujours en dernier recours, sans compte.",
                            items: [
                 SettingItem(id: "igdbEnabled", title: "Utiliser IGDB", icon: "globe", kind: .toggle($igdbEnabled)),
-                SettingItem(id: "igdbClient", title: "Client ID", icon: "person.badge.key", enabled: igdbEnabled,
-                            kind: .text($igdbClientID, placeholder: "Twitch", secure: false)),
-                SettingItem(id: "igdbSecret", title: "Secret", icon: "key", enabled: igdbEnabled,
-                            kind: .text(keychainBinding($igdbSecret, account: ScraperSettings.igdbSecretAccount),
-                                        placeholder: "Twitch", secure: true))
+                SettingItem(id: "igdbAccount", title: "Application Twitch",
+                            subtitle: status(!igdbClientID.isEmpty && !secrets.igdbSecret.isEmpty),
+                            icon: "person.badge.key", enabled: igdbEnabled, kind: .run { edit(.igdb) })
             ])
         ]
     }
@@ -170,12 +204,70 @@ struct ScraperSettingsPage: View {
             SettingSection(id: "advanced", title: "Avancé",
                            footer: "Identifiants développeur de Rétrova chez ScreenScraper (demandés sur leur forum). Sans eux, ScreenScraper ne répond pas ; TheGamesDB, IGDB et libretro restent utilisables.",
                            items: [
-                SettingItem(id: "devID", title: "Identifiant développeur", icon: "hammer", kind: .text($devID, placeholder: "devid", secure: false)),
-                SettingItem(id: "devPassword", title: "Mot de passe développeur", icon: "key",
-                            kind: .text(keychainBinding($devPassword, account: ScraperSettings.screenScraperDevPasswordAccount),
-                                        placeholder: "devpassword", secure: true)),
+                SettingItem(id: "developer", title: "Identifiants développeur ScreenScraper",
+                            subtitle: status(!ScraperSettings.devID.isEmpty && !secrets.devPassword.isEmpty),
+                            icon: "hammer", kind: .run { edit(.developer) }),
                 SettingItem(id: "erase", title: "Effacer toutes les fiches", icon: "trash", kind: .destructive { confirmErase = true })
             ])
         ]
+    }
+}
+
+/// Fenêtre de saisie d'un compte ou d'une clé
+enum CredentialEditor {
+    case screenScraper, developer, gamesDB, igdb
+
+    var title: String {
+        switch self {
+        case .screenScraper: return "Compte ScreenScraper"
+        case .developer: return "Identifiants développeur"
+        case .gamesDB: return "Clé TheGamesDB"
+        case .igdb: return "Application Twitch (IGDB)"
+        }
+    }
+    var firstLabel: String? {
+        switch self {
+        case .screenScraper: return "Pseudo ou e-mail"
+        case .developer: return "devid"
+        case .gamesDB: return nil
+        case .igdb: return "Client ID"
+        }
+    }
+    var secondLabel: String {
+        switch self {
+        case .screenScraper: return "Mot de passe"
+        case .developer: return "devpassword"
+        case .gamesDB: return "Clé d'API"
+        case .igdb: return "Secret"
+        }
+    }
+    var help: String {
+        switch self {
+        case .screenScraper: return "Ton compte screenscraper.fr : plus de jeux par jour. Le mot de passe est rangé dans le trousseau."
+        case .developer: return "Identifiants de l'application Rétrova chez ScreenScraper (demandés sur leur forum)."
+        case .gamesDB: return "Clé gratuite à demander sur forums.thegamesdb.net."
+        case .igdb: return "dev.twitch.tv › Console › Applications : Client ID et secret."
+        }
+    }
+}
+
+/// Mots de passe et clés du scraper, lus une seule fois dans le trousseau
+@MainActor
+final class ScraperSecrets: ObservableObject {
+    static let shared = ScraperSecrets()
+    @Published private(set) var ssPassword = Keychain.get(ScraperSettings.screenScraperPasswordAccount)
+    @Published private(set) var devPassword = Keychain.get(ScraperSettings.screenScraperDevPasswordAccount)
+    @Published private(set) var gamesDBKey = Keychain.get(ScraperSettings.gamesDBKeyAccount)
+    @Published private(set) var igdbSecret = Keychain.get(ScraperSettings.igdbSecretAccount)
+
+    func set(_ value: String, account: String) {
+        Keychain.set(value, for: account)
+        switch account {
+        case ScraperSettings.screenScraperPasswordAccount: ssPassword = value
+        case ScraperSettings.screenScraperDevPasswordAccount: devPassword = value
+        case ScraperSettings.gamesDBKeyAccount: gamesDBKey = value
+        case ScraperSettings.igdbSecretAccount: igdbSecret = value
+        default: break
+        }
     }
 }

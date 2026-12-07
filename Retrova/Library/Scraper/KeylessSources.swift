@@ -82,23 +82,49 @@ actor LibretroSource {
         return table
     }
 
-    /// Lit les blocs « game ( comment "Nom" … clé "valeur" … ) » d'un fichier clrmamepro
+    /// Lit les blocs « game ( … ) » d'un fichier clrmamepro de libretro-database. Le nom du jeu vient du champ
+    /// comment ou name s'il existe, sinon de la ligne rom (« … (Europe) (Track 1).bin » → « … (Europe) ») ;
+    /// la valeur (développeur…) peut être avant ou après : le bloc est lu en entier
     private static func parse(_ text: String, key: String) -> [String: String] {
         var result: [String: String] = [:]
-        var current: String?
+        var names: [String] = []
+        var value: String?
         let prefix = key + " \""
+        func commit() {
+            if let value {
+                for name in names {
+                    if result[name] == nil { result[name] = value }
+                    let short = withoutTags(name)
+                    if result[short] == nil { result[short] = value }
+                }
+            }
+            names = []
+            value = nil
+        }
         for raw in text.split(separator: "\n", omittingEmptySubsequences: true) {
             let line = raw.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("game (") { current = nil; continue }
-            if line.hasPrefix("comment \""), let value = quoted(line) { current = value; continue }
-            if line.hasPrefix("name \""), current == nil, let value = quoted(line) { current = value; continue }
-            if line.hasPrefix(prefix), let name = current, let value = quoted(line) {
-                result[name] = value
-                let short = withoutTags(name)
-                if result[short] == nil { result[short] = value }
+            if line.hasPrefix("game (") { commit(); continue }
+            if line == ")" { commit(); continue }
+            if line.hasPrefix("comment \"") || line.hasPrefix("name \""), let name = quoted(line) { names.append(name); continue }
+            if line.hasPrefix("rom ("), let range = line.range(of: "name \"") {
+                let rest = line[range.upperBound...]
+                if let end = rest.firstIndex(of: "\"") { names.append(romTitle(String(rest[..<end]))) }
+                continue
             }
+            if line.hasPrefix(prefix), let found = quoted(line) { value = found }
         }
+        commit()
         return result
+    }
+
+    /// « Jeu (Europe) (En,Fr) (Track 1).bin » → « Jeu (Europe) (En,Fr) »
+    private static func romTitle(_ file: String) -> String {
+        var name = file
+        if let dot = name.lastIndex(of: "."), name.distance(from: dot, to: name.endIndex) <= 5 { name = String(name[..<dot]) }
+        for marker in [" (Track ", " (Disc "] {
+            if let range = name.range(of: marker) { name = String(name[..<range.lowerBound]) }
+        }
+        return name.trimmingCharacters(in: .whitespaces)
     }
 
     private static func quoted(_ line: String) -> String? {
