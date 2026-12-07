@@ -1,20 +1,37 @@
 import SwiftUI
 
-/// Scraping en arrière-plan : un jeu à la fois (ScreenScraper n'autorise qu'un fil sans compte), ScreenScraper
-/// d'abord puis IGDB pour compléter, images libretro en dernier recours (déjà gérées par CoverLoader).
-/// Une fiche modifiée à la main n'est jamais écrasée.
+/// Scraping en arrière-plan, sur le modèle d'ES-DE : un jeu à la fois (ScreenScraper n'autorise qu'un fil sans
+/// compte), ScreenScraper d'abord, puis TheGamesDB et IGDB pour compléter ; jaquettes libretro en dernier recours
+/// (CoverLoader). Une fiche modifiée à la main n'est jamais écrasée ; sans « Écraser », seuls les manques sont
+/// complétés.
 @MainActor
 final class ScraperService: ObservableObject {
     static let shared = ScraperService()
+
+    /// Jeux à scraper (« SCRAPE THESE GAMES » d'ES-DE)
+    enum Filter: String, CaseIterable {
+        case all, favorites, noMetadata, noVideo, noImage
+        var title: String {
+            switch self {
+            case .all: return "Tous les jeux"
+            case .favorites: return "Jeux favoris"
+            case .noMetadata: return "Sans fiche"
+            case .noVideo: return "Sans vidéo"
+            case .noImage: return "Sans jaquette"
+            }
+        }
+        static var current: Filter { Filter(rawValue: ScraperSettings.string(ScraperSettings.filter)) ?? .noMetadata }
+    }
 
     @Published private(set) var running = false
     @Published private(set) var done = 0
     @Published private(set) var total = 0
     @Published private(set) var found = 0
     @Published private(set) var currentTitle: String?
-    /// Dernier problème rencontré (compte refusé, quota…), affiché dans Réglages › Scraper
     @Published private(set) var lastProblem: String?
     @Published private(set) var lastRunSummary: String?
+    /// Demandes ScreenScraper restantes aujourd'hui (si connu)
+    @Published private(set) var remainingToday: Int?
 
     private var task: Task<Void, Never>?
 
@@ -23,17 +40,30 @@ final class ScraperService: ObservableObject {
         return "Scraper : \(done) / \(total)" + (currentTitle.map { " · \($0)" } ?? "")
     }
 
-    /// Scrape une liste de jeux (toute la bibliothèque, une console, ou un seul jeu)
+    /// Jeux retenus par le filtre (une fiche modifiée à la main est toujours laissée de côté)
+    func selection(from games: [Game], filter: Filter = .current, force: Bool = false) -> [Game] {
+        let store = GameMetadataStore.shared
+        let stats = GameStatsStore.shared
+        return games.filter { game in
+            let meta = store.metadata(for: game)
+            if meta?.userEdited == true { return false }
+            if force { return true }
+            switch filter {
+            case .all: return true
+            case .favorites: return stats.stat(game).favorite
+            case .noMetadata: return meta == nil
+            case .noVideo: return meta?.video == nil
+            case .noImage: return meta?.cover == nil
+            }
+        }
+    }
+
+    /// Scrape une liste de jeux (toute la bibliothèque, une console, ou un seul jeu avec `force`)
     func scrape(_ games: [Game], force: Bool = false) {
         guard !running else { return }
-        let store = GameMetadataStore.shared
-        let onlyMissing = ScraperSettings.bool(ScraperSettings.onlyMissing, true)
-        let list = games.filter { game in
-            if let meta = store.metadata(for: game), meta.userEdited { return false }
-            return force || !onlyMissing || !store.hasMetadata(game)
-        }
+        let list = selection(from: games, force: force)
         guard !list.isEmpty else {
-            lastRunSummary = "Rien à faire : toutes les fiches sont déjà là"
+            lastRunSummary = "Aucun jeu ne correspond au filtre « \(Filter.current.title) »"
             return
         }
         running = true
@@ -43,11 +73,12 @@ final class ScraperService: ObservableObject {
         lastProblem = nil
         lastRunSummary = nil
         UIApplication.shared.isIdleTimerDisabled = true
+        let overwrite = force || ScraperSettings.bool(ScraperSettings.overwrite, false)
         task = Task { [weak self] in
             for game in list {
                 guard let self, !Task.isCancelled else { break }
                 self.currentTitle = game.title
-                let stop = await self.scrapeOne(game)
+                let stop = await self.scrapeOne(game, overwrite: overwrite)
                 self.done += 1
                 if stop { break }
             }
@@ -68,77 +99,93 @@ final class ScraperService: ObservableObject {
         lastRunSummary = "\(found) fiche\(found > 1 ? "s" : "") trouvée\(found > 1 ? "s" : "") sur \(done) jeu\(done > 1 ? "x" : "")"
     }
 
-    /// Renvoie true quand il faut tout arrêter (identifiants refusés, quota atteint)
-    private func scrapeOne(_ game: Game) async -> Bool {
-        let languages = ScraperSettings.languages
-        let wantImages = ScraperSettings.bool(ScraperSettings.images, true)
-        let wantScreenshot = ScraperSettings.bool(ScraperSettings.screenshots, true)
-        let wantVideo = ScraperSettings.bool(ScraperSettings.videos, false)
+    private var gamesDBReady: Bool {
+        ScraperSettings.bool(ScraperSettings.gamesDBEnabled, true) && !ScraperSettings.gamesDBKey.isEmpty
+    }
+
+    private var igdbReady: Bool {
+        ScraperSettings.bool(ScraperSettings.igdbEnabled, true)
+            && !ScraperSettings.string(ScraperSettings.igdbClientID).isEmpty
+            && !Keychain.get(ScraperSettings.igdbSecretAccount).isEmpty
+    }
+
+    /// Renvoie true quand il faut tout arrêter (aucune source utilisable)
+    private func scrapeOne(_ game: Game, overwrite: Bool) async -> Bool {
         var merged: GameMetadata?
         var media: [ScrapedMedia] = []
-        var stopAll = false
+        var screenScraperDown = false
+        let retries = Int(ScraperSettings.double(ScraperSettings.retries, 3))
+
+        func absorb(_ result: ScrapeResult) {
+            if merged == nil { merged = result.metadata } else { merged?.fill(from: result.metadata) }
+            for item in result.media where !media.contains(where: { $0.kind == item.kind }) { media.append(item) }
+            if let remaining = result.remainingToday { remainingToday = remaining }
+        }
 
         if ScraperSettings.bool(ScraperSettings.screenScraperEnabled, true) {
             let source = ScreenScraperSource(user: ScraperSettings.string(ScraperSettings.screenScraperUser),
                                              password: Keychain.get(ScraperSettings.screenScraperPasswordAccount),
-                                             devID: ScraperSettings.devID, devPassword: ScraperSettings.devPassword,
-                                             languages: languages, wantScreenshot: wantScreenshot, wantVideo: wantVideo)
+                                             devID: ScraperSettings.devID, devPassword: ScraperSettings.devPassword)
             var attempt = 0
-            while attempt < 3 {
+            retry: while attempt <= retries {
                 attempt += 1
                 do {
-                    let result = try await source.scrape(game)
-                    merged = result.metadata
-                    media = result.media
-                    break
+                    absorb(try await source.scrape(game))
+                    break retry
                 } catch let error as ScraperError {
                     switch error {
-                    case .busy:
+                    case .busy, .network:
+                        // Nouvel essai après une pause (« AUTOMATIC RETRIES ON ERROR » d'ES-DE)
+                        if case .network(let text) = error { lastProblem = text }
                         try? await Task.sleep(nanoseconds: 4_000_000_000)
-                        continue
+                        continue retry
                     case .notFound:
-                        break
+                        break retry
                     case .missingDeveloperKeys, .badLogin, .closed, .quotaReached:
-                        // ScreenScraper indisponible pour la suite : IGDB peut encore servir
                         lastProblem = error.message
-                        if !igdbReady { stopAll = true }
-                    case .network(let text):
-                        lastProblem = text
+                        screenScraperDown = true
+                        break retry
                     }
-                    break
                 } catch {
-                    lastProblem = "Erreur ScreenScraper"
-                    break
+                    break retry
                 }
             }
         }
 
-        // IGDB : complète ce qui manque (ou prend le relais si ScreenScraper n'a rien)
-        if igdbReady, merged == nil || merged?.summary == nil || !media.contains(where: { $0.kind == .cover }) {
-            if let result = try? await IGDBSource.shared.scrape(game, clientID: ScraperSettings.string(ScraperSettings.igdbClientID),
-                                                               secret: Keychain.get(ScraperSettings.igdbSecretAccount),
-                                                               wantScreenshot: wantScreenshot) {
-                if merged == nil { merged = result.metadata } else { merged?.fill(from: result.metadata) }
-                for item in result.media where !media.contains(where: { $0.kind == item.kind }) { media.append(item) }
-            }
+        let needsMore = merged == nil || merged?.summary == nil || !media.contains(where: { $0.kind == .cover })
+        if needsMore, gamesDBReady, let result = try? await TheGamesDBSource.shared.scrape(game, apiKey: ScraperSettings.gamesDBKey) {
+            absorb(result)
+        }
+        let stillMore = merged == nil || merged?.summary == nil || !media.contains(where: { $0.kind == .cover })
+        if stillMore, igdbReady,
+           let result = try? await IGDBSource.shared.scrape(game, clientID: ScraperSettings.string(ScraperSettings.igdbClientID),
+                                                           secret: Keychain.get(ScraperSettings.igdbSecretAccount)) {
+            absorb(result)
         }
 
-        guard var meta = merged else { return stopAll }
-        if wantImages || wantVideo {
-            let folder = GameMetadataStore.folder(for: game.console)
-            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let base = GameMetadataStore.baseName(for: game)
-            for item in media {
-                if item.kind == .video ? !wantVideo : !wantImages { continue }
-                let name = "\(base)-\(item.kind.rawValue).\(item.fileExtension)"
-                if await Self.download(item.url, to: folder.appendingPathComponent(name)) {
-                    switch item.kind {
-                    case .cover: meta.cover = name
-                    case .screenshot: meta.screenshot = name
-                    case .logo: meta.logo = name
-                    case .video: meta.video = name
-                    }
-                }
+        // ScreenScraper hors service et aucune autre source : inutile de continuer
+        let stopAll = screenScraperDown && !gamesDBReady && !igdbReady
+        guard var fresh = merged else { return stopAll }
+        Self.keepWantedFields(&fresh)
+
+        // Sans « Écraser » : la fiche existante garde ses valeurs, la nouvelle ne fait que compléter
+        let existing = GameMetadataStore.shared.metadata(for: game)
+        var meta: GameMetadata
+        if let existing, !overwrite {
+            meta = existing
+            meta.fill(from: fresh)
+        } else {
+            meta = fresh
+        }
+
+        let folder = GameMetadataStore.folder(for: game.console)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let base = GameMetadataStore.baseName(for: game)
+        for item in media where ScraperSettings.wants(item.kind) {
+            if !overwrite, existing?.file(item.kind) != nil { continue }
+            let name = "\(base)-\(item.kind.rawValue).\(item.fileExtension)"
+            if await Self.download(item.url, to: folder.appendingPathComponent(name)) {
+                meta.setFile(item.kind, name)
             }
         }
         meta.updated = Date()
@@ -148,15 +195,22 @@ final class ScraperService: ObservableObject {
         return stopAll
     }
 
-    private var igdbReady: Bool {
-        ScraperSettings.bool(ScraperSettings.igdbEnabled, true)
-            && !ScraperSettings.string(ScraperSettings.igdbClientID).isEmpty
-            && !Keychain.get(ScraperSettings.igdbSecretAccount).isEmpty
+    /// Retire les informations que le joueur n'a pas demandées (« CONTENT SETTINGS »)
+    private static func keepWantedFields(_ meta: inout GameMetadata) {
+        typealias C = ScraperSettings.Content
+        if !C.names.isOn { meta.title = nil }
+        if !C.ratings.isOn { meta.rating = nil }
+        if !C.descriptions.isOn { meta.summary = nil }
+        if !C.releaseDates.isOn { meta.releaseDate = nil }
+        if !C.developers.isOn { meta.developer = nil }
+        if !C.publishers.isOn { meta.publisher = nil }
+        if !C.genres.isOn { meta.genre = nil }
+        if !C.players.isOn { meta.players = nil }
     }
 
     private static func download(_ url: URL, to destination: URL) async -> Bool {
         var request = URLRequest(url: url)
-        request.timeoutInterval = 60
+        request.timeoutInterval = 90
         guard let (temp, response) = try? await URLSession.shared.download(for: request),
               (response as? HTTPURLResponse)?.statusCode == 200 else { return false }
         try? FileManager.default.removeItem(at: destination)

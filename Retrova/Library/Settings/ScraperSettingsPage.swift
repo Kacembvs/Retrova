@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// Réglages › Scraper : sources (ScreenScraper, IGDB, jaquettes libretro), comptes, contenu récupéré, lancement et
-/// progression. Comme ES-DE : ScreenScraper marche sans compte (limité) ou avec le compte du joueur (plus de jeux
-/// par jour).
+/// Réglages › Scraper, organisés comme le menu scraper d'ES-DE : sources et comptes, jeux à scraper, région et
+/// langue, contenu à récupérer, autres réglages, puis lancement (toute la bibliothèque ou une console).
 struct ScraperSettingsPage: View {
     @EnvironmentObject private var library: GameLibrary
     @ObservedObject private var scraper = ScraperService.shared
@@ -10,20 +9,27 @@ struct ScraperSettingsPage: View {
     @AppStorage(ScraperSettings.screenScraperEnabled) private var ssEnabled = true
     @AppStorage(ScraperSettings.screenScraperUser) private var ssUser = ""
     @AppStorage(ScraperSettings.screenScraperDevID) private var devID = ""
+    @AppStorage(ScraperSettings.gamesDBEnabled) private var gamesDBEnabled = true
     @AppStorage(ScraperSettings.igdbEnabled) private var igdbEnabled = true
     @AppStorage(ScraperSettings.igdbClientID) private var igdbClientID = ""
-    @AppStorage(ScraperSettings.images) private var images = true
-    @AppStorage(ScraperSettings.screenshots) private var screenshots = true
-    @AppStorage(ScraperSettings.videos) private var videos = false
+    @AppStorage(ScraperSettings.filter) private var filter = ScraperService.Filter.noMetadata.rawValue
+    @AppStorage(ScraperSettings.overwrite) private var overwrite = false
+    @AppStorage(ScraperSettings.region) private var region = "eu"
+    @AppStorage(ScraperSettings.regionFallback) private var regionFallback = true
     @AppStorage(ScraperSettings.language) private var language = "fr"
-    @AppStorage(ScraperSettings.onlyMissing) private var onlyMissing = true
+    @AppStorage(ScraperSettings.hashSearch) private var hashSearch = true
+    @AppStorage(ScraperSettings.hashMaxSize) private var hashMaxSize = 160.0
+    @AppStorage(ScraperSettings.convertUnderscores) private var convertUnderscores = true
+    @AppStorage(ScraperSettings.retries) private var retries = 3.0
     @State private var ssPassword = Keychain.get(ScraperSettings.screenScraperPasswordAccount)
     @State private var devPassword = Keychain.get(ScraperSettings.screenScraperDevPasswordAccount)
+    @State private var gamesDBKey = Keychain.get(ScraperSettings.gamesDBKeyAccount)
     @State private var igdbSecret = Keychain.get(ScraperSettings.igdbSecretAccount)
+    @State private var content: [String: Bool] = Dictionary(uniqueKeysWithValues: ScraperSettings.Content.allCases.map { ($0.rawValue, $0.isOn) })
     @State private var confirmErase = false
 
     var body: some View {
-        SettingsPage(title: "Scraper", sections: sections)
+        SettingsPage(title: "Scraper", sections: runSections + sourceSections + optionSections)
             .confirmationDialog("Effacer toutes les fiches et leurs images ?", isPresented: $confirmErase, titleVisibility: .visible) {
                 Button("Effacer les fiches", role: .destructive) { store.removeAll() }
             }
@@ -33,9 +39,14 @@ struct ScraperSettingsPage: View {
         Binding(get: { value.wrappedValue }, set: { value.wrappedValue = $0; Keychain.set($0, for: account) })
     }
 
-    private var consolesWithGames: [Console] { library.consolesWithGames }
+    private func contentBinding(_ item: ScraperSettings.Content) -> Binding<Bool> {
+        Binding(get: { content[item.rawValue] ?? item.defaultOn },
+                set: { content[item.rawValue] = $0; UserDefaults.standard.set($0, forKey: item.key) })
+    }
 
-    private var sections: [SettingSection] {
+    // MARK: Lancement
+
+    private var runSections: [SettingSection] {
         var run: [SettingItem] = []
         if scraper.running {
             run.append(SettingItem(id: "progress", title: "En cours : \(scraper.done) / \(scraper.total)",
@@ -43,11 +54,15 @@ struct ScraperSettingsPage: View {
                                    kind: .info("\(scraper.found) trouvée\(scraper.found > 1 ? "s" : "")")))
             run.append(SettingItem(id: "stop", title: "Arrêter", icon: "stop.circle", kind: .destructive { scraper.cancel() }))
         } else {
-            run.append(SettingItem(id: "all", title: "Scraper toute la bibliothèque", subtitle: "\(library.games.count) jeux",
-                                   icon: "square.and.arrow.down.on.square", kind: .run { scraper.scrape(library.games) }))
+            let count = scraper.selection(from: library.games).count
+            run.append(SettingItem(id: "all", title: "Lancer sur toute la bibliothèque",
+                                   subtitle: "\(count) jeu\(count > 1 ? "x" : "") à scraper (« \(ScraperService.Filter.current.title) »)",
+                                   icon: "play.circle", kind: .run { scraper.scrape(library.games) }))
         }
-        run.append(SettingItem(id: "onlyMissing", title: "Seulement les jeux sans fiche", icon: "line.3.horizontal.decrease.circle",
-                               kind: .toggle($onlyMissing)))
+        if let remaining = scraper.remainingToday {
+            run.append(SettingItem(id: "quota", title: "Demandes ScreenScraper restantes aujourd'hui", icon: "gauge.with.dots.needle.33percent",
+                                   kind: .info("\(remaining)")))
+        }
         if let summary = scraper.lastRunSummary {
             run.append(SettingItem(id: "summary", title: "Dernier passage", subtitle: summary, icon: "checkmark.circle", kind: .info("")))
         }
@@ -55,8 +70,8 @@ struct ScraperSettingsPage: View {
             run.append(SettingItem(id: "problem", title: "À vérifier", subtitle: problem, icon: "exclamationmark.triangle",
                                    tint: DS.Palette.warning, kind: .info("")))
         }
-
-        let consoles = consolesWithGames.map { console -> SettingItem in
+        let filterOptions = ScraperService.Filter.allCases.map { SettingOption(value: $0.rawValue, label: $0.title) }
+        let consoles = library.consolesWithGames.map { console -> SettingItem in
             let games = library.games(for: console)
             let withSheet = games.filter { store.hasMetadata($0) }.count
             return SettingItem(id: "console-" + console.rawValue, title: console.name,
@@ -64,22 +79,42 @@ struct ScraperSettingsPage: View {
                                tint: console.primaryColor, art: console, enabled: !scraper.running,
                                kind: .run { scraper.scrape(games) })
         }
-
         return [
-            SettingSection(id: "run", footer: "Les fiches (résumé, date, genre, joueurs, développeur, éditeur, note) et les images vont dans Fichiers › Rétrova › Fiches : elles restent hors ligne. Une fiche modifiée à la main n'est jamais écrasée.", items: run),
-            SettingSection(id: "consoles", title: "Scraper une console", items: consoles),
-            SettingSection(id: "screenscraper", title: "ScreenScraper",
-                           footer: "Sans compte : quelques jeux par jour et un seul à la fois. Avec ton compte screenscraper.fr (pseudo ou e-mail et mot de passe) : beaucoup plus de jeux par jour. Le mot de passe est rangé dans le trousseau de l'iPhone.",
+            SettingSection(id: "run", footer: "Fiches et images dans Fichiers › Rétrova › Fiches : elles restent hors ligne. Une fiche modifiée à la main n'est jamais écrasée.", items: run),
+            SettingSection(id: "games", title: "Jeux à scraper", items: [
+                SettingItem(id: "filter", title: "Scraper ces jeux", icon: "line.3.horizontal.decrease.circle",
+                            kind: .choice(filterOptions, $filter)),
+                SettingItem(id: "overwrite", title: "Écraser fichiers et données", subtitle: "Sinon, seuls les manques sont complétés",
+                            icon: "arrow.triangle.2.circlepath.doc.on.clipboard", kind: .toggle($overwrite))
+            ]),
+            SettingSection(id: "consoles", title: "Scraper une console", items: consoles)
+        ]
+    }
+
+    // MARK: Sources et comptes
+
+    private var sourceSections: [SettingSection] {
+        [
+            SettingSection(id: "screenscraper", title: "ScreenScraper (source principale)",
+                           footer: "Sans compte : peu de jeux par jour, un seul à la fois. Avec ton compte screenscraper.fr (pseudo ou e-mail et mot de passe) : bien plus de jeux par jour, comme dans ES-DE. Le mot de passe est rangé dans le trousseau de l'iPhone.",
                            items: [
                 SettingItem(id: "ssEnabled", title: "Utiliser ScreenScraper", icon: "server.rack", kind: .toggle($ssEnabled)),
                 SettingItem(id: "ssUser", title: "Pseudo ou e-mail", icon: "person", enabled: ssEnabled,
-                            kind: .text($ssUser, placeholder: "Facultatif", secure: false)),
+                            kind: .text($ssUser, placeholder: "Sans compte", secure: false)),
                 SettingItem(id: "ssPassword", title: "Mot de passe", icon: "key", enabled: ssEnabled,
                             kind: .text(keychainBinding($ssPassword, account: ScraperSettings.screenScraperPasswordAccount),
-                                        placeholder: "Facultatif", secure: true))
+                                        placeholder: "Sans compte", secure: true))
             ]),
-            SettingSection(id: "igdb", title: "IGDB (deuxième source)",
-                           footer: "Complète ce que ScreenScraper n'a pas. Il faut une application Twitch gratuite (dev.twitch.tv › Console › Applications) : copie ici son Client ID et son secret.",
+            SettingSection(id: "tgdb", title: "TheGamesDB (deuxième source)",
+                           footer: "Deuxième source d'ES-DE : complète ce que ScreenScraper n'a pas. Clé d'API gratuite à demander sur forums.thegamesdb.net.",
+                           items: [
+                SettingItem(id: "tgdbEnabled", title: "Utiliser TheGamesDB", icon: "books.vertical", kind: .toggle($gamesDBEnabled)),
+                SettingItem(id: "tgdbKey", title: "Clé d'API", icon: "key", enabled: gamesDBEnabled,
+                            kind: .text(keychainBinding($gamesDBKey, account: ScraperSettings.gamesDBKeyAccount),
+                                        placeholder: "Clé", secure: true))
+            ]),
+            SettingSection(id: "igdb", title: "IGDB (troisième source)",
+                           footer: "Application Twitch gratuite (dev.twitch.tv › Console › Applications) : copie ici son Client ID et son secret. Les jaquettes libretro restent toujours en dernier recours, sans compte.",
                            items: [
                 SettingItem(id: "igdbEnabled", title: "Utiliser IGDB", icon: "globe", kind: .toggle($igdbEnabled)),
                 SettingItem(id: "igdbClient", title: "Client ID", icon: "person.badge.key", enabled: igdbEnabled,
@@ -87,23 +122,45 @@ struct ScraperSettingsPage: View {
                 SettingItem(id: "igdbSecret", title: "Secret", icon: "key", enabled: igdbEnabled,
                             kind: .text(keychainBinding($igdbSecret, account: ScraperSettings.igdbSecretAccount),
                                         placeholder: "Twitch", secure: true))
+            ])
+        ]
+    }
+
+    // MARK: Contenu et options
+
+    private var optionSections: [SettingSection] {
+        let regions = [("eu", "Europe"), ("fr", "France"), ("wor", "Monde"), ("us", "Amérique du Nord"), ("jp", "Japon"),
+                       ("uk", "Royaume-Uni"), ("de", "Allemagne"), ("sp", "Espagne"), ("it", "Italie")]
+            .map { SettingOption(value: $0.0, label: $0.1) }
+        let languages = [("fr", "Français"), ("en", "English"), ("de", "Deutsch"), ("es", "Español"), ("it", "Italiano"),
+                         ("pt", "Português"), ("nl", "Nederlands")]
+            .map { SettingOption(value: $0.0, label: $0.1) }
+        let textItems = ScraperSettings.Content.allCases.filter { $0.media == nil }.map {
+            SettingItem(id: "content-" + $0.rawValue, title: $0.title, icon: "text.alignleft", kind: .toggle(contentBinding($0)))
+        }
+        let mediaItems = ScraperSettings.Content.allCases.filter { $0.media != nil }.map {
+            SettingItem(id: "content-" + $0.rawValue, title: $0.title, icon: $0 == .videos ? "film" : "photo",
+                        kind: .toggle(contentBinding($0)))
+        }
+        return [
+            SettingSection(id: "region", title: "Région et langue", footer: "Comme ES-DE : la région choisie d'abord, puis monde, États-Unis, Europe, Japon ; la langue choisie, puis l'anglais.", items: [
+                SettingItem(id: "region", title: "Région", icon: "globe.europe.africa", kind: .choice(regions, $region)),
+                SettingItem(id: "regionFallback", title: "Autres régions en secours", icon: "arrow.triangle.branch", kind: .toggle($regionFallback)),
+                SettingItem(id: "language", title: "Langue préférée", icon: "character.bubble", kind: .choice(languages, $language))
             ]),
-            SettingSection(id: "libretro", title: "Jaquettes libretro (troisième source)",
-                           footer: "Toujours active, sans compte : quand aucune source n'a de jaquette, Rétrova la cherche dans la base libretro-thumbnails.",
-                           items: [
-                SettingItem(id: "libretro", title: "Jaquettes libretro", icon: "photo.on.rectangle", kind: .info("Active"))
-            ]),
-            SettingSection(id: "content", title: "Contenu récupéré", footer: "Vidéos : environ 5 à 10 Mo par jeu.", items: [
-                SettingItem(id: "images", title: "Jaquettes et logos", icon: "photo", kind: .toggle($images)),
-                SettingItem(id: "screenshots", title: "Captures d'écran", icon: "camera", enabled: images, kind: .toggle($screenshots)),
-                SettingItem(id: "videos", title: "Vidéos", icon: "film", kind: .toggle($videos)),
-                SettingItem(id: "language", title: "Langue des textes", icon: "character.bubble", kind: .choice([
-                    SettingOption(value: "fr", label: "Français puis anglais"),
-                    SettingOption(value: "en", label: "Anglais puis français")
-                ], $language))
+            SettingSection(id: "text", title: "Informations", items: textItems),
+            SettingSection(id: "media", title: "Images et vidéos", footer: "Vidéos : 5 à 10 Mo par jeu. Manuels : plusieurs Mo par jeu.", items: mediaItems),
+            SettingSection(id: "other", title: "Autres réglages", items: [
+                SettingItem(id: "hash", title: "Recherche par empreinte (MD5)", subtitle: "Reconnaît le jeu même mal nommé",
+                            icon: "number", kind: .toggle($hashSearch)),
+                SettingItem(id: "hashMax", title: "Taille maximale pour l'empreinte", icon: "scalemass", enabled: hashSearch,
+                            kind: .slider($hashMaxSize, range: 16...1024, step: 16, format: { "\(Int($0)) Mo" })),
+                SettingItem(id: "underscores", title: "Remplacer « _ » par des espaces", icon: "textformat", kind: .toggle($convertUnderscores)),
+                SettingItem(id: "retries", title: "Nouveaux essais en cas d'erreur", icon: "arrow.clockwise",
+                            kind: .slider($retries, range: 0...10, step: 1, format: { "\(Int($0))" }))
             ]),
             SettingSection(id: "advanced", title: "Avancé",
-                           footer: "Identifiants développeur de Rétrova chez ScreenScraper (demandés sur leur forum). Sans eux, ScreenScraper ne répond pas ; IGDB et libretro restent utilisables.",
+                           footer: "Identifiants développeur de Rétrova chez ScreenScraper (demandés sur leur forum). Sans eux, ScreenScraper ne répond pas ; TheGamesDB, IGDB et libretro restent utilisables.",
                            items: [
                 SettingItem(id: "devID", title: "Identifiant développeur", icon: "hammer", kind: .text($devID, placeholder: "devid", secure: false)),
                 SettingItem(id: "devPassword", title: "Mot de passe développeur", icon: "key",

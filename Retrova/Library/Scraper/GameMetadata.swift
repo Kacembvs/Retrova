@@ -43,9 +43,50 @@ struct GameMetadata: Codable, Equatable {
     var screenshot: String?
     var logo: String?
     var video: String?
+    var titleScreen: String?
+    var backCover: String?
+    var box3D: String?
+    var physicalMedia: String?
+    var fanArt: String?
+    var manual: String?
     var updated = Date()
     /// Modifiée à la main : un nouveau scraping ne l'écrase jamais
     var userEdited = false
+
+    var mediaFiles: [String] {
+        [cover, screenshot, logo, video, titleScreen, backCover, box3D, physicalMedia, fanArt, manual].compactMap { $0 }
+    }
+
+    /// Fichier d'un type de média
+    func file(_ kind: ScrapedMedia.Kind) -> String? {
+        switch kind {
+        case .cover: return cover
+        case .screenshot: return screenshot
+        case .logo: return logo
+        case .video: return video
+        case .titleScreen: return titleScreen
+        case .backCover: return backCover
+        case .box3D: return box3D
+        case .physicalMedia: return physicalMedia
+        case .fanArt: return fanArt
+        case .manual: return manual
+        }
+    }
+
+    mutating func setFile(_ kind: ScrapedMedia.Kind, _ name: String?) {
+        switch kind {
+        case .cover: cover = name
+        case .screenshot: screenshot = name
+        case .logo: logo = name
+        case .video: video = name
+        case .titleScreen: titleScreen = name
+        case .backCover: backCover = name
+        case .box3D: box3D = name
+        case .physicalMedia: physicalMedia = name
+        case .fanArt: fanArt = name
+        case .manual: manual = name
+        }
+    }
 
     var isEmpty: Bool { summary == nil && genre == nil && cover == nil && developer == nil && releaseDate == nil }
 
@@ -63,6 +104,12 @@ struct GameMetadata: Codable, Equatable {
         if screenshot == nil { screenshot = other.screenshot }
         if logo == nil { logo = other.logo }
         if video == nil { video = other.video }
+        if titleScreen == nil { titleScreen = other.titleScreen }
+        if backCover == nil { backCover = other.backCover }
+        if box3D == nil { box3D = other.box3D }
+        if physicalMedia == nil { physicalMedia = other.physicalMedia }
+        if fanArt == nil { fanArt = other.fanArt }
+        if manual == nil { manual = other.manual }
         for source in other.sources where !sources.contains(source) { sources.append(source) }
     }
 
@@ -124,7 +171,7 @@ final class GameMetadataStore: ObservableObject {
     func remove(_ game: Game) {
         guard let meta = metadata(for: game) else { return }
         let folder = Self.folder(for: game.console)
-        for file in [meta.cover, meta.screenshot, meta.logo, meta.video].compactMap({ $0 }) {
+        for file in meta.mediaFiles {
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
         }
         try? FileManager.default.removeItem(at: Self.jsonURL(for: game))
