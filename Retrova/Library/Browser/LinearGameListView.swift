@@ -526,7 +526,7 @@ struct LinearGameListView: View {
                 helpEntry("b.circle.fill", "Retour") { model.goBack() }
                 helpEntry("x.circle.fill", "Favori") { if let game = focusedGame { model.toggleFavorite(game) } }
                 helpEntry("y.circle.fill", "Médias") { model.openMediaViewer() }
-                helpEntry("magnifyingglass.circle.fill", "Rechercher") { model.toggleSearch() }
+                helpEntry("rectangle.on.rectangle", "Rechercher") { model.toggleSearch() }
                 helpEntry("line.3.horizontal.circle.fill", "Menu") { router.openMenu() }
             }
             .font(.system(size: max(13, height * 0.36), weight: .light))
