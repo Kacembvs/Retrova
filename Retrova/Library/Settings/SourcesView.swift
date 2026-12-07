@@ -96,7 +96,7 @@ struct AddFolderPage: View {
         SettingsPage(title: "Dossier pour une console", sections: [
             SettingSection(id: "consoles", footer: "Choisis la console, puis le dossier qui contient ses jeux.",
                            items: Console.allCases.filter(\.available).map { console in
-                SettingItem(id: console.rawValue, title: console.name, icon: console.symbol, tint: console.primaryColor,
+                SettingItem(id: console.rawValue, title: console.name, icon: console.symbol, tint: console.primaryColor, art: console,
                             kind: .run { navigator.folderImport = .init(console: console) })
             })
         ])

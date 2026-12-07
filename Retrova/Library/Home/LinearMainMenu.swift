@@ -50,6 +50,9 @@ final class LinearMainMenuModel: ObservableObject {
             Item(id: "bios", title: "Ajouter des BIOS", symbol: "cpu", separated: true) {
                 router.showBIOSPicker = true
             },
+            Item(id: "launch", title: "Écran de lancement", symbol: "opticaldisc") {
+                router.openSettings(.launchScreen)
+            },
             Item(id: "jit", title: "JIT (consoles 3D)", symbol: "bolt") {
                 router.openSettings(.jit)
             },

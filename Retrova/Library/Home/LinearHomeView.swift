@@ -77,6 +77,7 @@ struct LinearHomeView: View {
                 counter(size)
                 carousel(size, landscape: landscape)
                 centerTitle(size, landscape: landscape)
+                if !landscape { portraitInfo(size) }
                 topButtons
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                     .padding(.top, DS.Spacing.xs)
@@ -241,6 +242,43 @@ struct LinearHomeView: View {
         .position(x: size.width / 2, y: h * (landscape ? Layout.centerLogoY : 0.71))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// Debout : sous la bande, le fabricant, l'année et le début de la description de la console (fiches Linear),
+    /// pour ne pas laisser la moitié basse vide ; un toucher ouvre la fiche complète
+    private func portraitInfo(_ size: CGSize) -> some View {
+        let console = model.current
+        let info = SystemInfo.of(console)
+        let labeled = art.systemArtLabeled.contains(console) && art.systemArt[console] != nil
+        let top = size.height * (labeled ? 0.665 : 0.765)
+        let bottom = size.height - max(40, size.height * Layout.helpPanelHeight) - safeBottom - DS.Spacing.md
+        return VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+            if let maker = info?.manufacturer {
+                Text([maker, info?.year].compactMap { $0 }.joined(separator: " · "))
+                    .font(.system(size: 15, weight: .regular))
+                    .foregroundStyle(palette.primary)
+            }
+            if let text = info?.description {
+                Text(text)
+                    .font(.system(size: 15, weight: .light))
+                    .lineSpacing(3)
+                    .foregroundStyle(palette.secondary)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: false)
+            }
+        }
+        .padding(.horizontal, DS.Spacing.lg)
+        .frame(width: size.width, height: max(0, bottom - top), alignment: .topLeading)
+        .clipped()
+        .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.8),
+                                     .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
+        .position(x: size.width / 2, y: top + max(0, bottom - top) / 2)
+        .id(console)
+        .transition(.opacity)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.currentRaw)
+        .onTapGesture { router.systemSheet = console }
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Ouvre la fiche de la console")
     }
 
     // MARK: Boutons et aides

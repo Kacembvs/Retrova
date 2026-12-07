@@ -122,6 +122,10 @@ struct GeneralSettingsPage: View {
                 SettingItem(id: "copy", title: "Copier les jeux dans Rétrova",
                             subtitle: "Désactivé (conseillé) : Rétrova lit tes jeux là où ils sont", icon: "doc.on.doc", kind: .toggle($copyImports))
             ]),
+            SettingSection(id: "launch", title: "Lancement des jeux", items: [
+                SettingItem(id: "launchScreen", title: "Écran de lancement", subtitle: LaunchSettings.summary,
+                            icon: "opticaldisc", kind: .link(.launchScreen))
+            ]),
             SettingSection(id: "jit", title: "JIT", items: [
                 SettingItem(id: "jit", title: "JIT (Dreamcast, PS2, GameCube, Wii)", subtitle: JITSettingsPage.summary,
                             icon: "bolt.fill", kind: .link(.jit))
@@ -129,7 +133,7 @@ struct GeneralSettingsPage: View {
             SettingSection(id: "consoles", title: "Consoles", footer: "Image (lissée, nette ou CRT), définition, BIOS, options du moteur… propres à chaque console.",
                            items: Console.allCases.filter(\.available).map { console in
                 SettingItem(id: "console-" + console.rawValue, title: console.name, subtitle: ConsoleSettingsPage.summary(console),
-                            icon: console.symbol, tint: console.primaryColor, kind: .link(.console(console)))
+                            icon: console.symbol, tint: console.primaryColor, art: console, kind: .link(.console(console)))
             }),
             SettingSection(id: "chd", title: "Gain de place (CHD, RVZ)",
                            footer: "CHD pour la Dreamcast, la PlayStation, la PlayStation 2, la PSP (.iso, .cso), le Mega-CD et la PC Engine CD (.cdi, .gdi, .cue, .iso) ; RVZ, le format de Dolphin, pour la GameCube et la Wii (.iso, .gcm, .wbfs…). Sans perte : chaque jeu est converti, contrôlé, puis remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Pour choisir des jeux : page de la console › … › Format CHD ou RVZ.",
@@ -154,8 +158,7 @@ struct GeneralSettingsPage: View {
                 ], $systemArtStyle))
             ]),
             SettingSection(id: "display", title: "Affichage en jeu", items: [
-                SettingItem(id: "launchScreen", title: "Écran de lancement", subtitle: LaunchSettings.summary,
-                            icon: "opticaldisc", kind: .link(.launchScreen)),
+
                 SettingItem(id: "fps", title: "Afficher les statistiques", subtitle: "Images par seconde, temps de calcul, résolution, moteur",
                             icon: "speedometer", kind: .toggle($showFPS))
             ]),

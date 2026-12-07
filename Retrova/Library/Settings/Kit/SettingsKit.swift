@@ -33,6 +33,8 @@ struct SettingItem: Identifiable {
     var subtitle: String?
     var icon: String?
     var tint: Color?
+    /// Image de la console (illustration ES-DE ou photo) à la place de l'icône, avec le thème Linear
+    var art: Console?
     var enabled = true
     let kind: SettingKind
 
@@ -262,10 +264,15 @@ struct SettingsPage: View {
 struct SettingRow: View {
     let item: SettingItem
     let focused: Bool
+    @ObservedObject private var art = ConsoleArt.shared
 
     var body: some View {
         HStack(spacing: DS.Spacing.sm) {
-            if let icon = item.icon {
+            if let console = item.art, DS.Theme.isLinear, let image = art.systemArt[console] {
+                Image(uiImage: image).resizable().interpolation(.high).scaledToFit()
+                    .frame(width: 58, height: 42)
+                    .accessibilityHidden(true)
+            } else if let icon = item.icon {
                 Image(systemName: icon)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(item.tint ?? (focused ? DS.Palette.accent : DS.Palette.textSecondary))
@@ -288,6 +295,7 @@ struct SettingRow: View {
         .focusHighlight(focused)
         .opacity(item.enabled ? 1 : 0.45)
         .contentShape(Rectangle())
+        .onAppear { if let console = item.art, DS.Theme.isLinear { art.loadSystemArt(console) } }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(focused ? [.isButton, .isSelected] : .isButton)
     }
