@@ -30,7 +30,7 @@ struct GameMediaSettingsPage: View {
                 SettingItem(id: "video", title: "Vidéo du jeu", icon: "play.rectangle", kind: .toggle($video)),
                 SettingItem(id: "delay", title: "Délai avant la vidéo", icon: "timer", enabled: video,
                             kind: .slider($delay, range: 0...10, step: 0.5, format: LaunchSettings.seconds)),
-                SettingItem(id: "sound", title: "Son de la vidéo", subtitle: "Coupé quand l'iPhone est en mode silencieux",
+                SettingItem(id: "sound", title: "Son de la vidéo", subtitle: "Même en mode silencieux, comme le son des jeux",
                             icon: "speaker.wave.2", enabled: video, kind: .toggle($sound)),
                 SettingItem(id: "loop", title: "En boucle", subtitle: "Sinon, la vidéo joue une fois puis l'image revient",
                             icon: "repeat", enabled: video, kind: .toggle($loop))

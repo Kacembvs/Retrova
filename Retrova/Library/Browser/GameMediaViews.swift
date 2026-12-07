@@ -157,14 +157,16 @@ final class VideoPlayerUIView: UIView {
         playerLayer.videoGravity = .resizeAspect
     }
 
+    private var soundReady = false
+
     func setMuted(_ muted: Bool) {
-        guard player.isMuted != muted else { return }
         player.isMuted = muted
-        if !muted {
-            // Son coupé par le bouton silencieux de l'iPhone, mêlé à la musique en cours
-            try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default, options: [.mixWithOthers])
-            try? AVAudioSession.sharedInstance().setActive(true)
-        }
+        guard !muted, !soundReady else { return }
+        soundReady = true
+        // Même session audio que les jeux : le son passe aussi en mode silencieux, comme pendant une partie
+        // (avant : catégorie « ambient », muette en mode silencieux, et jamais réglée au premier affichage)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        try? AVAudioSession.sharedInstance().setActive(true)
     }
 
     func play() { if player.timeControlStatus != .playing { player.play() } }
