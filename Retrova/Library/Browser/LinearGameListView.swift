@@ -401,6 +401,40 @@ struct LinearGameListView: View {
         }
     }
 
+    /// Informations de la colonne de droite : les huit panneaux de Linear quand le jeu a une fiche du scraper
+    /// (note, sortie, joueurs, genre, développeur, éditeur, dernière partie, temps de jeu), sinon le fichier
+    private func panelItems(_ game: Game?, compact: Bool) -> [(String, String)] {
+        guard let game else {
+            return ["Format", "Taille", "Emplacement", "Favori", "Dernière partie", "Temps de jeu"].map { ($0, " ") }
+        }
+        let stat = stats.stat(game)
+        let lastPlayed: String = stat.lastPlayed.map { Self.dateFormatter.string(from: $0) } ?? "Jamais"
+        let playTime: String = stat.playSeconds > 0 ? GameStatsStore.format(stat.playSeconds) : "—"
+        if let meta = sheets.metadata(for: game) {
+            var full: [(String, String)] = []
+            full.append(("Note", meta.ratingDisplay ?? "—"))
+            full.append(("Sortie", meta.releaseDisplay ?? "—"))
+            full.append(("Joueurs", meta.players ?? "—"))
+            full.append(("Genre", meta.genre ?? "—"))
+            full.append(("Développeur", meta.developer ?? "—"))
+            full.append(("Éditeur", meta.publisher ?? "—"))
+            full.append(("Dernière partie", lastPlayed))
+            full.append(("Temps de jeu", playTime))
+            // Debout : six panneaux suffisent à côté de la jaquette
+            return compact ? [full[3], full[2], full[1], full[4], full[0], full[6]] : full
+        }
+        let size: String = game.size > 0 ? ByteCountFormatter.string(fromByteCount: game.size, countStyle: .file) : "—"
+        let place: String = game.inCloud ? "iCloud" : (game.isLinked ? "Mes dossiers" : "Rétrova")
+        var items: [(String, String)] = []
+        items.append(("Format", game.format))
+        items.append(("Taille", size))
+        items.append(("Emplacement", place))
+        items.append(("Favori", stat.favorite ? "Oui" : "Non"))
+        items.append(("Dernière partie", lastPlayed))
+        items.append(("Temps de jeu", playTime))
+        return items
+    }
+
     private func metadataHeight(_ size: CGSize) -> CGFloat {
         let count: CGFloat = model.focusedGame(in: model.entries).flatMap { sheets.metadata(for: $0) } == nil ? 6 : 8
         return size.height * (0.08 * count + 0.003 * (count - 1))
@@ -412,32 +446,7 @@ struct LinearGameListView: View {
         let panelHeight = compact ? 40 : h * 0.08
         let labelSize = compact ? 11 : max(10, h * 0.03 * 0.85)
         let valueSize = compact ? 13 : max(11, h * 0.03)
-        let stat = game.map { stats.stat($0) }
-        let lastPlayed = stat?.lastPlayed.map { Self.dateFormatter.string(from: $0) } ?? (game == nil ? " " : "Jamais")
-        let playTime = stat.map { $0.playSeconds > 0 ? GameStatsStore.format($0.playSeconds) : "—" } ?? " "
-        // Fiche du scraper : les huit panneaux de Linear (note, sortie, joueurs, genre, développeur, éditeur…)
-        let sheet = game.flatMap { sheets.metadata(for: $0) }
-        let items: [(String, String)] = sheet.map { meta in
-            let full: [(String, String)] = [
-                ("Note", meta.ratingDisplay ?? "—"),
-                ("Sortie", meta.releaseDisplay ?? "—"),
-                ("Joueurs", meta.players ?? "—"),
-                ("Genre", meta.genre ?? "—"),
-                ("Développeur", meta.developer ?? "—"),
-                ("Éditeur", meta.publisher ?? "—"),
-                ("Dernière partie", lastPlayed),
-                ("Temps de jeu", playTime)
-            ]
-            // Debout : six panneaux suffisent à côté de la jaquette
-            return compact ? [full[3], full[2], full[1], full[4], full[0], full[6]] : full
-        } ?? [
-            ("Format", game?.format ?? " "),
-            ("Taille", game.map { $0.size > 0 ? ByteCountFormatter.string(fromByteCount: $0.size, countStyle: .file) : "—" } ?? " "),
-            ("Emplacement", game.map { $0.inCloud ? "iCloud" : ($0.isLinked ? "Mes dossiers" : "Rétrova") } ?? " "),
-            ("Favori", stat.map { $0.favorite ? "Oui" : "Non" } ?? " "),
-            ("Dernière partie", stat?.lastPlayed.map { Self.dateFormatter.string(from: $0) } ?? (game == nil ? " " : "Jamais")),
-            ("Temps de jeu", stat.map { $0.playSeconds > 0 ? GameStatsStore.format($0.playSeconds) : "—" } ?? " ")
-        ]
+        let items = panelItems(game, compact: compact)
         return VStack(spacing: compact ? 3 : h * 0.003) {
             ForEach(items, id: \.0) { label, value in
                 VStack(spacing: compact ? 1 : h * 0.006) {
