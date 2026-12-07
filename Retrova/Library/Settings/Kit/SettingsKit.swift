@@ -269,14 +269,12 @@ struct SettingsPage: View {
 struct SettingRow: View {
     let item: SettingItem
     let focused: Bool
-    @ObservedObject private var art = ConsoleArt.shared
 
     var body: some View {
         HStack(spacing: DS.Spacing.sm) {
-            if let console = item.art, DS.Theme.isLinear, let image = art.systemArt[console] {
-                Image(uiImage: image).resizable().interpolation(.high).scaledToFit()
-                    .frame(width: 58, height: 42)
-                    .accessibilityHidden(true)
+            if let console = item.art, DS.Theme.isLinear {
+                // Petite vue à part : seule elle se redessine quand l'image arrive, pas toute la ligne
+                SettingConsoleArt(console: console, fallbackIcon: item.icon, tint: item.tint)
             } else if let icon = item.icon {
                 Image(systemName: icon)
                     .font(.body.weight(.semibold))
@@ -306,7 +304,7 @@ struct SettingRow: View {
         .focusHighlight(focused)
         .opacity(item.enabled ? 1 : 0.45)
         .contentShape(Rectangle())
-        .onAppear { if let console = item.art, DS.Theme.isLinear { art.loadSystemArt(console) } }
+
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(focused ? [.isButton, .isSelected] : .isButton)
     }
@@ -406,5 +404,26 @@ struct SettingRow: View {
         case .action:
             EmptyView()
         }
+    }
+}
+
+/// Illustration d'une console dans une ligne de réglages (thème Linear), chargée à l'affichage
+private struct SettingConsoleArt: View {
+    let console: Console
+    let fallbackIcon: String?
+    let tint: Color?
+    @ObservedObject private var art = ConsoleArt.shared
+
+    var body: some View {
+        Group {
+            if let image = art.systemArt[console] {
+                Image(uiImage: image).resizable().interpolation(.high).scaledToFit()
+            } else if let icon = fallbackIcon {
+                Image(systemName: icon).font(.title3).foregroundStyle(tint ?? DS.Palette.textSecondary)
+            }
+        }
+        .frame(width: 58, height: 42)
+        .accessibilityHidden(true)
+        .onAppear { art.loadSystemArt(console) }
     }
 }

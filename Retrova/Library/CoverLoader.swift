@@ -257,6 +257,25 @@ actor CoverLoader {
         return list.tree.filter { $0.type == "blob" && $0.path.hasSuffix(".png") }.map { String($0.path.dropLast(4)) }
     }
 
+    /// Dépôts libretro d'un jeu (l'arcade cherche dans plusieurs)
+    nonisolated static func libretroSystems(for console: Console) -> [String] {
+        switch console {
+        case .neogeo: return ["FBNeo_-_Arcade_Games", "SNK_-_Neo_Geo"]
+        case .naomi: return ["Sega_-_Naomi", "Sega_-_Naomi_2"]
+        case .atomiswave: return ["Sammy_-_Atomiswave", "Sega_-_Naomi"]
+        default: return [console.thumbnailSystem]
+        }
+    }
+
+    /// Nom exact du jeu dans la base libretro (même nom pour les jaquettes, captures, écrans-titres et la base
+    /// d'informations libretro-database) : pour le scraper sans clé
+    func libretroMatch(for game: Game) async -> (system: String, name: String)? {
+        for system in Self.libretroSystems(for: game.console) {
+            if let name = await bestRemoteName(for: game, system: system) { return (system, name) }
+        }
+        return nil
+    }
+
     private func bestRemoteName(for game: Game, system: String) async -> String? {
         guard let index = await loadRemoteIndex(system) else { return nil }
         var queries = [Self.normalize(game.title)]

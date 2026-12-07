@@ -6,6 +6,8 @@ struct ScraperSettingsPage: View {
     @EnvironmentObject private var library: GameLibrary
     @ObservedObject private var scraper = ScraperService.shared
     @ObservedObject private var store = GameMetadataStore.shared
+    @AppStorage(KeylessSettings.libretroEnabled) private var libretroEnabled = true
+    @AppStorage(KeylessSettings.wikipediaEnabled) private var wikipediaEnabled = true
     @AppStorage(ScraperSettings.screenScraperEnabled) private var ssEnabled = true
     @AppStorage(ScraperSettings.screenScraperUser) private var ssUser = ""
     @AppStorage(ScraperSettings.screenScraperDevID) private var devID = ""
@@ -95,8 +97,14 @@ struct ScraperSettingsPage: View {
 
     private var sourceSections: [SettingSection] {
         [
+            SettingSection(id: "keyless", title: "Sans clé (prêt à l'emploi)",
+                           footer: "Marchent tout de suite, sans compte. libretro : jaquettes, captures, écrans-titres et informations (développeur, éditeur, genre, année, joueurs) — libretro-thumbnails et libretro-database, licence CC BY-SA 4.0. Wikipédia : résumé du jeu en français, sinon en anglais (textes CC BY-SA, source affichée sous le résumé). Les sources à clé ci-dessous passent en premier quand elles sont configurées.",
+                           items: [
+                SettingItem(id: "libretroEnabled", title: "libretro (images et informations)", icon: "photo.stack", kind: .toggle($libretroEnabled)),
+                SettingItem(id: "wikipediaEnabled", title: "Wikipédia (résumés)", icon: "text.book.closed", kind: .toggle($wikipediaEnabled))
+            ]),
             SettingSection(id: "screenscraper", title: "ScreenScraper (source principale)",
-                           footer: "Sans compte : peu de jeux par jour, un seul à la fois. Avec ton compte screenscraper.fr (pseudo ou e-mail et mot de passe) : bien plus de jeux par jour, comme dans ES-DE. Le mot de passe est rangé dans le trousseau de l'iPhone.",
+                           footer: "Nécessite les identifiants développeur de Rétrova (Avancé, en bas) : tant qu'ils manquent, ScreenScraper est simplement sauté. Sans compte : peu de jeux par jour, un seul à la fois. Avec ton compte screenscraper.fr (pseudo ou e-mail et mot de passe) : bien plus de jeux par jour, comme dans ES-DE. Le mot de passe est rangé dans le trousseau de l'iPhone.",
                            items: [
                 SettingItem(id: "ssEnabled", title: "Utiliser ScreenScraper", icon: "server.rack", kind: .toggle($ssEnabled)),
                 SettingItem(id: "ssUser", title: "Pseudo ou e-mail", icon: "person", enabled: ssEnabled,

@@ -29,6 +29,8 @@ enum Keychain {
 struct GameMetadata: Codable, Equatable {
     var title: String?
     var summary: String?
+    /// Source du résumé quand elle demande d'être citée (« Wikipédia »)
+    var summarySource: String?
     /// Note sur 100
     var rating: Int?
     var releaseDate: String?
@@ -93,7 +95,7 @@ struct GameMetadata: Codable, Equatable {
     /// Complète les champs vides avec ceux d'une autre source
     mutating func fill(from other: GameMetadata) {
         if title == nil { title = other.title }
-        if summary == nil { summary = other.summary }
+        if summary == nil { summary = other.summary; summarySource = other.summarySource }
         if rating == nil { rating = other.rating }
         if releaseDate == nil { releaseDate = other.releaseDate }
         if players == nil { players = other.players }
@@ -131,8 +133,26 @@ final class GameMetadataStore: ObservableObject {
 
     @Published private(set) var revision = 0
     private var cache: [String: GameMetadata?] = [:]
+    /// Noms des fiches présentes, lus une fois dans les dossiers : savoir si un jeu a une fiche ne lit plus
+    /// aucun fichier (avant, chaque jeu de la bibliothèque était lu sur le disque à l'ouverture des réglages)
+    private var index: Set<String>?
 
-    static var root: URL { Storage.documents.appendingPathComponent("Fiches", isDirectory: true) }
+    private func existing() -> Set<String> {
+        if let index { return index }
+        var names = Set<String>()
+        let fm = FileManager.default
+        for folder in (try? fm.contentsOfDirectory(at: Self.root, includingPropertiesForKeys: nil)) ?? [] {
+            for file in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where file.hasSuffix(".json") {
+                names.insert(folder.lastPathComponent + "/" + file)
+            }
+        }
+        index = names
+        return names
+    }
+
+    private func indexKey(_ game: Game) -> String { game.console.folderName + "/" + Self.baseName(for: game) + ".json" }
+
+    nonisolated static var root: URL { Storage.documents.appendingPathComponent("Fiches", isDirectory: true) }
 
     nonisolated static func folder(for console: Console) -> URL {
         Storage.documents.appendingPathComponent("Fiches", isDirectory: true)
@@ -153,18 +173,23 @@ final class GameMetadataStore: ObservableObject {
 
     func metadata(for game: Game) -> GameMetadata? {
         if let cached = cache[game.key] { return cached }
+        guard existing().contains(indexKey(game)) else { return nil }
         let value = (try? Data(contentsOf: Self.jsonURL(for: game))).flatMap { try? Self.decoder.decode(GameMetadata.self, from: $0) }
         cache[game.key] = value
         return value
     }
 
-    func hasMetadata(_ game: Game) -> Bool { metadata(for: game) != nil }
+    func hasMetadata(_ game: Game) -> Bool {
+        if let cached = cache[game.key] { return cached != nil }
+        return existing().contains(indexKey(game))
+    }
 
     func save(_ metadata: GameMetadata, for game: Game) {
         let url = Self.jsonURL(for: game)
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let data = try? Self.encoder.encode(metadata) { try? data.write(to: url, options: .atomic) }
         cache[game.key] = metadata
+        index?.insert(indexKey(game))
         revision += 1
     }
 
@@ -176,6 +201,7 @@ final class GameMetadataStore: ObservableObject {
         }
         try? FileManager.default.removeItem(at: Self.jsonURL(for: game))
         cache[game.key] = .some(nil)
+        index?.remove(indexKey(game))
         revision += 1
     }
 
@@ -183,6 +209,7 @@ final class GameMetadataStore: ObservableObject {
     func removeAll() {
         try? FileManager.default.removeItem(at: Self.root)
         cache.removeAll()
+        index = []
         revision += 1
     }
 

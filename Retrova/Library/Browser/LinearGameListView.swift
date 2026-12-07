@@ -381,7 +381,8 @@ struct LinearGameListView: View {
 
     /// Sous l'image : le résumé du jeu (fiche du scraper), à défaut la description de la console
     private func descriptionView(_ game: Game?, fontSize: CGFloat) -> some View {
-        let summary = game.flatMap { sheets.metadata(for: $0)?.summary } ?? info?.description
+        let sheet = game.flatMap { sheets.metadata(for: $0) }
+        let summary = sheet?.summary ?? info?.description
         return ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 6) {
                 if let game {
@@ -395,6 +396,11 @@ struct LinearGameListView: View {
                         .font(.system(size: fontSize, weight: .light))
                         .lineSpacing(fontSize * 0.2)
                         .foregroundStyle(palette.secondary)
+                }
+                if sheet?.summary != nil, let source = sheet?.summarySource {
+                    Text("Résumé : \(source) (CC BY-SA)")
+                        .font(.system(size: fontSize * 0.7, weight: .light))
+                        .foregroundStyle(Color(white: 0x77 / 255))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

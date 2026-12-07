@@ -26,6 +26,35 @@ final class ConsoleArt: ObservableObject {
         systemArt = [:]
         systemArtLabeled = []
         artRequested = []
+        pendingArt.removeAll()
+    }
+
+    /// Images arrivées, publiées ensemble : une seule mise à jour des écrans pour toute une série
+    /// (35 consoles qui arrivent une par une redessinaient tout 70 fois : c'était la lenteur des réglages)
+    private var pendingArt: [Console: (UIImage, Bool)] = [:]
+    private var flushScheduled = false
+
+    private func enqueue(_ console: Console, _ image: UIImage, labeled: Bool) {
+        pendingArt[console] = (image, labeled)
+        guard !flushScheduled else { return }
+        flushScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+            Task { @MainActor in self?.flushArt() }
+        }
+    }
+
+    private func flushArt() {
+        flushScheduled = false
+        guard !pendingArt.isEmpty else { return }
+        var art = systemArt
+        var labeledSet = systemArtLabeled
+        for (console, value) in pendingArt {
+            art[console] = value.0
+            if value.1 { labeledSet.insert(console) } else { labeledSet.remove(console) }
+        }
+        pendingArt.removeAll()
+        if labeledSet != systemArtLabeled { systemArtLabeled = labeledSet }
+        systemArt = art
     }
 
     func loadSystemArt(_ console: Console) {
@@ -51,10 +80,7 @@ final class ConsoleArt: ObservableObject {
                 let cut = WhiteBackgroundRemover.cutout(image) ?? image
                 let ready = cut.preparingForDisplay() ?? cut
                 let labeled = esde.map { url.deletingLastPathComponent().standardizedFileURL == $0.standardizedFileURL } ?? false
-                Task { @MainActor in
-                    if labeled { self.systemArtLabeled.insert(console) } else { self.systemArtLabeled.remove(console) }
-                    self.systemArt[console] = ready
-                }
+                Task { @MainActor in self.enqueue(console, ready, labeled: labeled) }
                 return
             }
         }

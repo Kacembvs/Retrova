@@ -40,20 +40,20 @@ final class ScraperService: ObservableObject {
         return "Scraper : \(done) / \(total)" + (currentTitle.map { " · \($0)" } ?? "")
     }
 
-    /// Jeux retenus par le filtre (une fiche modifiée à la main est toujours laissée de côté)
-    func selection(from games: [Game], filter: Filter = .current, force: Bool = false) -> [Game] {
+    /// Jeux retenus par le filtre. Les fiches ne sont lues que si le filtre en a besoin (sans vidéo, sans jaquette,
+    /// ou au lancement pour écarter celles modifiées à la main) : l'ouverture des réglages reste immédiate
+    func selection(from games: [Game], filter: Filter = .current, force: Bool = false, skipEdited: Bool = false) -> [Game] {
         let store = GameMetadataStore.shared
         let stats = GameStatsStore.shared
         return games.filter { game in
-            let meta = store.metadata(for: game)
-            if meta?.userEdited == true { return false }
+            if skipEdited, store.hasMetadata(game), store.metadata(for: game)?.userEdited == true { return false }
             if force { return true }
             switch filter {
             case .all: return true
             case .favorites: return stats.stat(game).favorite
-            case .noMetadata: return meta == nil
-            case .noVideo: return meta?.video == nil
-            case .noImage: return meta?.cover == nil
+            case .noMetadata: return !store.hasMetadata(game)
+            case .noVideo: return !store.hasMetadata(game) || store.metadata(for: game)?.video == nil
+            case .noImage: return !store.hasMetadata(game) || store.metadata(for: game)?.cover == nil
             }
         }
     }
@@ -61,7 +61,7 @@ final class ScraperService: ObservableObject {
     /// Scrape une liste de jeux (toute la bibliothèque, une console, ou un seul jeu avec `force`)
     func scrape(_ games: [Game], force: Bool = false) {
         guard !running else { return }
-        let list = selection(from: games, force: force)
+        let list = selection(from: games, force: force, skipEdited: true)
         guard !list.isEmpty else {
             lastRunSummary = "Aucun jeu ne correspond au filtre « \(Filter.current.title) »"
             return
@@ -122,7 +122,7 @@ final class ScraperService: ObservableObject {
             if let remaining = result.remainingToday { remainingToday = remaining }
         }
 
-        if ScraperSettings.bool(ScraperSettings.screenScraperEnabled, true) {
+        if ScraperSettings.bool(ScraperSettings.screenScraperEnabled, true), !ScraperSettings.devID.isEmpty {
             let source = ScreenScraperSource(user: ScraperSettings.string(ScraperSettings.screenScraperUser),
                                              password: Keychain.get(ScraperSettings.screenScraperPasswordAccount),
                                              devID: ScraperSettings.devID, devPassword: ScraperSettings.devPassword)
@@ -141,7 +141,11 @@ final class ScraperService: ObservableObject {
                         continue retry
                     case .notFound:
                         break retry
-                    case .missingDeveloperKeys, .badLogin, .closed, .quotaReached:
+                    case .missingDeveloperKeys:
+                        // Pas encore de clés développeur : ScreenScraper est sauté sans bruit, les autres sources travaillent
+                        screenScraperDown = true
+                        break retry
+                    case .badLogin, .closed, .quotaReached:
                         lastProblem = error.message
                         screenScraperDown = true
                         break retry
@@ -163,8 +167,24 @@ final class ScraperService: ObservableObject {
             absorb(result)
         }
 
+        // Sources sans clé : libretro (images et informations), puis Wikipédia pour le résumé
+        let keylessLibretro = ScraperSettings.bool(KeylessSettings.libretroEnabled, true)
+        let keylessWikipedia = ScraperSettings.bool(KeylessSettings.wikipediaEnabled, true)
+        let missingInfo = merged == nil || merged?.developer == nil || merged?.genre == nil
+            || !media.contains(where: { $0.kind == .cover }) || !media.contains(where: { $0.kind == .screenshot })
+        if missingInfo, keylessLibretro, let result = try? await LibretroSource.shared.scrape(game) {
+            absorb(result)
+        }
+        if merged?.summary == nil, keylessWikipedia, ScraperSettings.Content.descriptions.isOn,
+           let found = await WikipediaSource().summary(for: game, languages: ScraperSettings.languages) {
+            var wiki = GameMetadata(sources: ["Wikipédia"])
+            wiki.summary = found.text
+            wiki.summarySource = "Wikipédia"
+            absorb(ScrapeResult(metadata: wiki, media: [], remainingToday: nil))
+        }
+
         // ScreenScraper hors service et aucune autre source : inutile de continuer
-        let stopAll = screenScraperDown && !gamesDBReady && !igdbReady
+        let stopAll = screenScraperDown && !gamesDBReady && !igdbReady && !keylessLibretro && !keylessWikipedia
         guard var fresh = merged else { return stopAll }
         Self.keepWantedFields(&fresh)
 
