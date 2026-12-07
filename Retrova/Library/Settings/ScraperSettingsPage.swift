@@ -34,6 +34,7 @@ struct ScraperSettingsPage: View {
 
     var body: some View {
         SettingsPage(title: "Scraper", sections: runSections + sourceSections + optionSections)
+            .onAppear { ScraperKeysFile.importKeys() }
             .alert(editing?.title ?? "", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
                 if let editing {
                     if let first = editing.firstLabel {
@@ -136,7 +137,15 @@ struct ScraperSettingsPage: View {
     // MARK: Sources et comptes
 
     private var sourceSections: [SettingSection] {
-        [
+        let fileItem = SettingItem(id: "keysFile", title: "Fichier de clés",
+                                   subtitle: secrets.fromFile.isEmpty
+                                       ? "Fichiers › Rétrova › BIOS › cles-scraper.txt (vide pour l'instant)"
+                                       : "Lu : " + secrets.fromFile.joined(separator: ", "),
+                                   icon: "doc.text", kind: .info(""))
+        return [
+            SettingSection(id: "keysFile", title: "Clés",
+                           footer: "Remplis le fichier cles-scraper.txt du dossier BIOS (un modèle y est déjà) : Rétrova le relit à chaque lancement et à l'ouverture de cette page. Tu peux aussi saisir les clés ci-dessous.",
+                           items: [fileItem]),
             SettingSection(id: "keyless", title: "Sans clé (prêt à l'emploi)",
                            footer: "Marchent tout de suite, sans compte. libretro : jaquettes, captures, écrans-titres et informations (développeur, éditeur, genre, année, joueurs) — libretro-thumbnails et libretro-database, licence CC BY-SA 4.0. Wikipédia : résumé du jeu en français, sinon en anglais (textes CC BY-SA, source affichée sous le résumé). Les sources à clé ci-dessous passent en premier quand elles sont configurées.",
                            items: [
@@ -260,6 +269,8 @@ final class ScraperSecrets: ObservableObject {
     @Published private(set) var devPassword = Keychain.get(ScraperSettings.screenScraperDevPasswordAccount)
     @Published private(set) var gamesDBKey = Keychain.get(ScraperSettings.gamesDBKeyAccount)
     @Published private(set) var igdbSecret = Keychain.get(ScraperSettings.igdbSecretAccount)
+    /// Sources configurées par Fichiers › Rétrova › BIOS › cles-scraper.txt
+    @Published var fromFile: [String] = []
 
     func reload() {
         ssPassword = Keychain.get(ScraperSettings.screenScraperPasswordAccount)

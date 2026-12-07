@@ -67,6 +67,7 @@ enum Storage {
             """
             try? text.write(to: readme, atomically: true, encoding: .utf8)
         }
+        ScraperKeysFile.writeTemplateIfMissing()
     }
 
     /// Builds ≤ 31 : « Dreamcast », « PlayStation »… à la racine. On les déplace dans ROMs/<nom court>

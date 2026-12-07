@@ -30,6 +30,8 @@ final class GameLibrary: ObservableObject {
 
     init() {
         Storage.prepare()
+        // Clés du scraper déposées dans BIOS › cles-scraper.txt
+        ScraperKeysFile.importKeys()
         sources = LinkedFolders.restore()
         loadIndex()
         refresh()
