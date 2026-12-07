@@ -73,8 +73,11 @@ struct LinearHomeView: View {
             let size = geo.size
             let landscape = size.width > size.height
             ZStack {
-                palette.background
-                lines(size)
+                // Plein écran : le fond passe sous l'heure, la batterie et l'île (debout) et sous les bords (paysage) ;
+                // les lignes vont d'un bord à l'autre de l'écran, le contenu reste dans la zone sûre
+                palette.background.ignoresSafeArea()
+                GeometryReader { full in lines(full.size) }
+                    .ignoresSafeArea(edges: .horizontal)
                 counter(size)
                 carousel(size, landscape: landscape)
                 centerTitle(size, landscape: landscape)
@@ -386,7 +389,7 @@ struct LinearHomeView: View {
             .frame(maxWidth: .infinity)
             .frame(height: height)
             .padding(.bottom, max(0, safeBottom))
-            .background(palette.helpPanel)
+            .background(palette.helpPanel.ignoresSafeArea(edges: .horizontal))
         }
     }
 

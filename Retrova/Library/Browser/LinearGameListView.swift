@@ -472,7 +472,7 @@ struct LinearGameListView: View {
             .frame(maxWidth: .infinity)
             .frame(height: height)
             .padding(.bottom, safeBottom)
-            .background(palette.helpPanel)
+            .background(palette.helpPanel.ignoresSafeArea(edges: .horizontal))
         }
     }
 
