@@ -76,7 +76,9 @@ struct ScraperProgressView: View {
     private var gamePanel: some View {
         if let event = scraper.current {
             HStack(alignment: .top, spacing: DS.Spacing.md) {
+                // .id : une vue neuve à chaque jeu, sinon la jaquette du jeu précédent reste affichée
                 BareCover(game: event.game)
+                    .id(event.game.key)
                     .frame(width: 150, height: 200)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(event.metadata?.title ?? event.game.title)
