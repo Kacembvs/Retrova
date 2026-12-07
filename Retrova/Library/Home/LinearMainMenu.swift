@@ -53,6 +53,9 @@ final class LinearMainMenuModel: ObservableObject {
             Item(id: "scraper", title: "Scraper (fiches et images)", symbol: "square.and.arrow.down.on.square") {
                 router.openSettings(.scraper)
             },
+            Item(id: "gameMedia", title: "Affichage des jeux (image, vidéo)", symbol: "play.rectangle") {
+                router.openSettings(.gameMedia)
+            },
             Item(id: "launch", title: "Écran de lancement", symbol: "opticaldisc") {
                 router.openSettings(.launchScreen)
             },

@@ -128,7 +128,7 @@ struct ScraperSettingsPage: View {
                                kind: .run { scraper.scrape(games) })
         }
         return [
-            SettingSection(id: "run", footer: "Fiches et images dans Fichiers › Rétrova › Fiches : elles restent hors ligne. Une fiche modifiée à la main n'est jamais écrasée.", items: run),
+            SettingSection(id: "run", footer: "Rangés comme ES-DE : textes dans Fichiers › Rétrova › gamelists, images et vidéos dans downloaded_media (un dossier par type). Tout reste hors ligne. Une fiche modifiée à la main n'est jamais écrasée.", items: run),
             SettingSection(id: "order", title: "Sources utilisées",
                            footer: "Rétrova interroge la source principale ; s'il manque quelque chose (résumé, genre, développeur, date, jaquette), il demande aux suivantes, dans l'ordre : \(ScraperService.sourceOrder.joined(separator: " › "))\(ScraperSettings.bool(KeylessSettings.wikipediaEnabled, true) ? " › Wikipédia (résumé)" : ""). Une source désactivée ou sans clé est sautée. La source de chaque information s'affiche pendant le scraping.",
                            items: [

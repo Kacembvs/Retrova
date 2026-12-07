@@ -58,6 +58,7 @@ struct SettingsSheet: View {
                     case .jit: JITSettingsPage()
                     case .launchScreen: LaunchScreenSettingsPage()
                     case .scraper: ScraperSettingsPage()
+                    case .gameMedia: GameMediaSettingsPage()
                     }
                 }
         }
@@ -120,6 +121,10 @@ struct GeneralSettingsPage: View {
             SettingSection(id: "launch", title: "Lancement des jeux", items: [
                 SettingItem(id: "launchScreen", title: "Écran de lancement (disque, durées)", subtitle: LaunchSettings.summary,
                             icon: "opticaldisc", kind: .link(.launchScreen))
+            ]),
+            SettingSection(id: "gameMedia", title: "Liste des jeux", items: [
+                SettingItem(id: "gameMedia", title: "Affichage des jeux (image, vidéo, logo)", subtitle: GameMediaSettings.summary,
+                            icon: "play.rectangle", kind: .link(.gameMedia))
             ]),
             SettingSection(id: "library", title: "Bibliothèque", items: [
                 SettingItem(id: "scraper", title: "Scraper (fiches et images des jeux)", subtitle: "ScreenScraper, IGDB, libretro",

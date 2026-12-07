@@ -103,7 +103,7 @@ actor CoverLoader {
         let hit = cacheFile(cacheKey, miss: false)
         if FileManager.default.fileExists(atPath: hit.path) { return hit }
 
-        // 0. Jaquette récupérée par le scraper (Fichiers › Rétrova › Fiches)
+        // 0. Jaquette récupérée par le scraper (Fichiers › Rétrova › downloaded_media › <console> › covers)
         // 1. Images rangées à côté des jeux (réduites une fois, hors de l'acteur)
         if let local = GameMetadataStore.coverFile(for: game) ?? localImage(for: game) {
             let saved = await Self.offActor { () -> Bool in

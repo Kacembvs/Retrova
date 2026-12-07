@@ -29,6 +29,9 @@ final class ConsoleBrowserViewModel: ObservableObject {
     @Published private(set) var focus = 0
     @Published var search = "" { didSet { if search != oldValue { focus = 0 } } }
     @Published var searching = false
+    /// Visionneuse des médias du jeu (bouton Y avec le thème Linear, ou appui long sur l'image)
+    @Published var mediaViewer: Game?
+    @Published var mediaViewerIndex = 0
     /// Clavier à l'écran ouvert (recherche à la manette)
     @Published private(set) var keyboardOpen = false
     @Published private(set) var keyboard = ControllerKeyboard()
@@ -260,6 +263,13 @@ final class ConsoleBrowserViewModel: ObservableObject {
         }
     }
 
+    /// Ouvre la visionneuse sur le jeu choisi, s'il a au moins un média
+    func openMediaViewer() {
+        guard let game = focusedGame(in: entries), !GameMediaSettings.viewerItems(for: game).isEmpty else { return }
+        mediaViewerIndex = 0
+        mediaViewer = game
+    }
+
     func toggleFavorite(_ game: Game) {
         stats.toggleFavorite(game)
         FocusFeedback.shared.confirmed()
@@ -277,6 +287,16 @@ final class ConsoleBrowserViewModel: ObservableObject {
 
     func handle(_ command: NavCommand) {
         if keyboardOpen { handleKeyboard(command); return }
+        if let game = mediaViewer {
+            let count = GameMediaSettings.viewerItems(for: game).count
+            switch command {
+            case .left, .up, .previousTab: if mediaViewerIndex > 0 { mediaViewerIndex -= 1 }
+            case .right, .down, .nextTab: if mediaViewerIndex < count - 1 { mediaViewerIndex += 1 }
+            case .back, .alternate, .confirm, .options: mediaViewer = nil
+            default: break
+            }
+            return
+        }
         let list = entries
         let grid = FocusGrid(count: list.count, columns: layout == .grid ? gridColumns : 1)
         if let target = grid.move(from: focus, command) {
@@ -289,7 +309,7 @@ final class ConsoleBrowserViewModel: ObservableObject {
             if selecting, case .game(let game) = list[focus] { toggleSelected(game) } else { activate(list[focus]) }
         case .back: goBack()
         case .previousTab, .nextTab: switchConsole(forward: command == .nextTab)
-        case .alternate: toggleLayout()
+        case .alternate: if DS.Theme.isLinear { openMediaViewer() } else { toggleLayout() }
         case .secondary: if let game = focusedGame(in: list) { toggleFavorite(game) }
         case .options: router?.openMenu()
         case .search: openKeyboard()

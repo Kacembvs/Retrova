@@ -39,10 +39,18 @@ struct LinearGameListView: View {
     @ObservedObject private var art = ConsoleArt.shared
     @ObservedObject private var sheets = GameMetadataStore.shared
     @AppStorage(InterfacePreference.linearScheme) private var schemeName = "dark"
+    @AppStorage(GameMediaSettings.marqueeKey) private var showMarquee = true
+    @AppStorage(GameMediaSettings.summaryKey) private var showSummary = true
+    @AppStorage(GameMediaSettings.panelsKey) private var showPanels = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var palette: LinearPalette { .named(schemeName) }
     private var console: Console { model.console }
+    /// Vidéo seulement quand la liste est vraiment à l'écran (pas pendant une partie, les réglages ou un menu)
+    private var mediaActive: Bool {
+        router.playing == nil && !router.showSettings && router.mainMenu == nil && router.systemSheet == nil
+            && model.mediaViewer == nil && !model.keyboardOpen
+    }
     private var info: SystemInfo? { SystemInfo.of(console) }
 
     /// Couleurs propres à la liste (colors.xml, Foncé)
@@ -72,6 +80,11 @@ struct LinearGameListView: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
                 helpBar(size)
+                if let game = model.mediaViewer {
+                    GameMediaViewer(game: game, index: $model.mediaViewerIndex) { model.mediaViewer = nil }
+                        .transition(.opacity)
+                        .zIndex(2)
+                }
             }
         }
         .ignoresSafeArea(edges: .bottom)
@@ -79,6 +92,7 @@ struct LinearGameListView: View {
         .browserDialogs(model)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.keyboardOpen)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.folder)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.mediaViewer?.key)
         .onAppear {
             // Une seule colonne : haut/bas passent au titre suivant, même si la grille est choisie ailleurs
             model.gridColumns = 1
@@ -257,6 +271,7 @@ struct LinearGameListView: View {
                 Button { router.launch(.ps2SystemMenu) } label: { Label("Menu de la console PS2", systemImage: "playstation.logo") }
             }
             Button { router.systemSheet = console } label: { Label("Fiche de la console", systemImage: "info.circle") }
+            Button { router.openSettings(.gameMedia) } label: { Label("Affichage des jeux (image, vidéo)", systemImage: "play.rectangle") }
             Button { router.openSettings(.console(console)) } label: { Label("Réglages de la \(console.shortName)", systemImage: "slider.horizontal.3") }
             Button { router.openSettings() } label: { Label("Réglages", systemImage: "gearshape") }
         } label: {
@@ -350,9 +365,10 @@ struct LinearGameListView: View {
     @ViewBuilder
     private func mediaView(_ list: [ConsoleBrowserViewModel.Entry], focused: Game?) -> some View {
         if let game = focused {
-            BareCover(game: game)
+            GameMediaView(game: game, active: mediaActive)
                 .id(game.id)
                 .transition(.opacity)
+                .onLongPressGesture(minimumDuration: 0.45) { model.openMediaViewer() }
                 .onTapGesture { router.launch(game) }
                 .accessibilityLabel("Jouer à \(game.title)")
                 .accessibilityAddTraits(.isButton)
@@ -382,14 +398,22 @@ struct LinearGameListView: View {
     /// Sous l'image : le résumé du jeu (fiche du scraper), à défaut la description de la console
     private func descriptionView(_ game: Game?, fontSize: CGFloat) -> some View {
         let sheet = game.flatMap { sheets.metadata(for: $0) }
-        let summary = sheet?.summary ?? info?.description
+        let summary = showSummary ? (sheet?.summary ?? info?.description) : nil
+        let logo = showMarquee ? game.flatMap { sheets.mediaURL(sheet?.logo, console: $0.console) } : nil
         return ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 6) {
                 if let game {
-                    Text(game.title)
-                        .font(.system(size: fontSize * 1.1, weight: .regular))
-                        .foregroundStyle(palette.primary)
-                        .lineLimit(2)
+                    if let logo {
+                        // Logo du jeu (marquee d'ES-DE) à la place du titre
+                        MediaFileImage(url: logo, maxPixel: 600)
+                            .frame(maxWidth: fontSize * 14, maxHeight: fontSize * 3.2, alignment: .leading)
+                            .accessibilityLabel(game.title)
+                    } else {
+                        Text(game.title)
+                            .font(.system(size: fontSize * 1.1, weight: .regular))
+                            .foregroundStyle(palette.primary)
+                            .lineLimit(2)
+                    }
                 }
                 if let description = summary {
                     Text(description)
@@ -397,7 +421,7 @@ struct LinearGameListView: View {
                         .lineSpacing(fontSize * 0.2)
                         .foregroundStyle(palette.secondary)
                 }
-                if sheet?.summary != nil, let source = sheet?.summarySource {
+                if showSummary, sheet?.summary != nil, let source = sheet?.summarySource {
                     Text("Résumé : \(source) (CC BY-SA)")
                         .font(.system(size: fontSize * 0.7, weight: .light))
                         .foregroundStyle(Color(white: 0x77 / 255))
@@ -452,7 +476,7 @@ struct LinearGameListView: View {
         let panelHeight = compact ? 40 : h * 0.08
         let labelSize = compact ? 11 : max(10, h * 0.03 * 0.85)
         let valueSize = compact ? 13 : max(11, h * 0.03)
-        let items = panelItems(game, compact: compact)
+        let items = showPanels ? panelItems(game, compact: compact) : []
         return VStack(spacing: compact ? 3 : h * 0.003) {
             ForEach(items, id: \.0) { label, value in
                 VStack(spacing: compact ? 1 : h * 0.006) {
@@ -501,6 +525,7 @@ struct LinearGameListView: View {
                 }
                 helpEntry("b.circle.fill", "Retour") { model.goBack() }
                 helpEntry("x.circle.fill", "Favori") { if let game = focusedGame { model.toggleFavorite(game) } }
+                helpEntry("y.circle.fill", "Médias") { model.openMediaViewer() }
                 helpEntry("magnifyingglass.circle.fill", "Rechercher") { model.toggleSearch() }
                 helpEntry("line.3.horizontal.circle.fill", "Menu") { router.openMenu() }
             }

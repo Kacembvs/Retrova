@@ -20,7 +20,10 @@ actor LibretroSource {
     /// Par système puis par champ : nom exact du jeu → valeur
     private var tables: [String: [String: [String: String]]] = [:]
 
-    private static var cacheRoot: URL { GameMetadataStore.root.appendingPathComponent("_libretro", isDirectory: true) }
+    private static var cacheRoot: URL {
+        (FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory)
+            .appendingPathComponent("libretro-database", isDirectory: true)
+    }
 
     func scrape(_ game: Game) async throws -> ScrapeResult {
         guard let match = await CoverLoader.shared.libretroMatch(for: game) else { throw ScraperError.notFound }
@@ -51,7 +54,7 @@ actor LibretroSource {
         return ScrapeResult(metadata: meta, media: media, remainingToday: nil)
     }
 
-    /// Fichier .dat d'un champ pour un système, téléchargé une fois (gardé 30 jours dans Fiches/_libretro)
+    /// Fichier .dat d'un champ pour un système, téléchargé une fois (gardé 30 jours dans le cache de l'appli)
     private func table(system: String, field: (folder: String, key: String)) async -> [String: String] {
         if let table = tables[system]?[field.folder] { return table }
         let folder = Self.cacheRoot.appendingPathComponent(field.folder, isDirectory: true)

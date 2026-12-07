@@ -72,7 +72,8 @@ enum Keychain {
     }
 }
 
-/// Fiche d'un jeu récupérée par le scraper (ScreenScraper, IGDB…), rangée dans Fichiers › Rétrova › Fiches
+/// Fiche d'un jeu récupérée par le scraper (ScreenScraper, IGDB…). Les textes vont dans
+/// gamelists/<système>/gamelist.xml et les médias dans downloaded_media/<système>/<type>/, comme ES-DE
 struct GameMetadata: Codable, Equatable {
     var title: String?
     var summary: String?
@@ -87,7 +88,8 @@ struct GameMetadata: Codable, Equatable {
     var publisher: String?
     /// Sources qui ont fourni la fiche (« ScreenScraper », « IGDB »)
     var sources: [String] = []
-    /// Fichiers des images et de la vidéo, relatifs au dossier de la console dans Fiches
+    /// Fichiers des images et de la vidéo, relatifs à downloaded_media/<système> (« covers/Ape Escape.png ») ;
+    /// retrouvés d'après le nom du jeu, comme ES-DE, et non écrits dans gamelist.xml
     var cover: String?
     var screenshot: String?
     var logo: String?
@@ -193,135 +195,4 @@ struct GameMetadata: Codable, Equatable {
     }
 
     var ratingDisplay: String? { rating.map { String(format: "%.1f / 5", Double($0) / 20) } }
-}
-
-/// Fiches des jeux : lues à la demande et gardées en mémoire ; un jeu scrapé redessine les écrans qui l'affichent
-@MainActor
-final class GameMetadataStore: ObservableObject {
-    static let shared = GameMetadataStore()
-
-    @Published private(set) var revision = 0
-    private var cache: [String: GameMetadata?] = [:]
-    /// Noms des fiches présentes, lus une fois dans les dossiers : savoir si un jeu a une fiche ne lit plus
-    /// aucun fichier (avant, chaque jeu de la bibliothèque était lu sur le disque à l'ouverture des réglages)
-    private var index: Set<String>?
-
-    private func existing() -> Set<String> {
-        if let index { return index }
-        HangDetector.mark("Index des fiches")
-        var names = Set<String>()
-        let fm = FileManager.default
-        for folder in (try? fm.contentsOfDirectory(at: Self.root, includingPropertiesForKeys: nil)) ?? [] {
-            for file in (try? fm.contentsOfDirectory(atPath: folder.path)) ?? [] where file.hasSuffix(".json") {
-                names.insert(folder.lastPathComponent + "/" + file)
-            }
-        }
-        index = names
-        return names
-    }
-
-    /// Nom de la fiche de chaque jeu, calculé une seule fois par jeu
-    private var indexKeys: [String: String] = [:]
-
-    private func indexKey(_ game: Game) -> String {
-        if let known = indexKeys[game.key] { return known }
-        let value = game.console.folderName + "/" + Self.baseName(for: game) + ".json"
-        indexKeys[game.key] = value
-        return value
-    }
-
-    nonisolated static var root: URL { Storage.documents.appendingPathComponent("Fiches", isDirectory: true) }
-
-    nonisolated static func folder(for console: Console) -> URL {
-        Storage.documents.appendingPathComponent("Fiches", isDirectory: true)
-            .appendingPathComponent(console.folderName, isDirectory: true)
-    }
-
-    /// Nom de fichier lisible et unique : « Crazy Taxi 2 (Europe)-3fa2c1 »
-    nonisolated static func baseName(for game: Game) -> String {
-        let stem = game.url.deletingPathExtension().lastPathComponent
-            .components(separatedBy: CharacterSet(charactersIn: "/\\:?%*|\"<>")).joined(separator: "_")
-        // 3 premiers octets de l'empreinte, en hexadécimal (même résultat qu'avant, sans 32 conversions de texte)
-        let digits = Array("0123456789abcdef")
-        var digest = ""
-        for byte in SHA256.hash(data: Data(game.key.utf8)).prefix(3) {
-            digest.append(digits[Int(byte >> 4)])
-            digest.append(digits[Int(byte & 0x0F)])
-        }
-        return "\(stem.prefix(80))-\(digest)"
-    }
-
-    nonisolated static func jsonURL(for game: Game) -> URL {
-        folder(for: game.console).appendingPathComponent(baseName(for: game) + ".json")
-    }
-
-    func metadata(for game: Game) -> GameMetadata? {
-        if let cached = cache[game.key] { return cached }
-        guard existing().contains(indexKey(game)) else { return nil }
-        let value = (try? Data(contentsOf: Self.jsonURL(for: game))).flatMap { try? Self.decoder.decode(GameMetadata.self, from: $0) }
-        cache[game.key] = value
-        return value
-    }
-
-    func hasMetadata(_ game: Game) -> Bool {
-        if let cached = cache[game.key] { return cached != nil }
-        return existing().contains(indexKey(game))
-    }
-
-    func save(_ metadata: GameMetadata, for game: Game) {
-        let url = Self.jsonURL(for: game)
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        if let data = try? Self.encoder.encode(metadata) { try? data.write(to: url, options: .atomic) }
-        cache[game.key] = metadata
-        index?.insert(indexKey(game))
-        revision += 1
-    }
-
-    func remove(_ game: Game) {
-        guard let meta = metadata(for: game) else { return }
-        let folder = Self.folder(for: game.console)
-        for file in meta.mediaFiles {
-            try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
-        }
-        try? FileManager.default.removeItem(at: Self.jsonURL(for: game))
-        cache[game.key] = .some(nil)
-        index?.remove(indexKey(game))
-        revision += 1
-    }
-
-    /// Efface toutes les fiches et leurs images (Réglages › Scraper › Avancé)
-    func removeAll() {
-        try? FileManager.default.removeItem(at: Self.root)
-        cache.removeAll()
-        index = []
-        revision += 1
-    }
-
-    func mediaURL(_ file: String?, console: Console) -> URL? {
-        guard let file else { return nil }
-        let url = Self.folder(for: console).appendingPathComponent(file)
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
-    }
-
-    /// Jaquette scrapée, lue par CoverLoader avant toute autre (hors acteur principal : lecture directe du JSON)
-    nonisolated static func coverFile(for game: Game) -> URL? {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        guard let data = try? Data(contentsOf: jsonURL(for: game)),
-              let meta = try? decoder.decode(GameMetadata.self, from: data), let cover = meta.cover else { return nil }
-        let url = folder(for: game.console).appendingPathComponent(cover)
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
-    }
-
-    private static let encoder: JSONEncoder = {
-        let e = JSONEncoder()
-        e.outputFormatting = [.prettyPrinted, .sortedKeys]
-        e.dateEncodingStrategy = .iso8601
-        return e
-    }()
-    private static let decoder: JSONDecoder = {
-        let d = JSONDecoder()
-        d.dateDecodingStrategy = .iso8601
-        return d
-    }()
 }

@@ -24,6 +24,7 @@ struct RetrovaApp: App {
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active { library.refreshIfStale() }
+            if phase == .background { GameMetadataStore.shared.flush() }
         }
     }
 }

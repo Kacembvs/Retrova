@@ -65,6 +65,7 @@ enum SettingsDestination: Hashable {
     case jit
     case launchScreen
     case scraper
+    case gameMedia
 }
 
 // MARK: - Navigation (pile d'écrans + aiguillage de la manette)

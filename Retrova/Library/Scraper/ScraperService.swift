@@ -104,6 +104,7 @@ final class ScraperService: ObservableObject {
         guard running else { return }
         running = false
         currentTitle = nil
+        GameMetadataStore.shared.flush()
         UIApplication.shared.isIdleTimerDisabled = false
         lastRunSummary = "\(found) fiche\(found > 1 ? "s" : "") trouvée\(found > 1 ? "s" : "") sur \(done) jeu\(done > 1 ? "x" : "")"
     }
@@ -266,15 +267,23 @@ final class ScraperService: ObservableObject {
 
         HangDetector.mark("Scraper : \(game.title) · images et enregistrement")
         current?.step = "Téléchargement des images…"
-        let folder = GameMetadataStore.folder(for: game.console)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let base = GameMetadataStore.baseName(for: game)
+        // Rangement d'ES-DE : downloaded_media/<système>/<type>/<nom du jeu>.<extension>
+        let folder = ESDE.mediaFolder(game.console)
+        let stem = GameMetadataStore.shared.stem(game)
         var origins = meta.origins ?? [:]
         for item in media where ScraperSettings.wants(item.kind) {
             if !overwrite, existing?.file(item.kind) != nil { continue }
-            let name = "\(base)-\(item.kind.rawValue).\(item.fileExtension)"
-            if await Self.download(item.url, to: folder.appendingPathComponent(name)) {
-                meta.setFile(item.kind, name)
+            let ext = item.fileExtension.lowercased()
+            let relative = ESDE.folder(item.kind) + "/" + stem + "." + ext
+            let destination = folder.appendingPathComponent(relative)
+            try? FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if await Self.download(item.url, to: destination) {
+                // Une seule version par type : l'ancienne jaquette en .jpg part si la nouvelle est en .png
+                for other in ESDE.existingFiles(item.kind, stem: stem, console: game.console)
+                where other.lastPathComponent != destination.lastPathComponent {
+                    try? FileManager.default.removeItem(at: other)
+                }
+                meta.setFile(item.kind, relative)
                 origins[item.kind.rawValue] = item.source
             }
         }

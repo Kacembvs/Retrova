@@ -55,6 +55,8 @@ final class GameLibrary: ObservableObject {
         uniqueCache.removeAll()
         listingCache.removeAll()
         gamesByKey = nil
+        // Fiches et médias (gamelist.xml, downloaded_media) lus d'avance, hors du fil principal
+        GameMetadataStore.shared.prepare(list)
     }
 
     func games(for console: Console) -> [Game] { gamesByConsole[console] ?? [] }
