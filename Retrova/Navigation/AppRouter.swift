@@ -103,6 +103,12 @@ final class AppRouter: ObservableObject {
     func route(_ command: NavCommand) {
         // Écran de veille affiché : le bouton le ferme, sans rien déclencher d'autre
         if Screensaver.shared.consumeWake() { return }
+        // Fenêtre de scraping : B la met en arrière-plan (ou la ferme à la fin), A la ferme à la fin
+        let scraper = ScraperService.shared
+        if scraper.showPanel, playing == nil {
+            if command == .back || (command == .confirm && !scraper.running) { scraper.showPanel = false }
+            return
+        }
         // Message affiché : A ou B le ferme
         if library.lastImportMessage != nil {
             if command == .confirm || command == .back { library.lastImportMessage = nil }

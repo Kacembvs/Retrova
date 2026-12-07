@@ -32,6 +32,12 @@ final class ScraperService: ObservableObject {
     @Published private(set) var lastRunSummary: String?
     /// Demandes ScreenScraper restantes aujourd'hui (si connu)
     @Published private(set) var remainingToday: Int?
+    /// Jeu en cours, pour la fenêtre de progression (jaquette, informations et leur source)
+    @Published var current: ScrapeEvent?
+    /// Jeux déjà passés (le plus récent en premier)
+    @Published private(set) var history: [ScrapeLine] = []
+    /// Fenêtre de progression affichée (sinon, seulement la pastille en haut de l'écran)
+    @Published var showPanel = false
 
     private var task: Task<Void, Never>?
 
@@ -67,6 +73,9 @@ final class ScraperService: ObservableObject {
             return
         }
         running = true
+        showPanel = true
+        history = []
+        current = nil
         done = 0
         found = 0
         total = list.count
@@ -109,86 +118,129 @@ final class ScraperService: ObservableObject {
             && !Keychain.get(ScraperSettings.igdbSecretAccount).isEmpty
     }
 
+    /// Sources dans l'ordre choisi : la principale d'abord, puis les autres (si « Compléter » est activé)
+    static var sourceOrder: [String] {
+        let all = ["ScreenScraper", "TheGamesDB", "IGDB", "libretro"]
+        let primary = ScraperSettings.string(ScraperSettings.primarySource)
+        let first = all.contains(primary) ? primary : "ScreenScraper"
+        guard ScraperSettings.bool(ScraperSettings.completeWithOthers, true) else { return [first] }
+        return [first] + all.filter { $0 != first }
+    }
+
+    private func ready(_ source: String) -> Bool {
+        switch source {
+        case "ScreenScraper": return ScraperSettings.bool(ScraperSettings.screenScraperEnabled, true) && !ScraperSettings.devID.isEmpty
+        case "TheGamesDB": return gamesDBReady
+        case "IGDB": return igdbReady
+        case "libretro": return ScraperSettings.bool(KeylessSettings.libretroEnabled, true)
+        default: return false
+        }
+    }
+
+    /// Une source répond pour un jeu (nil si rien) ; ScreenScraper réessaie en cas d'erreur passagère
+    private func ask(_ source: String, _ game: Game, retries: Int) async -> (result: ScrapeResult?, stop: Bool) {
+        switch source {
+        case "ScreenScraper":
+            let ss = ScreenScraperSource(user: ScraperSettings.string(ScraperSettings.screenScraperUser),
+                                         password: Keychain.get(ScraperSettings.screenScraperPasswordAccount),
+                                         devID: ScraperSettings.devID, devPassword: ScraperSettings.devPassword)
+            var attempt = 0
+            while attempt <= retries {
+                attempt += 1
+                do { return (try await ss.scrape(game), false) } catch let error as ScraperError {
+                    switch error {
+                    case .busy, .network:
+                        if case .network(let text) = error { lastProblem = text }
+                        try? await Task.sleep(nanoseconds: 4_000_000_000)
+                        continue
+                    case .notFound: return (nil, false)
+                    case .missingDeveloperKeys: return (nil, true)
+                    case .badLogin, .closed, .quotaReached:
+                        lastProblem = error.message
+                        return (nil, true)
+                    }
+                } catch { return (nil, false) }
+            }
+            return (nil, false)
+        case "TheGamesDB":
+            do { return (try await TheGamesDBSource.shared.scrape(game, apiKey: ScraperSettings.gamesDBKey), false) } catch let error as ScraperError {
+                if case .network(let text) = error { lastProblem = text }
+                return (nil, false)
+            } catch { return (nil, false) }
+        case "IGDB":
+            do {
+                return (try await IGDBSource.shared.scrape(game, clientID: ScraperSettings.string(ScraperSettings.igdbClientID),
+                                                           secret: Keychain.get(ScraperSettings.igdbSecretAccount)), false)
+            } catch let error as ScraperError {
+                if case .network(let text) = error { lastProblem = text }
+                return (nil, false)
+            } catch { return (nil, false) }
+        case "libretro":
+            return ((try? await LibretroSource.shared.scrape(game)), false)
+        default:
+            return (nil, false)
+        }
+    }
+
     /// Renvoie true quand il faut tout arrêter (aucune source utilisable)
     private func scrapeOne(_ game: Game, overwrite: Bool) async -> Bool {
         HangDetector.mark("Scraper : \(game.title) · début")
         var merged: GameMetadata?
         var media: [ScrapedMedia] = []
-        var screenScraperDown = false
+        var asked: [String] = []
+        var down: Set<String> = []
         let retries = Int(ScraperSettings.double(ScraperSettings.retries, 3))
+        current = ScrapeEvent(game: game, metadata: nil, step: "Recherche…", found: false)
 
-        func absorb(_ result: ScrapeResult) {
-            if merged == nil { merged = result.metadata } else { merged?.fill(from: result.metadata) }
-            for item in result.media where !media.contains(where: { $0.kind == item.kind }) { media.append(item) }
+        func complete() -> Bool {
+            guard let meta = merged else { return false }
+            return meta.summary != nil && meta.genre != nil && meta.developer != nil && meta.releaseDate != nil
+                && media.contains(where: { $0.kind == .cover })
+        }
+
+        func absorb(_ result: ScrapeResult, from source: String) {
+            var fresh = result.metadata
+            fresh.stamp(source)
+            if merged == nil { merged = fresh } else { merged?.fill(from: fresh) }
+            for var item in result.media where !media.contains(where: { $0.kind == item.kind }) {
+                item.source = source
+                media.append(item)
+            }
             if let remaining = result.remainingToday { remainingToday = remaining }
         }
 
-        if ScraperSettings.bool(ScraperSettings.screenScraperEnabled, true), !ScraperSettings.devID.isEmpty {
-            let source = ScreenScraperSource(user: ScraperSettings.string(ScraperSettings.screenScraperUser),
-                                             password: Keychain.get(ScraperSettings.screenScraperPasswordAccount),
-                                             devID: ScraperSettings.devID, devPassword: ScraperSettings.devPassword)
-            var attempt = 0
-            retry: while attempt <= retries {
-                attempt += 1
-                do {
-                    absorb(try await source.scrape(game))
-                    break retry
-                } catch let error as ScraperError {
-                    switch error {
-                    case .busy, .network:
-                        // Nouvel essai après une pause (« AUTOMATIC RETRIES ON ERROR » d'ES-DE)
-                        if case .network(let text) = error { lastProblem = text }
-                        try? await Task.sleep(nanoseconds: 4_000_000_000)
-                        continue retry
-                    case .notFound:
-                        break retry
-                    case .missingDeveloperKeys:
-                        // Pas encore de clés développeur : ScreenScraper est sauté sans bruit, les autres sources travaillent
-                        screenScraperDown = true
-                        break retry
-                    case .badLogin, .closed, .quotaReached:
-                        lastProblem = error.message
-                        screenScraperDown = true
-                        break retry
-                    }
-                } catch {
-                    break retry
-                }
+        // La source principale, puis les suivantes tant qu'il manque quelque chose
+        for source in Self.sourceOrder where ready(source) {
+            if merged != nil, complete() { break }
+            HangDetector.mark("Scraper : \(game.title) · \(source)")
+            current?.step = "Interrogation de \(source)…"
+            asked.append(source)
+            let answer = await ask(source, game, retries: retries)
+            if answer.stop { down.insert(source) }
+            if let result = answer.result {
+                absorb(result, from: source)
+                current?.metadata = merged
             }
         }
 
-        let needsMore = merged == nil || merged?.summary == nil || !media.contains(where: { $0.kind == .cover })
-        HangDetector.mark("Scraper : \(game.title) · TheGamesDB / IGDB")
-        if needsMore, gamesDBReady, let result = try? await TheGamesDBSource.shared.scrape(game, apiKey: ScraperSettings.gamesDBKey) {
-            absorb(result)
-        }
-        let stillMore = merged == nil || merged?.summary == nil || !media.contains(where: { $0.kind == .cover })
-        if stillMore, igdbReady,
-           let result = try? await IGDBSource.shared.scrape(game, clientID: ScraperSettings.string(ScraperSettings.igdbClientID),
-                                                           secret: Keychain.get(ScraperSettings.igdbSecretAccount)) {
-            absorb(result)
-        }
-
-        // Sources sans clé : libretro (images et informations), puis Wikipédia pour le résumé
-        let keylessLibretro = ScraperSettings.bool(KeylessSettings.libretroEnabled, true)
-        let keylessWikipedia = ScraperSettings.bool(KeylessSettings.wikipediaEnabled, true)
-        let missingInfo = merged == nil || merged?.developer == nil || merged?.genre == nil
-            || !media.contains(where: { $0.kind == .cover }) || !media.contains(where: { $0.kind == .screenshot })
-        HangDetector.mark("Scraper : \(game.title) · libretro / Wikipédia")
-        if missingInfo, keylessLibretro, let result = try? await LibretroSource.shared.scrape(game) {
-            absorb(result)
-        }
-        if merged?.summary == nil, keylessWikipedia, ScraperSettings.Content.descriptions.isOn,
-           let found = await WikipediaSource().summary(for: game, languages: ScraperSettings.languages) {
-            var wiki = GameMetadata(sources: ["Wikipédia"])
-            wiki.summary = found.text
-            wiki.summarySource = "Wikipédia"
-            absorb(ScrapeResult(metadata: wiki, media: [], remainingToday: nil))
+        // Wikipédia : le résumé, s'il manque encore
+        if merged?.summary == nil, ScraperSettings.bool(KeylessSettings.wikipediaEnabled, true), ScraperSettings.Content.descriptions.isOn {
+            current?.step = "Interrogation de Wikipédia…"
+            asked.append("Wikipédia")
+            if let found = await WikipediaSource().summary(for: game, languages: ScraperSettings.languages) {
+                var wiki = GameMetadata(sources: ["Wikipédia"])
+                wiki.summary = found.text
+                wiki.summarySource = "Wikipédia"
+                absorb(ScrapeResult(metadata: wiki, media: [], remainingToday: nil), from: "Wikipédia")
+            }
         }
 
-        // ScreenScraper hors service et aucune autre source : inutile de continuer
-        let stopAll = screenScraperDown && !gamesDBReady && !igdbReady && !keylessLibretro && !keylessWikipedia
-        guard var fresh = merged else { return stopAll }
+        let stopAll = asked.isEmpty || (!down.isEmpty && Set(asked).subtracting(down).isEmpty && asked.count == down.count)
+        guard var fresh = merged else {
+            current?.step = asked.isEmpty ? "Aucune source disponible" : "Introuvable (\(asked.joined(separator: ", ")))"
+            record(game, nil, found: false)
+            return stopAll
+        }
         Self.keepWantedFields(&fresh)
 
         // Sans « Écraser » : la fiche existante garde ses valeurs, la nouvelle ne fait que compléter
@@ -202,21 +254,36 @@ final class ScraperService: ObservableObject {
         }
 
         HangDetector.mark("Scraper : \(game.title) · images et enregistrement")
+        current?.step = "Téléchargement des images…"
         let folder = GameMetadataStore.folder(for: game.console)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let base = GameMetadataStore.baseName(for: game)
+        var origins = meta.origins ?? [:]
         for item in media where ScraperSettings.wants(item.kind) {
             if !overwrite, existing?.file(item.kind) != nil { continue }
             let name = "\(base)-\(item.kind.rawValue).\(item.fileExtension)"
             if await Self.download(item.url, to: folder.appendingPathComponent(name)) {
                 meta.setFile(item.kind, name)
+                origins[item.kind.rawValue] = item.source
             }
         }
+        meta.origins = origins
         meta.updated = Date()
         GameMetadataStore.shared.save(meta, for: game)
         if meta.cover != nil { await CoverLoader.shared.forget(game) }
         found += 1
+        current?.metadata = meta
+        current?.step = "Trouvé"
+        current?.found = true
+        record(game, meta, found: true)
         return stopAll
+    }
+
+    /// Ligne de l'historique de la fenêtre de progression
+    private func record(_ game: Game, _ meta: GameMetadata?, found: Bool) {
+        let sources = meta.map { Set(($0.origins ?? [:]).values).sorted() } ?? []
+        history.insert(ScrapeLine(title: game.title, found: found, sources: sources), at: 0)
+        if history.count > 40 { history.removeLast() }
     }
 
     /// Retire les informations que le joueur n'a pas demandées (« CONTENT SETTINGS »)
@@ -240,4 +307,20 @@ final class ScraperService: ObservableObject {
         try? FileManager.default.removeItem(at: destination)
         return (try? FileManager.default.moveItem(at: temp, to: destination)) != nil
     }
+}
+
+/// Jeu en cours dans la fenêtre de progression
+struct ScrapeEvent {
+    let game: Game
+    var metadata: GameMetadata?
+    var step: String
+    var found: Bool
+}
+
+/// Jeu déjà passé : trouvé ou non, et par quelles sources
+struct ScrapeLine: Identifiable {
+    let id = UUID()
+    let title: String
+    let found: Bool
+    let sources: [String]
 }

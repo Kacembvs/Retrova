@@ -20,6 +20,9 @@ enum ScraperSettings {
     static let hashMaxSize = "retrova.scraper.hashMaxSize"
     static let convertUnderscores = "retrova.scraper.convertUnderscores"
     static let retries = "retrova.scraper.retries"
+    /// Source principale (« ScreenScraper », « TheGamesDB », « IGDB », « libretro ») et complément par les autres
+    static let primarySource = "retrova.scraper.primary"
+    static let completeWithOthers = "retrova.scraper.completeWithOthers"
 
     // Comptes du trousseau
     static let screenScraperPasswordAccount = "screenscraper.password"
@@ -154,6 +157,8 @@ struct ScrapedMedia {
     let kind: Kind
     let url: URL
     let fileExtension: String
+    /// Source qui l'a fourni (rempli par le service)
+    var source = ""
 }
 
 struct ScrapeResult {

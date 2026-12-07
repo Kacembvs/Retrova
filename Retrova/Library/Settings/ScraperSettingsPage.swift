@@ -16,6 +16,8 @@ struct ScraperSettingsPage: View {
     @AppStorage(ScraperSettings.igdbClientID) private var igdbClientID = ""
     @AppStorage(ScraperSettings.filter) private var filter = ScraperService.Filter.noMetadata.rawValue
     @AppStorage(ScraperSettings.overwrite) private var overwrite = false
+    @AppStorage(ScraperSettings.primarySource) private var primarySource = "ScreenScraper"
+    @AppStorage(ScraperSettings.completeWithOthers) private var completeWithOthers = true
     @AppStorage(ScraperSettings.region) private var region = "eu"
     @AppStorage(ScraperSettings.regionFallback) private var regionFallback = true
     @AppStorage(ScraperSettings.language) private var language = "fr"
@@ -95,6 +97,10 @@ struct ScraperSettingsPage: View {
             run.append(SettingItem(id: "progress", title: "En cours : \(scraper.done) / \(scraper.total)",
                                    subtitle: scraper.currentTitle, icon: "arrow.triangle.2.circlepath",
                                    kind: .info("\(scraper.found) trouvée\(scraper.found > 1 ? "s" : "")")))
+            if !scraper.showPanel {
+                run.append(SettingItem(id: "panel", title: "Afficher la progression", icon: "rectangle.on.rectangle",
+                                       kind: .run { scraper.showPanel = true }))
+            }
             run.append(SettingItem(id: "stop", title: "Arrêter", icon: "stop.circle", kind: .destructive { scraper.cancel() }))
         } else {
             let count = scraper.selection(from: library.games).count
@@ -124,6 +130,18 @@ struct ScraperSettingsPage: View {
         }
         return [
             SettingSection(id: "run", footer: "Fiches et images dans Fichiers › Rétrova › Fiches : elles restent hors ligne. Une fiche modifiée à la main n'est jamais écrasée.", items: run),
+            SettingSection(id: "order", title: "Sources utilisées",
+                           footer: "Rétrova interroge la source principale ; s'il manque quelque chose (résumé, genre, développeur, date, jaquette), il demande aux suivantes, dans l'ordre : \(ScraperService.sourceOrder.joined(separator: " › "))\(ScraperSettings.bool(KeylessSettings.wikipediaEnabled, true) ? " › Wikipédia (résumé)" : ""). Une source désactivée ou sans clé est sautée. La source de chaque information s'affiche pendant le scraping.",
+                           items: [
+                SettingItem(id: "primary", title: "Source principale", icon: "star.circle", kind: .choice([
+                    SettingOption(value: "ScreenScraper", label: "ScreenScraper"),
+                    SettingOption(value: "TheGamesDB", label: "TheGamesDB"),
+                    SettingOption(value: "IGDB", label: "IGDB"),
+                    SettingOption(value: "libretro", label: "libretro")
+                ], $primarySource)),
+                SettingItem(id: "complete", title: "Compléter avec les autres sources", subtitle: "Sinon, la source principale seule",
+                            icon: "square.stack.3d.up", kind: .toggle($completeWithOthers))
+            ]),
             SettingSection(id: "games", title: "Jeux à scraper", items: [
                 SettingItem(id: "filter", title: "Scraper ces jeux", icon: "line.3.horizontal.decrease.circle",
                             kind: .choice(filterOptions, $filter)),
@@ -153,7 +171,7 @@ struct ScraperSettingsPage: View {
                 SettingItem(id: "wikipediaEnabled", title: "Wikipédia (résumés)", icon: "text.book.closed", kind: .toggle($wikipediaEnabled))
             ]),
             SettingSection(id: "screenscraper", title: "ScreenScraper (source principale)",
-                           footer: "Nécessite les identifiants développeur de Rétrova (Avancé, en bas) : tant qu'ils manquent, ScreenScraper est simplement sauté. Sans compte : peu de jeux par jour, un seul à la fois. Avec ton compte screenscraper.fr (pseudo ou e-mail et mot de passe) : bien plus de jeux par jour, comme dans ES-DE. Le mot de passe est rangé dans le trousseau de l'iPhone.",
+                           footer: "Nécessite les identifiants développeur de Rétrova (Avancé, en bas) : tant qu'ils manquent, ScreenScraper est simplement sauté. Sans compte : peu de jeux par jour, un seul à la fois. Avec ton compte screenscraper.fr (pseudo ou e-mail et mot de passe) : bien plus de jeux par jour, comme dans ES-DE. Les mots de passe et clés restent dans un fichier privé de Rétrova, sur l'iPhone.",
                            items: [
                 SettingItem(id: "ssEnabled", title: "Utiliser ScreenScraper", icon: "server.rack", kind: .toggle($ssEnabled)),
                 SettingItem(id: "ssAccount", title: "Mon compte ScreenScraper",
@@ -253,7 +271,7 @@ enum CredentialEditor {
     }
     var help: String {
         switch self {
-        case .screenScraper: return "Ton compte screenscraper.fr : plus de jeux par jour. Le mot de passe est rangé dans le trousseau."
+        case .screenScraper: return "Ton compte screenscraper.fr : plus de jeux par jour. Le mot de passe reste dans un fichier privé de Rétrova, sur l'iPhone."
         case .developer: return "Identifiants de l'application Rétrova chez ScreenScraper (demandés sur leur forum)."
         case .gamesDB: return "Clé gratuite à demander sur forums.thegamesdb.net."
         case .igdb: return "dev.twitch.tv › Console › Applications : Client ID et secret."
@@ -261,7 +279,7 @@ enum CredentialEditor {
     }
 }
 
-/// Mots de passe et clés du scraper, lus une seule fois dans le trousseau
+/// Mots de passe et clés du scraper (fichier privé de Rétrova), gardés en mémoire
 @MainActor
 final class ScraperSecrets: ObservableObject {
     static let shared = ScraperSecrets()

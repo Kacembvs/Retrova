@@ -248,6 +248,15 @@ private struct LinearOverlays: ViewModifier {
                         .transition(.opacity)
                 }
             }
+            // Fenêtre de scraping façon ES-DE (jaquette, informations et leur source, jeux déjà passés)
+            .overlay {
+                if scraper.showPanel, router.playing == nil {
+                    ScraperProgressView(scraper: scraper)
+                        .transition(.opacity)
+                        .zIndex(90)
+                }
+            }
+            .animation(.easeInOut(duration: 0.2), value: scraper.showPanel)
             .overlay {
                 if screensaver.active {
                     ScreensaverView(games: Array(library.games.lazy.filter { !$0.inCloud }.prefix(400))) { screensaver.wake() }

@@ -139,27 +139,49 @@ struct GameMetadata: Codable, Equatable {
 
     var isEmpty: Bool { summary == nil && genre == nil && cover == nil && developer == nil && releaseDate == nil }
 
-    /// Complète les champs vides avec ceux d'une autre source
+    /// Source de chaque information (« genre » → « TheGamesDB », « cover » → « IGDB »…), montrée pendant le
+    /// scraping et gardée dans la fiche
+    var origins: [String: String]?
+
+    func origin(_ field: String) -> String? { origins?[field] }
+
+    /// Marque toutes les informations présentes comme venant de cette source
+    mutating func stamp(_ source: String) {
+        var map = origins ?? [:]
+        let present: [(String, Bool)] = [
+            ("title", title != nil), ("summary", summary != nil), ("rating", rating != nil),
+            ("releaseDate", releaseDate != nil), ("players", players != nil), ("genre", genre != nil),
+            ("developer", developer != nil), ("publisher", publisher != nil)
+        ]
+        for (field, has) in present where has && map[field] == nil { map[field] = source }
+        origins = map
+    }
+
+    /// Complète les champs vides avec ceux d'une autre source (et retient d'où vient chaque ajout)
     mutating func fill(from other: GameMetadata) {
-        if title == nil { title = other.title }
-        if summary == nil { summary = other.summary; summarySource = other.summarySource }
-        if rating == nil { rating = other.rating }
-        if releaseDate == nil { releaseDate = other.releaseDate }
-        if players == nil { players = other.players }
-        if genre == nil { genre = other.genre }
-        if developer == nil { developer = other.developer }
-        if publisher == nil { publisher = other.publisher }
-        if cover == nil { cover = other.cover }
-        if screenshot == nil { screenshot = other.screenshot }
-        if logo == nil { logo = other.logo }
-        if video == nil { video = other.video }
-        if titleScreen == nil { titleScreen = other.titleScreen }
-        if backCover == nil { backCover = other.backCover }
-        if box3D == nil { box3D = other.box3D }
-        if physicalMedia == nil { physicalMedia = other.physicalMedia }
-        if fanArt == nil { fanArt = other.fanArt }
-        if manual == nil { manual = other.manual }
+        var map = origins ?? [:]
+        func take<T>(_ mine: inout T?, _ theirs: T?, _ field: String) {
+            guard mine == nil, let theirs else { return }
+            mine = theirs
+            if let source = other.origins?[field] ?? other.sources.first { map[field] = source }
+        }
+        take(&title, other.title, "title")
+        if summary == nil, other.summary != nil { summarySource = other.summarySource }
+        take(&summary, other.summary, "summary")
+        take(&rating, other.rating, "rating")
+        take(&releaseDate, other.releaseDate, "releaseDate")
+        take(&players, other.players, "players")
+        take(&genre, other.genre, "genre")
+        take(&developer, other.developer, "developer")
+        take(&publisher, other.publisher, "publisher")
+        for kind in ScrapedMedia.Kind.allCases where file(kind) == nil {
+            if let theirs = other.file(kind) {
+                setFile(kind, theirs)
+                if let source = other.origins?[kind.rawValue] { map[kind.rawValue] = source }
+            }
+        }
         for source in other.sources where !sources.contains(source) { sources.append(source) }
+        origins = map
     }
 
     /// « 2001-05-11 » → « 11/05/2001 » ; « 2001 » reste « 2001 »
