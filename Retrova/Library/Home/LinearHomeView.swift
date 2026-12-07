@@ -41,6 +41,7 @@ struct LinearHomeView: View {
     @ObservedObject private var art = ConsoleArt.shared
     @AppStorage(InterfacePreference.linearScheme) private var schemeName = "dark"
     @AppStorage(InterfacePreference.systemArtStyle) private var artStyle = "esde"
+    @AppStorage(InterfacePreference.transition) private var transition = "slide"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drag: CGFloat = 0
 
@@ -93,7 +94,7 @@ struct LinearHomeView: View {
         }
         .ignoresSafeArea(edges: .bottom)
         .toolbar(.hidden, for: .navigationBar)
-        .onAppear { model.recentEnabled = false }
+        .onAppear { model.recentEnabled = false; model.collectionsEnabled = true }
         .onChange(of: artStyle) { _ in
             art.reloadSystemArt()
             for console in model.consoles { art.loadSystemArt(console) }
@@ -130,7 +131,13 @@ struct LinearHomeView: View {
 
     /// « 18 Jeux », en haut à droite au-dessus de la ligne
     private func counter(_ size: CGSize) -> some View {
-        let count = library.games(for: model.current).count
+        let count: Int = {
+            switch model.currentSlot {
+            case .console(let console): return library.games(for: console).count
+            case .collection(.all): return library.games.count
+            case .collection(let kind): return kind.games(library: library).count
+            }
+        }()
         return Text("\(count) \(count > 1 ? "Jeux" : "Jeu")")
             .font(.system(size: max(15, size.height * 0.032), weight: .light))
             .foregroundStyle(palette.primary)
@@ -143,27 +150,81 @@ struct LinearHomeView: View {
 
     private struct Slot: Identifiable {
         let offset: Int
-        let console: Console
-        var id: Console { console }
+        let slot: HomeSlot
+        var id: String { slot.id }
     }
 
-    /// Consoles visibles autour de la console courante : décalage (-n…+n) et console, sans doublon
+    /// Cases visibles autour de la case courante (collections et consoles) : décalage (-n…+n), sans doublon
     private func visible(_ perSide: Int) -> [Slot] {
-        let list = model.consoles
-        guard let index = list.firstIndex(of: model.current) else { return [] }
+        let list = model.slots
+        guard let index = list.firstIndex(of: model.currentSlot) else { return [] }
         let left = min(perSide, (list.count - 1) / 2)
         let right = min(perSide, list.count - 1 - left)
-        return (-left...right).map { offset in Slot(offset: offset, console: list[(index + offset + list.count * 4) % list.count]) }
+        return (-left...right).map { offset in Slot(offset: offset, slot: list[(index + offset + list.count * 4) % list.count]) }
+    }
+
+    /// Animation du carrousel selon Réglages › Interface › Transitions
+    private var carouselAnimation: Animation? {
+        guard !reduceMotion else { return nil }
+        switch transition {
+        case "instant": return nil
+        case "fade": return .easeInOut(duration: 0.3)
+        default: return .spring(response: 0.38, dampingFraction: 0.86)
+        }
     }
 
     private func carousel(_ size: CGSize, landscape: Bool) -> some View {
         let perSide = landscape ? Layout.neighborsLandscape : Layout.neighborsPortrait
         return ZStack {
             ForEach(visible(perSide)) { item in
-                carouselItem(item.console, offset: item.offset, size: size, landscape: landscape)
+                switch item.slot {
+                case .console(let console):
+                    carouselItem(console, offset: item.offset, size: size, landscape: landscape)
+                case .collection(let kind):
+                    collectionItem(kind, offset: item.offset, size: size, landscape: landscape)
+                }
             }
         }
-        .animation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86), value: model.currentRaw)
+        // Fondu : toute la bande se fond d'une case à l'autre au lieu de glisser
+        .id(transition == "fade" ? model.currentRaw : "carousel")
+        .transition(.opacity)
+        .animation(carouselAnimation, value: model.currentRaw)
+    }
+
+    /// Collection sur la bande : dossier du thème Linear, son nom en français dessous pour les voisines
+    private func collectionItem(_ kind: GameCollection, offset: Int, size: CGSize, landscape: Bool) -> some View {
+        let selected = offset == 0
+        let h = size.height
+        let artHeight = selected ? h * (landscape ? Layout.centerArtHeight : 0.22) : h * (landscape ? Layout.neighborArtHeight : 0.07)
+        let maxWidth = selected ? size.width * (landscape ? 0.30 : 0.5) : size.width * (landscape ? 0.085 : 0.2)
+        return VStack(spacing: h * 0.012) {
+            Group {
+                if let image = kind.image {
+                    Image(uiImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                } else {
+                    Image(systemName: kind.symbol).resizable().scaledToFit().foregroundStyle(palette.secondary)
+                }
+            }
+            .frame(maxWidth: maxWidth, maxHeight: artHeight)
+            .shadow(color: .black.opacity(0.35), radius: selected ? 18 : 6, y: selected ? 10 : 4)
+            if !selected {
+                Text(kind.title)
+                    .font(.system(size: max(10, h * 0.022), weight: .regular))
+                    .foregroundStyle(palette.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: maxWidth * 1.3)
+            }
+        }
+        .position(x: itemX(offset, size: size, landscape: landscape), y: selected ? h * Layout.centerArtY : h * 0.5)
+        .transition(.opacity)
+        .zIndex(selected ? 2 : 1)
+        .onTapGesture {
+            if selected { model.openCurrent() } else { model.select(.collection(kind)) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Collection \(kind.title)")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 
     private func itemX(_ offset: Int, size: CGSize, landscape: Bool) -> CGFloat {
@@ -199,7 +260,7 @@ struct LinearHomeView: View {
         .transition(.opacity)
         .zIndex(selected ? 2 : 1)
         .onTapGesture {
-            if selected { model.openCurrent() } else { model.select(console) }
+            if selected { model.openCurrent() } else { model.select(.console(console)) }
         }
         .contextMenu {
             Button { router.systemSheet = console } label: { Label("Fiche de la console", systemImage: "info.circle") }
@@ -227,15 +288,25 @@ struct LinearHomeView: View {
     /// Sous la console courante : son logo en grand et son année
     private func centerTitle(_ size: CGSize, landscape: Bool) -> some View {
         let h = size.height
-        let labeled = art.systemArtLabeled.contains(model.current) && art.systemArt[model.current] != nil
+        let collection = model.currentSlot.collection
+        let labeled = collection == nil && art.systemArtLabeled.contains(model.current) && art.systemArt[model.current] != nil
         return VStack(spacing: h * 0.008) {
-            ConsoleEmblem(console: model.current, height: h * (landscape ? Layout.centerLogoHeight : 0.05), alignment: .center)
-                .frame(maxWidth: size.width * (landscape ? 0.34 : 0.7))
-            Text(model.current.year)
-                .font(.system(size: max(13, h * (landscape ? 0.03 : 0.022)), weight: .semibold))
-                .foregroundStyle(palette.primary)
+            if let collection {
+                Text(collection.title)
+                    .font(.system(size: max(22, h * (landscape ? 0.055 : 0.035)), weight: .light))
+                    .foregroundStyle(palette.primary)
+                Text("Collection")
+                    .font(.system(size: max(13, h * (landscape ? 0.028 : 0.02)), weight: .semibold))
+                    .foregroundStyle(palette.secondary)
+            } else {
+                ConsoleEmblem(console: model.current, height: h * (landscape ? Layout.centerLogoHeight : 0.05), alignment: .center)
+                    .frame(maxWidth: size.width * (landscape ? 0.34 : 0.7))
+                Text(model.current.year)
+                    .font(.system(size: max(13, h * (landscape ? 0.03 : 0.022)), weight: .semibold))
+                    .foregroundStyle(palette.primary)
+            }
         }
-        .id(model.current)
+        .id(model.currentRaw)
         .transition(.opacity)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.currentRaw)
         .opacity(labeled ? 0 : 1)
@@ -248,8 +319,9 @@ struct LinearHomeView: View {
     /// pour ne pas laisser la moitié basse vide ; un toucher ouvre la fiche complète
     private func portraitInfo(_ size: CGSize) -> some View {
         let console = model.current
-        let info = SystemInfo.of(console)
-        let labeled = art.systemArtLabeled.contains(console) && art.systemArt[console] != nil
+        let collection = model.currentSlot.collection
+        let info = collection == nil ? SystemInfo.of(console) : nil
+        let labeled = collection == nil && art.systemArtLabeled.contains(console) && art.systemArt[console] != nil
         let top = size.height * (labeled ? 0.665 : 0.765)
         let bottom = size.height - max(40, size.height * Layout.helpPanelHeight) - safeBottom - DS.Spacing.md
         return VStack(alignment: .leading, spacing: DS.Spacing.xs) {
@@ -257,6 +329,11 @@ struct LinearHomeView: View {
                 Text([maker, info?.year].compactMap { $0 }.joined(separator: " · "))
                     .font(.system(size: 15, weight: .regular))
                     .foregroundStyle(palette.primary)
+            }
+            if let collection {
+                Text(collection.summary)
+                    .font(.system(size: 15, weight: .light))
+                    .foregroundStyle(palette.secondary)
             }
             if let text = info?.description {
                 Text(text)
@@ -273,10 +350,10 @@ struct LinearHomeView: View {
         .mask(LinearGradient(stops: [.init(color: .black, location: 0), .init(color: .black, location: 0.8),
                                      .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
         .position(x: size.width / 2, y: top + max(0, bottom - top) / 2)
-        .id(console)
+        .id(model.currentRaw)
         .transition(.opacity)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: model.currentRaw)
-        .onTapGesture { router.systemSheet = console }
+        .onTapGesture { if collection == nil { router.systemSheet = console } else { model.openCurrent() } }
         .accessibilityElement(children: .combine)
         .accessibilityHint("Ouvre la fiche de la console")
     }
@@ -285,7 +362,9 @@ struct LinearHomeView: View {
 
     private var topButtons: some View {
         HStack(spacing: DS.Spacing.sm) {
-            RoundIconButton(icon: "info", label: "Fiche de la console") { router.systemSheet = model.current }
+            if model.currentSlot.collection == nil {
+                RoundIconButton(icon: "info", label: "Fiche de la console") { router.systemSheet = model.current }
+            }
             AddMenu(console: model.current)
             RoundIconButton(icon: "gearshape.fill", label: "Réglages") { router.openSettings() }
         }

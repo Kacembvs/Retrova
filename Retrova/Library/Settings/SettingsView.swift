@@ -93,6 +93,9 @@ struct GeneralSettingsPage: View {
     @AppStorage(InterfacePreference.theme) private var theme = "linear"
     @AppStorage(InterfacePreference.linearScheme) private var linearScheme = "dark"
     @AppStorage(InterfacePreference.systemArtStyle) private var systemArtStyle = "esde"
+    @AppStorage(InterfacePreference.transition) private var transition = "slide"
+    @AppStorage(InterfacePreference.screensaverDelay) private var screensaverDelay = "5"
+    @AppStorage(InterfacePreference.screensaverType) private var screensaverType = "slideshow"
 
     private static func percent(_ value: Double) -> String { "\(Int((value * 100).rounded())) %" }
 
@@ -155,7 +158,27 @@ struct GeneralSettingsPage: View {
                             enabled: theme == "linear", kind: .choice([
                     SettingOption(value: "esde", label: "Illustrations ES-DE"),
                     SettingOption(value: "photos", label: "Photos")
-                ], $systemArtStyle))
+                ], $systemArtStyle)),
+                SettingItem(id: "transition", title: "Transitions", subtitle: "Passage d'une console à l'autre sur l'accueil",
+                            icon: "rectangle.portrait.on.rectangle.portrait", enabled: theme == "linear", kind: .choice([
+                    SettingOption(value: "slide", label: "Glisser"),
+                    SettingOption(value: "fade", label: "Fondu"),
+                    SettingOption(value: "instant", label: "Instantané")
+                ], $transition)),
+                SettingItem(id: "screensaverDelay", title: "Écran de veille", subtitle: "Hors jeu, sans toucher l'écran ni la manette",
+                            icon: "moon.zzz", kind: .choice([
+                    SettingOption(value: "0", label: "Jamais"),
+                    SettingOption(value: "1", label: "Après 1 min"),
+                    SettingOption(value: "3", label: "Après 3 min"),
+                    SettingOption(value: "5", label: "Après 5 min"),
+                    SettingOption(value: "10", label: "Après 10 min"),
+                    SettingOption(value: "20", label: "Après 20 min")
+                ], $screensaverDelay)),
+                SettingItem(id: "screensaverType", title: "Type d'écran de veille", icon: "photo.on.rectangle",
+                            enabled: screensaverDelay != "0", kind: .choice([
+                    SettingOption(value: "slideshow", label: "Diaporama des jaquettes"),
+                    SettingOption(value: "dim", label: "Écran noir")
+                ], $screensaverType))
             ]),
             SettingSection(id: "display", title: "Affichage en jeu", items: [
 

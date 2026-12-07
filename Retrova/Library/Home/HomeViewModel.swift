@@ -17,6 +17,8 @@ final class HomeViewModel: ObservableObject {
     @Published private(set) var recentFocus = 0
     /// Rangée « Reprendre » proposée à la manette (accueil classique) ; le thème Linear n'en a pas
     var recentEnabled = true
+    /// Collections (Favoris, Derniers joués, Tous les jeux) sur le carrousel : thème Linear
+    @Published var collectionsEnabled = false
 
     /// Nombre de jeux de la rangée « Reprendre »
     static let recentLimit = 12
@@ -37,6 +39,26 @@ final class HomeViewModel: ObservableObject {
         return list.first { $0.rawValue == currentRaw } ?? list.first ?? .dreamcast
     }
 
+    /// Collections affichées : seulement celles qui ont des jeux
+    var collections: [GameCollection] {
+        guard collectionsEnabled, !library.games.isEmpty else { return [] }
+        return GameCollection.allCases.filter { kind in
+            switch kind {
+            case .all: return true
+            case .favorites: return stats.stats.values.contains { $0.favorite }
+            case .lastplayed: return stats.stats.values.contains { $0.lastPlayed != nil }
+            }
+        }
+    }
+
+    /// Cases du carrousel : collections d'abord (comme ES-DE), puis les consoles
+    var slots: [HomeSlot] { collections.map(HomeSlot.collection) + consoles.map(HomeSlot.console) }
+
+    var currentSlot: HomeSlot {
+        let list = slots
+        return list.first { $0.id == currentRaw } ?? .console(current)
+    }
+
     /// Derniers jeux lancés : lus dans les statistiques (quelques dizaines), pas dans les milliers de jeux
     var recentGames: [Game] {
         stats.stats
@@ -52,10 +74,17 @@ final class HomeViewModel: ObservableObject {
 
     /// Console suivante (+1) ou précédente (-1), en boucle
     func step(_ delta: Int) {
-        let list = consoles
-        guard let index = list.firstIndex(of: current), list.count > 1 else { return }
+        let list = slots
+        guard let index = list.firstIndex(of: currentSlot), list.count > 1 else { return }
         movingForward = delta > 0
-        currentRaw = list[(index + delta + list.count) % list.count].rawValue
+        currentRaw = list[(index + delta + list.count) % list.count].id
+        FocusFeedback.shared.moved()
+    }
+
+    func select(_ slot: HomeSlot) {
+        let list = slots
+        movingForward = (list.firstIndex(of: slot) ?? 0) >= (list.firstIndex(of: currentSlot) ?? 0)
+        currentRaw = slot.id
         FocusFeedback.shared.moved()
     }
 
@@ -71,7 +100,11 @@ final class HomeViewModel: ObservableObject {
 
     func openCurrent() {
         guard !consoles.isEmpty else { router?.showLinker = true; return }
-        router?.open(current)
+        if case .collection(let kind) = currentSlot {
+            router?.openCollection(kind)
+        } else {
+            router?.open(current)
+        }
     }
 
     /// Select : ouvre la console affichée directement sur la recherche au clavier manette

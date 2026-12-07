@@ -19,6 +19,11 @@ enum InterfacePreference {
     /// Images des consoles sur l'accueil Linear : « esde » (illustrations du thème Linear, par défaut) ou « photos »
     /// (photos de manettes de Rétrova) ; chacune complète l'autre quand une image manque
     static let systemArtStyle = "retrova.ui.systemArtStyle"
+    /// Passage d'une case à l'autre sur l'accueil Linear : « slide » (glisser), « fade » (fondu), « instant »
+    static let transition = "retrova.ui.transition"
+    /// Écran de veille : délai en minutes (« 0 » = jamais) et type (« slideshow » ou « dim »)
+    static let screensaverDelay = "retrova.ui.screensaverDelay"
+    static let screensaverType = "retrova.ui.screensaverType"
 }
 
 /// Déplacement du focus dans une liste ou une grille, à la manette : une seule règle pour tous les

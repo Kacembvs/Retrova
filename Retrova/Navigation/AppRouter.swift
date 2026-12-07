@@ -22,6 +22,8 @@ final class AppRouter: ObservableObject {
     @Published var systemSheet: Console?
     /// Menu principal façon ES-DE ouvert (thème Linear)
     @Published private(set) var mainMenu: LinearMainMenuModel?
+    /// Collection ouverte depuis l'accueil Linear (Favoris, Derniers joués, Tous les jeux)
+    @Published var collectionModel: CollectionListModel?
     @Published private(set) var jitEnabled = RetrovaIsJITEnabled()
     /// Activation du JIT intégré en cours (fenêtre d'attente), avec le jeu à lancer ensuite s'il y en a un
     @Published private(set) var jitActivation: JITActivation?
@@ -99,6 +101,8 @@ final class AppRouter: ObservableObject {
     // MARK: Manette
 
     func route(_ command: NavCommand) {
+        // Écran de veille affiché : le bouton le ferme, sans rien déclencher d'autre
+        if Screensaver.shared.consumeWake() { return }
         // Message affiché : A ou B le ferme
         if library.lastImportMessage != nil {
             if command == .confirm || command == .back { library.lastImportMessage = nil }
@@ -142,6 +146,8 @@ final class AppRouter: ObservableObject {
         guard !modalOpen else { return }
         if let console = path.last {
             browser(for: console).handle(command)
+        } else if let collection = collectionModel {
+            collection.handle(command)
         } else {
             home.handle(command)
         }
@@ -154,7 +160,14 @@ final class AppRouter: ObservableObject {
         path = [console]
     }
 
-    func goHome() { path.removeAll() }
+    func goHome() { path.removeAll(); collectionModel = nil }
+
+    func openCollection(_ kind: GameCollection) {
+        FocusFeedback.shared.confirmed()
+        collectionModel = CollectionListModel(kind: kind, library: library, router: self)
+    }
+
+    func closeCollection() { collectionModel = nil }
 
     // MARK: Ouverture depuis l'app Fichiers
 

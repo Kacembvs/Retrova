@@ -69,6 +69,8 @@ struct HomeView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        // Accueil classique : pas de collections sur le carrousel
+        .onAppear { model.collectionsEnabled = false }
     }
 
     /// Aide manette selon la zone ciblée (carrousel ou rangée « Reprendre »)

@@ -41,6 +41,10 @@ struct LibraryView: View {
                         ConsoleBrowserView(model: router.browser(for: console))
                     }
                 }
+                .navigationDestination(isPresented: Binding(get: { router.collectionModel != nil },
+                                                           set: { if !$0 { router.closeCollection() } })) {
+                    if let collection = router.collectionModel { LinearCollectionView(model: collection) }
+                }
         }
         .id(theme + "-" + linearScheme)
     }
@@ -222,9 +226,26 @@ struct PreparingOverlay: View {
 private struct LinearOverlays: ViewModifier {
     @ObservedObject var router: AppRouter
     let library: GameLibrary
+    @ObservedObject private var screensaver = Screensaver.shared
 
     func body(content: Content) -> some View {
         content
+            // Tout toucher repousse l'écran de veille (sans gêner les gestes des écrans)
+            .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in screensaver.noteActivity() })
+            .overlay {
+                if screensaver.active {
+                    ScreensaverView(games: Array(library.games.lazy.filter { !$0.inCloud }.prefix(400))) { screensaver.wake() }
+                        .transition(.opacity)
+                        .zIndex(100)
+                }
+            }
+            .onAppear {
+                screensaver.canStart = { [weak router] in
+                    guard let router else { return false }
+                    return router.playing == nil && !router.modalOpen
+                }
+                screensaver.start()
+            }
             .overlay {
                 if let menu = router.mainMenu {
                     LinearMainMenuView(model: menu) { router.closeMenu() }
