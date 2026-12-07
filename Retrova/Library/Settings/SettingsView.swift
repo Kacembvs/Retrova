@@ -113,6 +113,10 @@ struct GeneralSettingsPage: View {
                                         enabled: !library.isImporting, kind: .run { library.compressLinked(); navigator.close() }))
         }
         return [
+            SettingSection(id: "launch", title: "Lancement des jeux", items: [
+                SettingItem(id: "launchScreen", title: "Écran de lancement (disque, durées)", subtitle: LaunchSettings.summary,
+                            icon: "opticaldisc", kind: .link(.launchScreen))
+            ]),
             SettingSection(id: "library", title: "Bibliothèque", items: [
                 SettingItem(id: "sources", title: "Mes sources de jeux",
                             subtitle: sourceCount == 0 ? "Aucune pour l'instant" : "\(sourceCount) source\(sourceCount > 1 ? "s" : "") liée\(sourceCount > 1 ? "s" : "")",
@@ -121,10 +125,6 @@ struct GeneralSettingsPage: View {
                             kind: .run { navigator.showBIOSImporter = true }),
                 SettingItem(id: "copy", title: "Copier les jeux dans Rétrova",
                             subtitle: "Désactivé (conseillé) : Rétrova lit tes jeux là où ils sont", icon: "doc.on.doc", kind: .toggle($copyImports))
-            ]),
-            SettingSection(id: "launch", title: "Lancement des jeux", items: [
-                SettingItem(id: "launchScreen", title: "Écran de lancement", subtitle: LaunchSettings.summary,
-                            icon: "opticaldisc", kind: .link(.launchScreen))
             ]),
             SettingSection(id: "jit", title: "JIT", items: [
                 SettingItem(id: "jit", title: "JIT (Dreamcast, PS2, GameCube, Wii)", subtitle: JITSettingsPage.summary,

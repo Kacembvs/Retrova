@@ -278,16 +278,22 @@ struct SettingRow: View {
                     .foregroundStyle(item.tint ?? (focused ? DS.Palette.accent : DS.Palette.textSecondary))
                     .frame(width: DS.Size.touchTarget - DS.Spacing.md)
             }
+            // Le titre prend la place restante et passe à la ligne ; la valeur à droite garde sa taille (raccourcie
+            // si trop longue) : une ligne ne peut plus déborder de l'écran ni chevaucher la suivante
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
                     .font(.body.weight(focused ? .semibold : .regular))
                     .foregroundStyle(titleColor)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let subtitle = item.subtitle {
                     Text(subtitle).font(.caption).foregroundStyle(DS.Palette.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Spacer(minLength: DS.Spacing.xs)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
             accessory
+                .fixedSize()
         }
         .padding(.horizontal, DS.Spacing.sm)
         .padding(.vertical, DS.Spacing.xs)
@@ -298,6 +304,11 @@ struct SettingRow: View {
         .onAppear { if let console = item.art, DS.Theme.isLinear { art.loadSystemArt(console) } }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(focused ? [.isButton, .isSelected] : .isButton)
+    }
+
+    /// Valeur affichée à droite, raccourcie pour laisser la place au titre
+    static func short(_ text: String, max: Int = 18) -> String {
+        text.count > max ? String(text.prefix(max - 1)).trimmingCharacters(in: .whitespaces) + "…" : text
     }
 
     private var titleColor: Color {
@@ -318,7 +329,7 @@ struct SettingRow: View {
             } label: {
                 HStack(spacing: DS.Spacing.xxs) {
                     if focused { Image(systemName: "chevron.left").font(.caption2.weight(.bold)) }
-                    Text(options.first { $0.value == binding.wrappedValue }?.label ?? binding.wrappedValue)
+                    Text(Self.short(options.first { $0.value == binding.wrappedValue }?.label ?? binding.wrappedValue))
                         .lineLimit(1)
                     Image(systemName: focused ? "chevron.right" : "chevron.up.chevron.down").font(.caption2.weight(.bold))
                 }
@@ -332,7 +343,7 @@ struct SettingRow: View {
         case .link:
             Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(DS.Palette.textSecondary)
         case .info(let value):
-            Text(value).font(.subheadline).foregroundStyle(DS.Palette.textSecondary)
+            Text(Self.short(value, max: 24)).font(.subheadline).foregroundStyle(DS.Palette.textSecondary).lineLimit(1)
         case .action:
             EmptyView()
         }
