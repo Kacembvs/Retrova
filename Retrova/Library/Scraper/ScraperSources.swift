@@ -233,6 +233,8 @@ struct ScreenScraperSource {
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let text = String(data: data, encoding: .utf8) ?? ""
+        ScraperLog.write("ScreenScraper « \(ScraperSettings.searchName(game)) » (\(game.console.name)) : code \(status)"
+                         + (status == 200 ? "" : " — " + ScraperLog.snippet(data)))
         switch status {
         case 200: break
         case 404: throw ScraperError.notFound
@@ -344,6 +346,7 @@ actor TheGamesDBSource {
         request.timeoutInterval = 25
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status != 200 { ScraperLog.write("TheGamesDB \(url.path) : code \(status) — " + ScraperLog.snippet(data)) }
         if status == 403 { throw ScraperError.network("TheGamesDB refuse la clé d'API") }
         guard status == 200, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw ScraperError.network("TheGamesDB a répondu \(status)")
@@ -429,6 +432,7 @@ actor IGDBSource {
         request.timeoutInterval = 20
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if status != 200 { ScraperLog.write("IGDB « \(title) » : code \(status) — " + ScraperLog.snippet(data)) }
         if status == 401 { token = nil; throw ScraperError.network("IGDB refuse les identifiants Twitch") }
         if status == 429 { throw ScraperError.busy }
         guard status == 200, let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],

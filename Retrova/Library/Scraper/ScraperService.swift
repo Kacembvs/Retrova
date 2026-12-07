@@ -236,11 +236,22 @@ final class ScraperService: ObservableObject {
         }
 
         let stopAll = asked.isEmpty || (!down.isEmpty && Set(asked).subtracting(down).isEmpty && asked.count == down.count)
+        let skipped = Self.sourceOrder.compactMap { ScraperDiagnostics.skipReason($0) }
         guard var fresh = merged else {
-            current?.step = asked.isEmpty ? "Aucune source disponible" : "Introuvable (\(asked.joined(separator: ", ")))"
+            if asked.isEmpty {
+                // Dire précisément pourquoi aucune source n'a été interrogée
+                let reasons = skipped.isEmpty ? "Aucune source active" : skipped.joined(separator: " · ")
+                current?.step = "Aucune source utilisable : " + reasons
+                lastProblem = reasons
+            } else {
+                current?.step = "Introuvable (\(asked.joined(separator: ", ")))" + (lastProblem.map { " — \($0)" } ?? "")
+            }
+            ScraperLog.write("JEU « \(game.title) » : rien trouvé — interrogées : \(asked.joined(separator: ", "))"
+                             + (skipped.isEmpty ? "" : " — sautées : " + skipped.joined(separator: " · ")))
             record(game, nil, found: false)
             return stopAll
         }
+        ScraperLog.write("JEU « \(game.title) » : trouvé — " + Set((merged?.origins ?? [:]).values).sorted().joined(separator: ", "))
         Self.keepWantedFields(&fresh)
 
         // Sans « Écraser » : la fiche existante garde ses valeurs, la nouvelle ne fait que compléter

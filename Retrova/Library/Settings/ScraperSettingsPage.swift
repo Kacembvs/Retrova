@@ -33,6 +33,8 @@ struct ScraperSettingsPage: View {
     @State private var draftSecond = ""
     @State private var content: [String: Bool] = Dictionary(uniqueKeysWithValues: ScraperSettings.Content.allCases.map { ($0.rawValue, $0.isOn) })
     @State private var confirmErase = false
+    @State private var checks: [SourceCheck] = []
+    @State private var testing = false
 
     var body: some View {
         SettingsPage(title: "Scraper", sections: runSections + sourceSections + optionSections)
@@ -160,7 +162,26 @@ struct ScraperSettingsPage: View {
                                        ? "Fichiers › Rétrova › BIOS › cles-scraper.txt (vide pour l'instant)"
                                        : "Lu : " + secrets.fromFile.joined(separator: ", "),
                                    icon: "doc.text", kind: .info(""))
+        var diagnostic: [SettingItem] = [
+            SettingItem(id: "test", title: testing ? "Test en cours…" : "Tester les sources",
+                        subtitle: "Une vraie demande à chaque source, avec la réponse du serveur",
+                        icon: "stethoscope", enabled: !testing, kind: .run {
+                testing = true
+                Task {
+                    checks = await ScraperDiagnostics.runAll()
+                    testing = false
+                }
+            })
+        ]
+        for check in checks {
+            diagnostic.append(SettingItem(id: "check-" + check.id, title: "\(check.ok ? "✓" : "✗") \(check.id) : \(check.summary)",
+                                          subtitle: check.detail, icon: check.ok ? "checkmark.circle" : "xmark.octagon",
+                                          tint: check.ok ? DS.Palette.success : DS.Palette.danger, kind: .info("")))
+        }
         return [
+            SettingSection(id: "diagnostic", title: "Diagnostic",
+                           footer: "Chaque demande et la réponse des serveurs sont notées dans Fichiers › Rétrova › Journaux › scraper.log (sans mot de passe ni clé). Envoie ce fichier si une source ne répond pas.",
+                           items: diagnostic),
             SettingSection(id: "keysFile", title: "Clés",
                            footer: "Remplis le fichier cles-scraper.txt du dossier BIOS (un modèle y est déjà) : Rétrova le relit à chaque lancement et à l'ouverture de cette page. Tu peux aussi saisir les clés ci-dessous.",
                            items: [fileItem]),
