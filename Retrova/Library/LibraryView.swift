@@ -95,8 +95,6 @@ struct LibraryView: View {
             }
         }
         .modifier(LinearOverlays(router: router, library: library))
-        // Manette tactile des menus, comme ES-DE (cachée dès qu'une vraie manette est connectée)
-        .overlay { MenuTouchOverlay() }
         .sheet(isPresented: $router.showJITHelp) { JITHelpView() }
         .sheet(isPresented: $router.showSettings) {
             SettingsSheet(start: router.settingsStart) { router.showSettings = false; router.settingsStart = nil }
@@ -235,6 +233,8 @@ private struct LinearOverlays: ViewModifier {
         content
             // Tout toucher repousse l'écran de veille (sans gêner les gestes des écrans)
             .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in screensaver.noteActivity() })
+            // Manette tactile des menus, comme ES-DE (cachée dès qu'une vraie manette est connectée)
+            .overlay { MenuTouchOverlay() }
             // Scraping en cours : pastille discrète en haut, visible sur tous les écrans
             .overlay(alignment: .top) {
                 if let text = scraper.progressText, router.playing == nil {
