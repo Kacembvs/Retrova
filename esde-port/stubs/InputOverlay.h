@@ -4,8 +4,10 @@
 #define ES_CORE_INPUT_OVERLAY_H
 #include "utils/MathUtil.h"
 #include <SDL2/SDL_events.h>
+#include <vector>
 class InputOverlay {
 public:
+    enum TriggerButtons { TRIGGER_LEFT = -10, TRIGGER_RIGHT = -11 };
     static InputOverlay& getInstance() { static InputOverlay instance; return instance; }
     void init() {}
     void createButtons() {}
