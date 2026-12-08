@@ -51,6 +51,9 @@ pugixml)
 libgit2)
   fetch https://github.com/libgit2/libgit2/archive/refs/tags/v1.8.4.tar.gz g.tgz
   tar xf "$W/g.tgz" -C "$W"
+  # libgit2 ne cherche le TLS d'Apple que sur « Darwin » (macOS) : on l'ouvre à iOS.
+  grep -rl 'CMAKE_SYSTEM_NAME MATCHES "Darwin"' "$W/libgit2-1.8.4/cmake" "$W/libgit2-1.8.4/CMakeLists.txt" \
+    | xargs perl -pi -e 's/CMAKE_SYSTEM_NAME MATCHES "Darwin"/APPLE/g' || true
   cm "$W/libgit2-1.8.4" -DUSE_HTTPS=SecureTransport -DUSE_SSH=OFF -DBUILD_TESTS=OFF -DBUILD_CLI=OFF \
      -DREGEX_BACKEND=builtin -DUSE_HTTP_PARSER=builtin -DUSE_BUNDLED_ZLIB=ON -DUSE_ICONV=OFF \
      -DCOREFOUNDATION_INCLUDE_DIR="$SDK/System/Library/Frameworks/CoreFoundation.framework/Headers" \
