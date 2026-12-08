@@ -7,8 +7,10 @@ import SwiftUI
 final class ThemeCatalog: ObservableObject {
     static let shared = ThemeCatalog()
 
-    static let listURL = URL(string: "https://gitlab.com/es-de/themes/themes-list/-/raw/master/themes.json")!
-    static let rawBase = "https://gitlab.com/es-de/themes/themes-list/-/raw/master/"
+    /// Dépôt de la liste officielle ; branche « master », sinon « main »
+    static let listRepository = "https://gitlab.com/es-de/themes/themes-list/-/raw/"
+    static var listBranch = "master"
+    static var rawBase: String { listRepository + listBranch + "/" }
 
     struct Screenshot: Hashable {
         let image: String
@@ -46,13 +48,22 @@ final class ThemeCatalog: ObservableObject {
         loading = true
         listError = nil
         Task {
-            do {
-                var request = URLRequest(url: Self.listURL)
+            var found: [Entry] = []
+            for branch in ["master", "main"] where found.isEmpty {
+                guard let url = URL(string: Self.listRepository + branch + "/themes.json") else { continue }
+                var request = URLRequest(url: url)
                 request.cachePolicy = .reloadIgnoringLocalCacheData
-                let (data, _) = try await URLSession.shared.data(for: request)
-                entries = try Self.parse(data)
-            } catch {
+                if let reply = try? await URLSession.shared.data(for: request),
+                   (reply.1 as? HTTPURLResponse)?.statusCode ?? 200 < 400,
+                   let parsed = try? Self.parse(reply.0), !parsed.isEmpty {
+                    Self.listBranch = branch
+                    found = parsed
+                }
+            }
+            if found.isEmpty {
                 listError = "Liste des thèmes indisponible (vérifie la connexion)."
+            } else {
+                entries = found
             }
             loading = false
         }
