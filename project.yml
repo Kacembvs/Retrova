@@ -108,6 +108,15 @@ targets:
         embed: true
         link: false
         codeSign: false
+      # Vrai moteur d'ES-DE (MIT), chargé à la demande (esde-port/kit, build-esde-kit.yml) + FFmpeg/libintl (LGPL)
+      - framework: Vendor/ESDEKit.framework
+        embed: true
+        link: false
+        codeSign: false
+      - framework: Vendor/ESDELibs.framework
+        embed: true
+        link: false
+        codeSign: false
       # JIT intégré : extension d'aide (processus à part qui s'attache à Rétrova) et StikJIT qu'elle utilise
       - target: RetrovaJIT
       - framework: Vendor/StikJIT.framework

@@ -25,6 +25,8 @@ final class GamepadManager: ObservableObject {
     /// Un toucher sur l'écran la fait revenir, même si une manette reste connectée (manette à clipser, manette
     /// oubliée allumée…). Avant, la seule présence d'une manette masquait le tactile pour toute la partie.
     @Published var usingController = false
+    /// Une autre interface a la manette (ES-DE intégré) : Rétrova ne réagit plus aux boutons
+    var suspended = false
     /// Console en cours de jeu (nil = on est dans les menus)
     var playing: Console? {
         didSet { sentButtons = [:]; sentAxes = [:] }
@@ -75,7 +77,7 @@ final class GamepadManager: ObservableObject {
 
     private func bind(_ g: GCExtendedGamepad) {
         g.valueChangedHandler = { [weak self] g, _ in
-            guard let self else { return }
+            guard let self, !self.suspended else { return }
             if let console = self.playing {
                 self.sendToGame(g, console: console)
             } else {

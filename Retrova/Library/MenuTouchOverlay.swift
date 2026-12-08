@@ -50,6 +50,12 @@ final class MenuTouchController: ObservableObject {
     /// Partie en cours : ni manette tactile des menus, ni blocage
     var playing = false { didSet { if playing != oldValue { refresh() } } }
 
+    /// ES-DE intégré à l'écran : ni manette tactile de Rétrova, ni boutons de la manette pour Rétrova
+    func handOver(_ external: Bool) {
+        gamepads?.suspended = external
+        playing = external
+    }
+
     /// Appelé quand la bibliothèque s'affiche (une seule fenêtre est créée)
     func install(gamepads: GamepadManager) {
         guard window == nil else { return }

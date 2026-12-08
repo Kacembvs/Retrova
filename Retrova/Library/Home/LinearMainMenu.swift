@@ -28,8 +28,14 @@ final class LinearMainMenuModel: ObservableObject {
         guard let router else { return [] }
         let console = self.console
         let library = router.library
-        return [
-            Item(id: "system", title: "Fiche de la \(console.shortName)", symbol: "info.circle") {
+        var list: [Item] = []
+        if ESDEBridge.available {
+            list.append(Item(id: "esde", title: "Ouvrir ES-DE (moteur d'origine, essai)", symbol: "tv") {
+                ESDEBridge.open()
+            })
+        }
+        return list + [
+            Item(id: "system", title: "Fiche de la \(console.shortName)", symbol: "info.circle", separated: ESDEBridge.available) {
                 router.systemSheet = console
             },
             Item(id: "consoleSettings", title: "Réglages de la \(console.shortName)", symbol: "slider.horizontal.3") {

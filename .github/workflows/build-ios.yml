@@ -257,6 +257,17 @@ jobs:
           path: Vendor/DolphinKit.framework
           key: dolphin-kit-${{ hashFiles('scripts/build_dolphin_kit.sh', 'scripts/patch_dolphin_kit.py', 'gckit/**') }}
 
+      # Vrai moteur d'ES-DE : construit à part (build-esde-kit.yml), repris ici depuis le cache.
+      # Absent : l'app sort quand même, sans l'entrée « Ouvrir ES-DE ».
+      - name: Moteur ES-DE intégré (cache)
+        id: cache-esde-kit
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            Vendor/ESDEKit.framework
+            Vendor/ESDELibs.framework
+          key: esde-kit-${{ hashFiles('esde-port/**') }}
+
       - name: Cache CHD/7z library
         id: cache-chd
         uses: actions/cache@v4
@@ -341,6 +352,16 @@ jobs:
             done
           else
             echo "::warning title=GameCube intégrée::DolphinKit.framework absent (pas encore construit)"
+          fi
+          ES="$APP/Frameworks/ESDEKit.framework"
+          if [ -d "$ES" ]; then
+            du -sh "$ES" "$APP/Frameworks/ESDELibs.framework"
+            for f in ESDEKit resources/systems/macos/es_systems.xml resources/themes/linear-es-de/theme.xml resources/locale/fr_FR/LC_MESSAGES/fr_FR.mo; do
+              test -e "$ES/$f" && echo "ES-DE intégré : $f présent" || { echo "::error title=ES-DE intégré::$f absent du framework"; exit 1; }
+            done
+            test -f "$APP/Frameworks/ESDELibs.framework/ESDELibs" || { echo "::error title=ES-DE intégré::ESDELibs absent"; exit 1; }
+          else
+            echo "::warning title=ES-DE intégré::ESDEKit.framework absent (pas encore construit)"
           fi
           # JIT intégré : extension d'aide et StikJIT
           test -f "$APP/PlugIns/RetrovaJIT.appex/RetrovaJIT" && echo "JIT intégré : extension présente" || { echo "::error title=JIT intégré::RetrovaJIT.appex absente"; exit 1; }
