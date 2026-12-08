@@ -54,6 +54,8 @@ libgit2)
   # libgit2 ne cherche le TLS d'Apple que sur « Darwin » (macOS) : on l'ouvre à iOS.
   grep -rl 'CMAKE_SYSTEM_NAME MATCHES "Darwin"' "$W/libgit2-1.8.4/cmake" "$W/libgit2-1.8.4/CMakeLists.txt" \
     | xargs perl -pi -e 's/CMAKE_SYSTEM_NAME MATCHES "Darwin"/APPLE/g' || true
+  # zlib embarqué : même conflit fdopen qu'avec FreeImage.
+  perl -0pi -e 's/#\s*define fdopen\(fd,mode\) NULL[^\n]*\n//g' "$W/libgit2-1.8.4/deps/zlib/zutil.h"
   cm "$W/libgit2-1.8.4" -DUSE_HTTPS=SecureTransport -DUSE_SSH=OFF -DBUILD_TESTS=OFF -DBUILD_CLI=OFF \
      -DREGEX_BACKEND=builtin -DUSE_HTTP_PARSER=builtin -DUSE_BUNDLED_ZLIB=ON -DUSE_ICONV=OFF \
      -DCOREFOUNDATION_INCLUDE_DIR="$SDK/System/Library/Frameworks/CoreFoundation.framework/Headers" \
