@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   # Le moteur PS2 vient d'être reconstruit : l'IPA est publiée avec lui
   workflow_run:
-    workflows: ["Build PS2 engine (ARMSX2 intégré)", "Build GameCube engine (Dolphin intégré)"]
+    workflows: ["Build PS2 engine (ARMSX2 intégré)", "Build GameCube engine (Dolphin intégré)", "Build ES-DE engine (ESDEKit)"]
     types: [completed]
 
 permissions:
@@ -18,7 +18,7 @@ jobs:
   kit:
     runs-on: macos-15-intel  # même système que le cache du moteur (clé de version identique)
     outputs:
-      ready: ${{ steps.lookup.outputs.cache-hit == 'true' && steps.lookup-gc.outputs.cache-hit == 'true' }}
+      ready: ${{ steps.lookup.outputs.cache-hit == 'true' && steps.lookup-gc.outputs.cache-hit == 'true' && steps.lookup-esde.outputs.cache-hit == 'true' }}
     steps:
       - uses: actions/checkout@v4
       - id: lookup
@@ -33,7 +33,15 @@ jobs:
           path: Vendor/DolphinKit.framework
           key: dolphin-kit-${{ hashFiles('scripts/build_dolphin_kit.sh', 'scripts/patch_dolphin_kit.py', 'gckit/**') }}
           lookup-only: true
-      - if: (steps.lookup.outputs.cache-hit != 'true' || steps.lookup-gc.outputs.cache-hit != 'true') && github.event_name == 'push'
+      - id: lookup-esde
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            Vendor/ESDEKit.framework
+            Vendor/ESDELibs.framework
+          key: esde-kit-${{ hashFiles('esde-port/**') }}
+          lookup-only: true
+      - if: (steps.lookup.outputs.cache-hit != 'true' || steps.lookup-gc.outputs.cache-hit != 'true' || steps.lookup-esde.outputs.cache-hit != 'true') && github.event_name == 'push'
         run: echo "::notice title=IPA différée::Moteur intégré en reconstruction, l'IPA sera publiée à la fin de sa construction"
 
   build:
@@ -41,7 +49,8 @@ jobs:
     if: >-
       (github.event_name == 'push' && needs.kit.outputs.ready == 'true') ||
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_branch == 'main')
     runs-on: macos-15-intel  # les Mac ARM de GitHub sont saturés en ce moment
     timeout-minutes: 150
     steps:

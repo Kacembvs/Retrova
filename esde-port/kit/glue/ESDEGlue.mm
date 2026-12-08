@@ -55,7 +55,7 @@ extern "C" void retrova_esde_attach_window(void* handle)
 static void observe(NSNotificationName name, void (^block)(void))
 {
     id token = [NSNotificationCenter.defaultCenter addObserverForName:name object:nil
-        queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification*) { block(); }];
+        queue:nil usingBlock:^(NSNotification*) { block(); }];
     [sObservers addObject:token];
 }
 

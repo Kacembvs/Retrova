@@ -4,7 +4,6 @@ import UIKit
 /// Le vrai ES-DE (moteur d'origine, MIT) dans Rétrova : ESDEKit.framework, chargé seulement quand on l'ouvre.
 /// ES-DE s'affiche par-dessus Rétrova avec ses thèmes, ses menus et ses réglages ; « Quitter ES-DE » rend la
 /// main à Rétrova. Il lit les mêmes dossiers : ROMs, gamelists, downloaded_media et themes.
-@MainActor
 enum ESDEBridge {
     private typealias Run = @convention(c) () -> Int32
 
@@ -31,15 +30,15 @@ enum ESDEBridge {
         }
         let run = unsafeBitCast(symbol, to: Run.self)
         running = true
-        MenuTouchController.shared.handOver(true)
+        MainActor.assumeIsolated { MenuTouchController.shared.handOver(true) }
         log("Ouverture d'ES-DE")
-        // Appel différé : le menu de Rétrova se referme d'abord. ES-DE garde ensuite la main (sa propre boucle)
-        // jusqu'à « Quitter ES-DE ».
-        DispatchQueue.main.async {
+        // Lancé par la boucle principale elle-même (et non par la file principale de GCD) : pendant qu'ES-DE
+        // tourne, Rétrova continue de recevoir ses tâches de fond. Le menu de Rétrova se referme d'abord.
+        RunLoop.main.perform {
             let result = run()
             log("ES-DE refermé (code \(result))")
             running = false
-            MenuTouchController.shared.handOver(false)
+            MainActor.assumeIsolated { MenuTouchController.shared.handOver(false) }
         }
     }
 
