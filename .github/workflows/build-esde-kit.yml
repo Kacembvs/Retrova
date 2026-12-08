@@ -21,7 +21,7 @@ env:
 
 jobs:
   kit:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
