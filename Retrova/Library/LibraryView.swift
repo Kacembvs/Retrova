@@ -273,6 +273,11 @@ private struct LinearOverlays: ViewModifier {
                 }
             }
             .animation(.easeInOut(duration: 0.2), value: scraper.showPanel)
+            // « Afficher la progression » touché dans les réglages : la fenêtre s'affichait sous les réglages,
+            // invisible, et B la refermait aussitôt. Les réglages se ferment pour la montrer.
+            .onChange(of: scraper.showPanel) { shown in
+                if shown { router.showSettings = false; router.showSources = false }
+            }
             .overlay {
                 if screensaver.active {
                     ScreensaverView(games: Array(library.games.lazy.filter { !$0.inCloud }.prefix(400))) { screensaver.wake() }

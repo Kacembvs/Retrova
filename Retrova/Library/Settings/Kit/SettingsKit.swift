@@ -37,6 +37,8 @@ struct SettingItem: Identifiable {
     var tint: Color?
     /// Image de la console (illustration ES-DE ou photo) à la place de l'icône, avec le thème Linear
     var art: Console?
+    /// Aperçu (capture d'un thème…) à la place de l'icône
+    var preview: URL?
     var enabled = true
     let kind: SettingKind
 
@@ -125,6 +127,8 @@ final class SettingsNavigator: ObservableObject {
 struct SettingsPage: View {
     let title: String
     let sections: [SettingSection]
+    /// Ligne choisie (manette ou doigt), pour un aperçu à côté de la liste
+    var onFocus: ((String?) -> Void)?
     @EnvironmentObject private var navigator: SettingsNavigator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var focusID: String?
@@ -153,6 +157,7 @@ struct SettingsPage: View {
                 .frame(width: geometry.size.width, alignment: .leading)
             }
             .onChange(of: focusID) { id in
+                onFocus?(id)
                 guard let id else { return }
                 withAnimation(DS.Motion.resolve(DS.Motion.focus, reduceMotion: reduceMotion)) {
                     proxy.scrollTo(id, anchor: .center)
@@ -173,6 +178,7 @@ struct SettingsPage: View {
             let ids = sections.flatMap { $0.items.map(\.id) }
             assert(Set(ids).count == ids.count, "Réglages « \(title) » : identifiants de lignes en double")
             if focusID == nil { focusID = focusable.first?.id }
+            onFocus?(focusID)
             navigator.register(pageID) { handle($0) }
         }
         .onDisappear { navigator.unregister(pageID) }
@@ -275,7 +281,15 @@ struct SettingRow: View {
 
     var body: some View {
         HStack(spacing: DS.Spacing.sm) {
-            if let console = item.art, DS.Theme.isLinear {
+            if let preview = item.preview {
+                AsyncImage(url: preview) { image in
+                    image.resizable().scaledToFill()
+                } placeholder: {
+                    DS.Palette.surface
+                }
+                .frame(width: 96, height: 54)
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+            } else if let console = item.art, DS.Theme.isLinear {
                 // Petite vue à part : seule elle se redessine quand l'image arrive, pas toute la ligne
                 SettingConsoleArt(console: console, fallbackIcon: item.icon, tint: item.tint)
             } else if let icon = item.icon {

@@ -105,7 +105,7 @@ final class AppRouter: ObservableObject {
         if Screensaver.shared.consumeWake() { return }
         // Fenêtre de scraping : B la met en arrière-plan (ou la ferme à la fin), A la ferme à la fin
         let scraper = ScraperService.shared
-        if scraper.showPanel, playing == nil {
+        if scraper.showPanel, playing == nil, !showSettings, !showSources {
             if command == .back || (command == .confirm && !scraper.running) { scraper.showPanel = false }
             return
         }

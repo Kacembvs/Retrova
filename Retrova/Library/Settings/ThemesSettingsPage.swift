@@ -5,10 +5,62 @@ struct ThemesSettingsPage: View {
     @ObservedObject private var catalog = ThemeCatalog.shared
     @ObservedObject private var engine = ThemeEngine.shared
     @AppStorage(InterfacePreference.theme) private var theme = "linear"
+    @State private var focused: String?
 
     var body: some View {
-        SettingsPage(title: "Thèmes ES-DE", sections: sections)
-            .onAppear { if catalog.entries.isEmpty { catalog.refresh() } }
+        GeometryReader { geo in
+            let landscape = geo.size.width > geo.size.height
+            let page = SettingsPage(title: "Thèmes ES-DE", sections: sections) { focused = $0 }
+            if landscape {
+                HStack(spacing: 0) {
+                    page
+                    preview.frame(width: geo.size.width * 0.38)
+                }
+            } else {
+                VStack(spacing: 0) {
+                    preview.frame(height: min(220, geo.size.height * 0.3))
+                    page
+                }
+            }
+        }
+        .onAppear { if catalog.entries.isEmpty { catalog.refresh() } }
+    }
+
+    /// Dossier du thème sous le curseur (ligne « catalog.x » ou « installed.x »)
+    private var focusedFolder: String? {
+        guard let id = focused else { return nil }
+        for prefix in ["catalog.", "installed."] where id.hasPrefix(prefix) { return String(id.dropFirst(prefix.count)) }
+        if id == "theme", let folder = ThemeEngine.selectedFolder { return folder }
+        return nil
+    }
+
+    /// Aperçu du thème sous le curseur, sans avoir à l'ouvrir
+    @ViewBuilder
+    private var preview: some View {
+        let folder = focusedFolder
+        let entry = folder.flatMap { catalog.entry($0) }
+        VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+            if let entry, let shot = entry.screenshots.first?.url {
+                AsyncImage(url: shot) { image in
+                    image.resizable().scaledToFit()
+                } placeholder: {
+                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .id(shot)
+                Text(entry.name).font(.headline).foregroundStyle(DS.Palette.textPrimary)
+                if !entry.author.isEmpty {
+                    Text("par \(entry.author)").font(.caption).foregroundStyle(DS.Palette.textSecondary)
+                }
+            } else {
+                Text(folder == nil ? "Place le curseur sur un thème pour le voir ici." : "Pas d'aperçu pour ce thème.")
+                    .font(.caption).foregroundStyle(DS.Palette.textSecondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .padding(DS.Spacing.md)
+        .background(DS.Palette.background)
     }
 
     private var sections: [SettingSection] {
@@ -28,7 +80,8 @@ struct ThemesSettingsPage: View {
                                          items: installed.map { folder in
                 SettingItem(id: "installed." + folder, title: engine.installed[folder]?.themeName ?? folder,
                             subtitle: theme == ThemeEngine.themeValue(folder) ? "Utilisé" : nil,
-                            icon: "checkmark.circle", kind: .link(.esdeTheme(folder)))
+                            icon: "checkmark.circle", preview: catalog.entry(folder)?.screenshots.first?.url,
+                            kind: .link(.esdeTheme(folder)))
             }))
         }
         var download: [SettingItem] = []
@@ -42,7 +95,8 @@ struct ThemesSettingsPage: View {
             if entry.newEntry { subtitle += subtitle.isEmpty ? "Nouveau" : " · nouveau" }
             if catalog.status[entry.reponame] == .downloading { subtitle = "Téléchargement…" }
             download.append(SettingItem(id: "catalog." + entry.reponame, title: entry.name, subtitle: subtitle,
-                                        icon: "arrow.down.circle", kind: .link(.esdeTheme(entry.reponame))))
+                                        icon: "arrow.down.circle", preview: entry.screenshots.first?.url,
+                                        kind: .link(.esdeTheme(entry.reponame))))
         }
         result.append(SettingSection(id: "download", title: "Télécharger",
                                      footer: "Liste officielle des thèmes d'ES-DE. Chaque thème garde la licence de son auteur (souvent pour un usage non commercial) ; elle est dans son dossier.",
