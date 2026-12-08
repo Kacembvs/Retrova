@@ -99,7 +99,10 @@ struct ThemeImageView: View {
     @State private var loaded: String?
 
     var body: some View {
-        Group {
+        // Le ZStack garde une vue réelle même sans image : sur une vue vide, SwiftUI ne lance jamais .task,
+        // et l'image n'était donc jamais chargée (jaquette absente avant la vidéo, images des thèmes vides)
+        ZStack(alignment: .topLeading) {
+            Color.clear.frame(width: 1, height: 1).allowsHitTesting(false)
             if let image, loaded == path, let rect = frame(for: image.size) {
                 content(image, rect)
             }

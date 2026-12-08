@@ -41,11 +41,7 @@ struct ThemesSettingsPage: View {
         let entry = folder.flatMap { catalog.entry($0) }
         VStack(alignment: .leading, spacing: DS.Spacing.xs) {
             if let entry, let shot = entry.screenshots.first?.url {
-                AsyncImage(url: shot) { image in
-                    image.resizable().scaledToFit()
-                } placeholder: {
-                    ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+                RemoteImage(url: shot)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .id(shot)
@@ -122,11 +118,7 @@ struct ThemeDetailPage: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: DS.Spacing.sm) {
                         ForEach(shots, id: \.self) { shot in
-                            AsyncImage(url: shot.url) { image in
-                                image.resizable().scaledToFit()
-                            } placeholder: {
-                                Color.gray.opacity(0.2)
-                            }
+                            RemoteImage(url: shot.url)
                             .frame(height: 150)
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                         }

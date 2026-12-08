@@ -282,11 +282,7 @@ struct SettingRow: View {
     var body: some View {
         HStack(spacing: DS.Spacing.sm) {
             if let preview = item.preview {
-                AsyncImage(url: preview) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    DS.Palette.surface
-                }
+                RemoteImage(url: preview, fill: true)
                 .frame(width: 96, height: 54)
                 .clipShape(RoundedRectangle(cornerRadius: 4))
             } else if let console = item.art, DS.Theme.isLinear {
