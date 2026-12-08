@@ -60,6 +60,9 @@ final class LinearMainMenuModel: ObservableObject {
                  symbol: "gamecontroller") {
                 UserDefaults.standard.set(MenuTouchSettings.overlayMode ? "direct" : "overlay", forKey: MenuTouchSettings.modeKey)
             },
+            Item(id: "esdeThemes", title: "Thèmes ES-DE", symbol: "paintbrush") {
+                router.openSettings(.esdeThemes)
+            },
             Item(id: "launch", title: "Écran de lancement", symbol: "opticaldisc") {
                 router.openSettings(.launchScreen)
             },

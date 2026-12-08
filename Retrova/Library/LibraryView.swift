@@ -22,12 +22,23 @@ struct LibraryView: View {
     /// écran de bienvenue
     @ViewBuilder
     private var home: some View {
-        if theme == "linear" && !router.home.consoles.isEmpty {
+        if let folder = esdeFolder, !router.home.consoles.isEmpty {
+            ThemedSystemView(model: router.home, folder: folder)
+        } else if isLinear && !router.home.consoles.isEmpty {
             LinearHomeView(model: router.home)
         } else {
             HomeView(model: router.home)
         }
     }
+
+    /// Thème ES-DE téléchargé choisi (Réglages › Interface › Thème), s'il est encore installé
+    private var esdeFolder: String? {
+        guard theme.hasPrefix("esde:") else { return nil }
+        let folder = String(theme.dropFirst(5))
+        return ThemeEngine.shared.installed[folder] != nil ? folder : nil
+    }
+
+    private var isLinear: Bool { theme == "linear" || theme.hasPrefix("esde:") }
 
     /// Pile accueil → console. Reconstruite quand le thème ou ses couleurs changent : chaque écran reprend les
     /// couleurs du thème choisi
@@ -35,7 +46,9 @@ struct LibraryView: View {
         NavigationStack(path: $router.path) {
             home
                 .navigationDestination(for: Console.self) { console in
-                    if theme == "linear" {
+                    if let folder = esdeFolder {
+                        ThemedGamelistView(model: router.browser(for: console), folder: folder)
+                    } else if isLinear {
                         LinearGameListView(model: router.browser(for: console))
                     } else {
                         ConsoleBrowserView(model: router.browser(for: console))

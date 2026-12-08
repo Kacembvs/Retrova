@@ -8,8 +8,10 @@ enum DS {
 
     /// Thème choisi (Réglages › Interface) : Linear (gris et blanc, façon ES-DE) ou Rétrova classique (orange)
     enum Theme {
+        /// Linear, ou un thème ES-DE téléchargé (« esde:<dossier> ») : le reste de l'appli garde l'allure Linear
         static var isLinear: Bool {
-            (UserDefaults.standard.string(forKey: InterfacePreference.theme) ?? "linear") == "linear"
+            let value = UserDefaults.standard.string(forKey: InterfacePreference.theme) ?? "linear"
+            return value == "linear" || value.hasPrefix("esde:")
         }
         static var linear: LinearPalette {
             .named(UserDefaults.standard.string(forKey: InterfacePreference.linearScheme) ?? "dark")

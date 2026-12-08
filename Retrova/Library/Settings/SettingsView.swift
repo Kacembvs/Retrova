@@ -59,6 +59,8 @@ struct SettingsSheet: View {
                     case .launchScreen: LaunchScreenSettingsPage()
                     case .scraper: ScraperSettingsPage()
                     case .gameMedia: GameMediaSettingsPage()
+                    case .esdeThemes: ThemesSettingsPage()
+                    case .esdeTheme(let folder): ThemeDetailPage(folder: folder)
                     }
                 }
         }
@@ -161,23 +163,27 @@ struct GeneralSettingsPage: View {
                 SettingItem(id: "theme", title: "Thème", icon: "paintbrush", kind: .choice([
                     SettingOption(value: "linear", label: "Linear"),
                     SettingOption(value: "classic", label: "Rétrova classique")
-                ], $theme)),
+                ] + ThemeEngine.shared.installed.keys.sorted().map {
+                    SettingOption(value: ThemeEngine.themeValue($0), label: ThemeEngine.shared.installed[$0]?.themeName ?? $0)
+                }, $theme)),
+                SettingItem(id: "esdeThemes", title: "Thèmes ES-DE", subtitle: "Télécharger d'autres thèmes, comme dans ES-DE",
+                            icon: "square.and.arrow.down", kind: .link(.esdeThemes)),
                 SettingItem(id: "linearScheme", title: "Couleurs du thème", icon: "circle.lefthalf.filled",
-                            enabled: theme == "linear", kind: .choice([
+                            enabled: theme == "linear" || theme.hasPrefix("esde:"), kind: .choice([
                     SettingOption(value: "dark", label: "Foncé"),
                     SettingOption(value: "light", label: "Clair"),
                     SettingOption(value: "oled", label: "OLED (noir)")
                 ], $linearScheme)),
                 SettingItem(id: "landscapeFullWidth", title: "Accueil sur tout l'écran en paysage",
                             subtitle: "Comme ES-DE sur Android : jusqu'aux bords, sous l'île", icon: "rectangle.landscape.rotate",
-                            enabled: theme == "linear", kind: .toggle($landscapeFullWidth)),
+                            enabled: theme == "linear" || theme.hasPrefix("esde:"), kind: .toggle($landscapeFullWidth)),
                 SettingItem(id: "systemArtStyle", title: "Images des consoles", icon: "gamecontroller",
-                            enabled: theme == "linear", kind: .choice([
+                            enabled: theme == "linear" || theme.hasPrefix("esde:"), kind: .choice([
                     SettingOption(value: "esde", label: "Illustrations ES-DE"),
                     SettingOption(value: "photos", label: "Photos")
                 ], $systemArtStyle)),
                 SettingItem(id: "transition", title: "Transitions", subtitle: "Passage d'une console à l'autre sur l'accueil",
-                            icon: "rectangle.portrait.on.rectangle.portrait", enabled: theme == "linear", kind: .choice([
+                            icon: "rectangle.portrait.on.rectangle.portrait", enabled: theme == "linear" || theme.hasPrefix("esde:"), kind: .choice([
                     SettingOption(value: "slide", label: "Glisser"),
                     SettingOption(value: "fade", label: "Fondu"),
                     SettingOption(value: "instant", label: "Instantané")

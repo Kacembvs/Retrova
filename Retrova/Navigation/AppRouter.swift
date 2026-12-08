@@ -215,7 +215,7 @@ final class AppRouter: ObservableObject {
     /// Bouton Menu : le menu principal façon ES-DE avec le thème Linear, les réglages sinon
     func openMenu() {
         HangDetector.mark("Ouverture du menu principal")
-        guard UserDefaults.standard.string(forKey: InterfacePreference.theme) ?? "linear" == "linear" else {
+        guard DS.Theme.isLinear else {
             openSettings()
             return
         }

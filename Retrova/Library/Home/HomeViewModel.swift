@@ -19,6 +19,10 @@ final class HomeViewModel: ObservableObject {
     var recentEnabled = true
     /// Collections (Favoris, Derniers joués, Tous les jeux) sur le carrousel : thème Linear
     @Published var collectionsEnabled = false
+    /// Thème ES-DE : disposition de son élément principal (carrousel vertical ou liste : haut / bas ; grille :
+    /// colonnes) pour que la manette se déplace comme à l'écran
+    struct ThemeNavigation { var vertical: Bool; var columns: Int }
+    var themeNavigation: ThemeNavigation?
 
     /// Nombre de jeux de la rangée « Reprendre »
     static let recentLimit = 12
@@ -115,6 +119,16 @@ final class HomeViewModel: ObservableObject {
     }
 
     func handle(_ command: NavCommand) {
+        if let nav = themeNavigation {
+            switch command {
+            case .up, .down:
+                if nav.columns > 1 { step(command == .up ? -nav.columns : nav.columns); return }
+                if nav.vertical { step(command == .up ? -1 : 1); return }
+            case .left, .right:
+                if nav.vertical && nav.columns <= 1 { return }
+            default: break
+            }
+        }
         let recent = recentGames
         if zone == .recent, recent.isEmpty { zone = .carousel }
         switch command {

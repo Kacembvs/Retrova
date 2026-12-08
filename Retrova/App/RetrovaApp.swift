@@ -20,7 +20,7 @@ struct RetrovaApp: App {
                 .environmentObject(library)
                 .environmentObject(gamepads)
                 .preferredColorScheme(.dark)
-                .tint(theme == "linear" ? LinearPalette.named(linearScheme).primary : DS.Palette.accent)
+                .tint(theme == "linear" || theme.hasPrefix("esde:") ? LinearPalette.named(linearScheme).primary : DS.Palette.accent)
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active { library.refreshIfStale() }

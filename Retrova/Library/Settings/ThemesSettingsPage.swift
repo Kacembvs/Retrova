@@ -1,0 +1,176 @@
+import SwiftUI
+
+/// Réglages › Thèmes ES-DE : les thèmes installés et ceux à télécharger (liste officielle d'ES-DE)
+struct ThemesSettingsPage: View {
+    @ObservedObject private var catalog = ThemeCatalog.shared
+    @ObservedObject private var engine = ThemeEngine.shared
+    @AppStorage(InterfacePreference.theme) private var theme = "linear"
+
+    var body: some View {
+        SettingsPage(title: "Thèmes ES-DE", sections: sections)
+            .onAppear { if catalog.entries.isEmpty { catalog.refresh() } }
+    }
+
+    private var sections: [SettingSection] {
+        let installed = engine.installed.keys.sorted()
+        var result: [SettingSection] = [
+            SettingSection(id: "current", title: "Thème de l'accueil et des listes",
+                           footer: "Linear (Rétrova) est dessiné pour Rétrova. Les thèmes ES-DE sont lus par le moteur de thèmes de Rétrova, comme dans ES-DE : certains éléments rares (animations, badges) ne sont pas encore dessinés.",
+                           items: [
+                SettingItem(id: "theme", title: "Thème utilisé", icon: "paintbrush", kind: .choice(
+                    [SettingOption(value: "linear", label: "Linear (Rétrova)"), SettingOption(value: "classic", label: "Rétrova classique")]
+                        + installed.map { SettingOption(value: ThemeEngine.themeValue($0), label: engine.installed[$0]?.themeName ?? $0) },
+                    $theme))
+            ])
+        ]
+        if !installed.isEmpty {
+            result.append(SettingSection(id: "installed", title: "Installés", footer: "Rangés dans Fichiers › Rétrova › themes, comme dans ES-DE.",
+                                         items: installed.map { folder in
+                SettingItem(id: "installed." + folder, title: engine.installed[folder]?.themeName ?? folder,
+                            subtitle: theme == ThemeEngine.themeValue(folder) ? "Utilisé" : nil,
+                            icon: "checkmark.circle", kind: .link(.esdeTheme(folder)))
+            }))
+        }
+        var download: [SettingItem] = []
+        if catalog.loading {
+            download.append(SettingItem(id: "loading", title: "Chargement de la liste…", icon: "arrow.down.circle", kind: .info("")))
+        } else if let error = catalog.listError {
+            download.append(SettingItem(id: "retry", title: "Réessayer", subtitle: error, icon: "arrow.clockwise", kind: .run { catalog.refresh() }))
+        }
+        for entry in catalog.entries where engine.installed[entry.reponame] == nil {
+            var subtitle = entry.author.isEmpty ? "" : "par \(entry.author)"
+            if entry.newEntry { subtitle += subtitle.isEmpty ? "Nouveau" : " · nouveau" }
+            if catalog.status[entry.reponame] == .downloading { subtitle = "Téléchargement…" }
+            download.append(SettingItem(id: "catalog." + entry.reponame, title: entry.name, subtitle: subtitle,
+                                        icon: "arrow.down.circle", kind: .link(.esdeTheme(entry.reponame))))
+        }
+        result.append(SettingSection(id: "download", title: "Télécharger",
+                                     footer: "Liste officielle des thèmes d'ES-DE. Chaque thème garde la licence de son auteur (souvent pour un usage non commercial) ; elle est dans son dossier.",
+                                     items: download))
+        return result
+    }
+}
+
+/// Un thème : aperçus, téléchargement ou mise à jour, et ses réglages (variante, palette, police, format)
+struct ThemeDetailPage: View {
+    let folder: String
+    @ObservedObject private var catalog = ThemeCatalog.shared
+    @ObservedObject private var engine = ThemeEngine.shared
+    @AppStorage(InterfacePreference.theme) private var theme = "linear"
+    @State private var variant = ""
+    @State private var colorScheme = ""
+    @State private var fontSize = ""
+    @State private var aspectRatio = ""
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let shots = catalog.entry(folder)?.screenshots, !shots.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: DS.Spacing.sm) {
+                        ForEach(shots, id: \.self) { shot in
+                            AsyncImage(url: shot.url) { image in
+                                image.resizable().scaledToFit()
+                            } placeholder: {
+                                Color.gray.opacity(0.2)
+                            }
+                            .frame(height: 150)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                        }
+                    }
+                    .padding(.horizontal, DS.Spacing.md)
+                    .padding(.top, DS.Spacing.sm)
+                }
+                .frame(height: 166)
+            }
+            SettingsPage(title: title, sections: sections)
+        }
+        .onAppear(perform: loadChoices)
+    }
+
+    private var title: String { engine.installed[folder]?.themeName ?? catalog.entry(folder)?.name ?? folder }
+    private var caps: ThemeCapabilities? { engine.installed[folder] }
+
+    private func loadChoices() {
+        let defaults = UserDefaults.standard
+        variant = defaults.string(forKey: ThemeEngine.variantKey + "." + folder) ?? caps?.variants.first?.name ?? ""
+        colorScheme = defaults.string(forKey: ThemeEngine.colorSchemeKey + "." + folder) ?? caps?.colorSchemes.first?.name ?? ""
+        fontSize = defaults.string(forKey: ThemeEngine.fontSizeKey + "." + folder) ?? caps?.fontSizes.first ?? ""
+        aspectRatio = defaults.string(forKey: ThemeEngine.aspectRatioKey + "." + folder) ?? "automatic"
+    }
+
+    /// Choix enregistré pour ce thème, puis thème relu
+    private func binding(_ value: Binding<String>, _ key: String) -> Binding<String> {
+        Binding(get: { value.wrappedValue }, set: { newValue in
+            value.wrappedValue = newValue
+            UserDefaults.standard.set(newValue, forKey: key + "." + folder)
+            ThemeEngine.shared.invalidate()
+        })
+    }
+
+    private var sections: [SettingSection] {
+        let entry = catalog.entry(folder)
+        let installed = caps != nil
+        let downloading = catalog.status[folder] == .downloading
+        var actions: [SettingItem] = []
+        if case .failed(let message) = catalog.status[folder] {
+            actions.append(SettingItem(id: "error", title: "Échec", subtitle: message, icon: "exclamationmark.triangle", kind: .info("")))
+        }
+        if installed {
+            if theme == ThemeEngine.themeValue(folder) {
+                actions.append(SettingItem(id: "used", title: "Thème utilisé", icon: "checkmark.circle.fill", kind: .info("")))
+                actions.append(SettingItem(id: "linear", title: "Revenir à Linear (Rétrova)", icon: "arrow.uturn.backward", kind: .run { theme = "linear" }))
+            } else {
+                actions.append(SettingItem(id: "use", title: "Utiliser ce thème", icon: "paintbrush", kind: .run { theme = ThemeEngine.themeValue(folder) }))
+            }
+            if let entry {
+                actions.append(SettingItem(id: "update", title: downloading ? "Mise à jour…" : "Mettre à jour",
+                                           icon: "arrow.triangle.2.circlepath", enabled: !downloading,
+                                           kind: .run { catalog.download(entry, use: false) }))
+            }
+            actions.append(SettingItem(id: "delete", title: "Supprimer ce thème", icon: "trash", kind: .destructive { catalog.remove(folder) }))
+        } else if let entry {
+            actions.append(SettingItem(id: "download", title: downloading ? "Téléchargement…" : "Télécharger et utiliser",
+                                       subtitle: entry.author.isEmpty ? nil : "Thème de \(entry.author)",
+                                       icon: "arrow.down.circle", enabled: !downloading,
+                                       kind: .run { catalog.download(entry, use: true) }))
+        }
+        var result = [SettingSection(id: "actions", title: nil, footer: entry.map { "Source : \($0.url)" }, items: actions)]
+        guard let caps else { return result }
+        var options: [SettingItem] = []
+        if !caps.variants.isEmpty {
+            options.append(SettingItem(id: "variant", title: "Variante", icon: "square.on.square", kind: .choice(
+                caps.variants.map { SettingOption(value: $0.name, label: $0.label) }, binding($variant, ThemeEngine.variantKey))))
+        }
+        if !caps.colorSchemes.isEmpty {
+            options.append(SettingItem(id: "colorScheme", title: "Palette de couleurs", icon: "paintpalette", kind: .choice(
+                caps.colorSchemes.map { SettingOption(value: $0.name, label: $0.label) }, binding($colorScheme, ThemeEngine.colorSchemeKey))))
+        }
+        if !caps.fontSizes.isEmpty {
+            options.append(SettingItem(id: "fontSize", title: "Taille du texte", icon: "textformat.size", kind: .choice(
+                caps.fontSizes.map { SettingOption(value: $0, label: Self.fontSizeLabel($0)) }, binding($fontSize, ThemeEngine.fontSizeKey))))
+        }
+        if !caps.aspectRatios.isEmpty {
+            options.append(SettingItem(id: "aspectRatio", title: "Format d'écran", icon: "aspectratio", kind: .choice(
+                [SettingOption(value: "automatic", label: "Automatique")]
+                    + caps.aspectRatios.filter { $0 != "automatic" }.map { SettingOption(value: $0, label: $0.replacingOccurrences(of: "_vertical", with: " (debout)")) },
+                binding($aspectRatio, ThemeEngine.aspectRatioKey))))
+        }
+        if !options.isEmpty {
+            result.append(SettingSection(id: "options", title: "Réglages du thème",
+                                         footer: "Les mêmes réglages que dans ES-DE (Réglages de l'interface). Format automatique : celui qui colle le mieux à l'écran, couché ou debout.",
+                                         items: options))
+        }
+        return result
+    }
+
+    static func fontSizeLabel(_ value: String) -> String {
+        switch value {
+        case "x-small": return "Très petite"
+        case "small": return "Petite"
+        case "medium": return "Moyenne"
+        case "large": return "Grande"
+        case "x-large": return "Très grande"
+        default: return value
+        }
+    }
+}

@@ -66,6 +66,8 @@ enum SettingsDestination: Hashable {
     case launchScreen
     case scraper
     case gameMedia
+    case esdeThemes
+    case esdeTheme(String)
 }
 
 // MARK: - Navigation (pile d'écrans + aiguillage de la manette)
