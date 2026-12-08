@@ -22,7 +22,8 @@ mkdir -p "$F"
   -Wl,-all_load "$D"/lib/libavfilter.a "$D"/lib/libavformat.a "$D"/lib/libavcodec.a \
   "$D"/lib/libswscale.a "$D"/lib/libswresample.a "$D"/lib/libavutil.a "$D"/lib/libintl.a \
   -framework Foundation -framework CoreFoundation -framework CoreMedia -framework CoreVideo \
-  -framework VideoToolbox -framework AudioToolbox -framework CoreServices -framework Security \
+  -framework VideoToolbox -framework AudioToolbox -framework Security -framework Metal \
+  -framework CoreImage -framework CoreGraphics \
   -lz -lbz2 -liconv
 cat > "$F/Info.plist" <<PL
 <?xml version="1.0" encoding="UTF-8"?>
