@@ -277,6 +277,18 @@ jobs:
             Vendor/ESDELibs.framework
           key: esde-kit-${{ hashFiles('esde-port/**') }}
 
+      # Fiche d'identité complète du framework ES-DE (celle de CMake n'indique ni iPhone ni version d'iOS)
+      - name: Moteur ES-DE — Info.plist
+        if: steps.cache-esde-kit.outputs.cache-hit == 'true'
+        run: |
+          P=Vendor/ESDEKit.framework/Info.plist
+          /usr/libexec/PlistBuddy -c "Delete :CFBundleSupportedPlatforms" "$P" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :CFBundleSupportedPlatforms array" -c "Add :CFBundleSupportedPlatforms:0 string iPhoneOS" "$P"
+          /usr/libexec/PlistBuddy -c "Delete :MinimumOSVersion" "$P" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :MinimumOSVersion string 16.0" "$P"
+          rm -rf Vendor/ESDEKit.framework/Headers Vendor/ESDEKit.framework/Modules
+          plutil -p "$P"
+
       - name: Cache CHD/7z library
         id: cache-chd
         uses: actions/cache@v4
