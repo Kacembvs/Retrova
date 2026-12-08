@@ -3,11 +3,6 @@ name: ES-DE pour iOS (étude de faisabilité)
 # Essai : compiler le code d'ES-DE (es-core + es-app, licence MIT) pour iOS, fichier par fichier, sans encore
 # rien lier. Le rapport liste ce qui manque. N'agit que sur la branche esde-probe : aucun build de Rétrova.
 on:
-  push:
-    branches: [esde-probe]
-    paths:
-      - esde-port/**
-      - .github/workflows/esde-probe.yml
   workflow_dispatch:
 
 jobs:

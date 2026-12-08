@@ -3,11 +3,6 @@ name: ES-DE pour iOS — bibliothèques
 # Étape 1 du portage d'ES-DE : compiler pour iOS chaque bibliothèque dont il a besoin.
 # N'agit que sur la branche esde-probe : aucun build de Rétrova.
 on:
-  push:
-    branches: [esde-probe]
-    paths:
-      - esde-port/deps/**
-      - .github/workflows/esde-deps.yml
   workflow_dispatch:
     inputs:
       libs:
