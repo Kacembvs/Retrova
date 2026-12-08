@@ -95,6 +95,8 @@ struct LibraryView: View {
             }
         }
         .modifier(LinearOverlays(router: router, library: library))
+        // Manette tactile des menus, comme ES-DE (cachée dès qu'une vraie manette est connectée)
+        .overlay { MenuTouchOverlay() }
         .sheet(isPresented: $router.showJITHelp) { JITHelpView() }
         .sheet(isPresented: $router.showSettings) {
             SettingsSheet(start: router.settingsStart) { router.showSettings = false; router.settingsStart = nil }

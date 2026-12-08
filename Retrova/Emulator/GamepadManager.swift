@@ -178,6 +178,18 @@ final class GamepadManager: ObservableObject {
         }
     }
 
+    /// Manette tactile des menus (MenuTouchOverlay) : appui et relâchement, comme un bouton de la vraie manette
+    func pressFromTouch(_ command: NavCommand) {
+        held[command] = true
+        emit(command)
+        if [.up, .down, .left, .right].contains(command) { startRepeat(command) }
+    }
+
+    func releaseFromTouch(_ command: NavCommand) {
+        held[command] = false
+        if repeating == command { stopRepeat() }
+    }
+
     private func emit(_ command: NavCommand) {
         DispatchQueue.main.async { self.commands.send(command) }
     }

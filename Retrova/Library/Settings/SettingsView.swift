@@ -88,6 +88,10 @@ struct GeneralSettingsPage: View {
     @AppStorage(SettingKey.controlsOpacity) private var opacity = 0.85
     @AppStorage(SettingKey.controlsScale) private var scale = 1.0
     @AppStorage(SettingKey.haptics) private var haptics = true
+    @AppStorage(MenuTouchSettings.enabledKey) private var menuTouch = true
+    @AppStorage(MenuTouchSettings.sizeKey) private var menuTouchSize = MenuTouchSettings.defaultSize
+    @AppStorage(MenuTouchSettings.opacityKey) private var menuTouchOpacity = MenuTouchSettings.defaultOpacity
+    @AppStorage(MenuTouchSettings.fadeKey) private var menuTouchFade = MenuTouchSettings.defaultFade
     @AppStorage(InterfacePreference.focusFeedback) private var focusFeedback = true
     @AppStorage(CHDConverter.autoConvertKey) private var autoCHD = true
     @AppStorage(SettingKey.showFPS) private var showFPS = false
@@ -201,8 +205,20 @@ struct GeneralSettingsPage: View {
                             kind: .slider($scale, range: 0.7...1.3, step: 0.05, format: Self.percent)),
                 SettingItem(id: "haptics", title: "Vibrations", icon: "iphone.radiowaves.left.and.right", kind: .toggle($haptics))
             ]),
+            SettingSection(id: "menuTouch", title: "Manette tactile dans les menus",
+                           footer: "Comme ES-DE : une manette à l'écran pour se promener dans Rétrova. Elle disparaît toute seule quand une vraie manette est connectée et revient quand tu la débranches. Graphismes d'ES-DE (licence MIT).",
+                           items: [
+                SettingItem(id: "menuTouch", title: "Afficher la manette tactile", icon: "gamecontroller", kind: .toggle($menuTouch)),
+                SettingItem(id: "menuTouchSize", title: "Taille", icon: "arrow.up.left.and.arrow.down.right", enabled: menuTouch,
+                            kind: .slider($menuTouchSize, range: 0.6...1.6, step: 0.1, format: Self.percent)),
+                SettingItem(id: "menuTouchOpacity", title: "Opacité", icon: "circle.lefthalf.filled", enabled: menuTouch,
+                            kind: .slider($menuTouchOpacity, range: 0.2...1.0, step: 0.05, format: Self.percent)),
+                SettingItem(id: "menuTouchFade", title: "S'efface après", subtitle: "0 s = toujours visible ; un toucher la fait revenir",
+                            icon: "timer", enabled: menuTouch,
+                            kind: .slider($menuTouchFade, range: 0...30, step: 1, format: LaunchSettings.seconds))
+            ]),
             SettingSection(id: "navigation", title: "Navigation dans l'app",
-                           footer: "Manette : A valider, B retour, X favori, Y liste ou grille, L1 / R1 changer de console, Home (ou Select + Start) menu. Dans les réglages : gauche / droite changent la valeur.", items: [
+                           footer: "Manette : A valider, B retour, X favori, Y médias du jeu (thème Linear) ou liste / grille, L1 / R1 changer de console, Home (ou Select + Start) menu. Dans les réglages : gauche / droite changent la valeur.", items: [
                 SettingItem(id: "feedback", title: "Son et vibration au déplacement", icon: "hand.tap", kind: .toggle($focusFeedback))
             ]),
             SettingSection(id: "about", title: "À propos", items: [

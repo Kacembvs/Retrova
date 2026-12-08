@@ -56,6 +56,10 @@ final class LinearMainMenuModel: ObservableObject {
             Item(id: "gameMedia", title: "Affichage des jeux (image, vidéo)", symbol: "play.rectangle") {
                 router.openSettings(.gameMedia)
             },
+            Item(id: "menuTouch", title: (UserDefaults.standard.object(forKey: MenuTouchSettings.enabledKey) as? Bool ?? true) ? "Masquer la manette tactile" : "Afficher la manette tactile",
+                 symbol: "gamecontroller") {
+                UserDefaults.standard.set(!(UserDefaults.standard.object(forKey: MenuTouchSettings.enabledKey) as? Bool ?? true), forKey: MenuTouchSettings.enabledKey)
+            },
             Item(id: "launch", title: "Écran de lancement", symbol: "opticaldisc") {
                 router.openSettings(.launchScreen)
             },
