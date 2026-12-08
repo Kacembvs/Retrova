@@ -1,0 +1,32 @@
+name: ES-DE pour iOS — bibliothèques
+
+# Étape 1 du portage d'ES-DE : compiler pour iOS chaque bibliothèque dont il a besoin.
+# N'agit que sur la branche esde-probe : aucun build de Rétrova.
+on:
+  push:
+    branches: [esde-probe]
+    paths:
+      - esde-port/deps/**
+      - .github/workflows/esde-deps.yml
+  workflow_dispatch:
+
+jobs:
+  lib:
+    runs-on: macos-15
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        lib: [sdl2, fonts, pugixml, libgit2, curl, icu, ffmpeg, gettext, freeimage, svg-lottie]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Outils
+        run: brew install cmake nasm pkg-config || true
+      - name: Compilation de ${{ matrix.lib }} pour iOS
+        run: bash esde-port/deps/build.sh ${{ matrix.lib }} 2>&1 | tail -n 400
+        shell: bash -o pipefail {0}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esde-ios-${{ matrix.lib }}
+          path: out/${{ matrix.lib }}
+          retention-days: 30
