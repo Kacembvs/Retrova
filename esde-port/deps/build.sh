@@ -52,7 +52,11 @@ libgit2)
   fetch https://github.com/libgit2/libgit2/archive/refs/tags/v1.8.4.tar.gz g.tgz
   tar xf "$W/g.tgz" -C "$W"
   cm "$W/libgit2-1.8.4" -DUSE_HTTPS=SecureTransport -DUSE_SSH=OFF -DBUILD_TESTS=OFF -DBUILD_CLI=OFF \
-     -DREGEX_BACKEND=builtin -DUSE_HTTP_PARSER=builtin -DUSE_BUNDLED_ZLIB=ON -DUSE_ICONV=OFF ;;
+     -DREGEX_BACKEND=builtin -DUSE_HTTP_PARSER=builtin -DUSE_BUNDLED_ZLIB=ON -DUSE_ICONV=OFF \
+     -DCOREFOUNDATION_INCLUDE_DIR="$SDK/System/Library/Frameworks/CoreFoundation.framework/Headers" \
+     -DCOREFOUNDATION_LIBRARIES="-framework CoreFoundation" -DCOREFOUNDATION_LDFLAGS="-framework CoreFoundation" \
+     -DSECURITY_INCLUDE_DIR="$SDK/System/Library/Frameworks/Security.framework/Headers" \
+     -DSECURITY_LIBRARIES="-framework Security" -DSECURITY_LDFLAGS="-framework Security" ;;
 curl)
   # 8.14.1 : dernière version avec SecureTransport (TLS d'Apple, rien d'autre à embarquer).
   fetch https://curl.se/download/curl-8.14.1.tar.xz c.txz
@@ -91,7 +95,7 @@ freeimage)
 svg-lottie)
   git clone -q --depth 1 https://github.com/RetroDECK/ES-DE.git "$W/esde"
   cm "$W/esde/external/lunasvg"
-  cm "$W/esde/external/rlottie" -DLOTTIE_MODULE=OFF -DLOTTIE_TEST=OFF -DLOTTIE_THREAD=ON
+  cm "$W/esde/external/rlottie" -DLOTTIE_MODULE=OFF -DLOTTIE_TEST=OFF -DLOTTIE_THREAD=ON -DLIB_INSTALL_DIR="$P/lib"
   ;;
 *) echo "inconnu : $LIB"; exit 1 ;;
 esac

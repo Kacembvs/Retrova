@@ -9,6 +9,10 @@ on:
       - esde-port/deps/**
       - .github/workflows/esde-deps.yml
   workflow_dispatch:
+    inputs:
+      libs:
+        description: 'Liste JSON des bibliothèques'
+        required: false
 
 jobs:
   lib:
@@ -17,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lib: [sdl2, fonts, pugixml, libgit2, curl, icu, ffmpeg, gettext, freeimage, svg-lottie]
+        lib: ${{ fromJSON(github.event.inputs.libs || '["sdl2","fonts","pugixml","libgit2","curl","icu","ffmpeg","gettext","freeimage","svg-lottie"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Outils
