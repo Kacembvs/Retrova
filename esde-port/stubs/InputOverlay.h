@@ -17,6 +17,6 @@ public:
     void resetFadeTimer() {}
     void unselectAllButtons() {}
     int getButtonId(const SDL_EventType eventType, const float fingerID, const float x, const float y,
-                     const std::vector<int>* buttonList = nullptr) { return -2; }
+                     bool* releasedButton = nullptr) { return -2; }
 };
 #endif
