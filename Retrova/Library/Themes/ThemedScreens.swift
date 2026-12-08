@@ -115,6 +115,16 @@ struct ThemedSystemView: View {
             }
         }
         .frame(width: canvas.W, height: canvas.H)
+        .contentShape(Rectangle())
+        // Au doigt (manette tactile désactivée) : glisser pour changer de console, toucher une case pour la
+        // choisir puis l'ouvrir
+        .gesture(DragGesture(minimumDistance: 24).onEnded { drag in
+            let vertical = model.themeNavigation?.vertical == true
+            let distance = vertical ? drag.translation.height : drag.translation.width
+            guard abs(distance) > 24 else { return }
+            let steps = max(1, min(5, Int(abs(distance) / 90) + 1))
+            model.step(distance < 0 ? steps : -steps)
+        })
         .onAppear { configureNavigation(view.primary, canvas: canvas) }
     }
 
@@ -269,6 +279,18 @@ struct ThemedGamelistView: View {
             }
         }
         .frame(width: canvas.W, height: canvas.H)
+        .contentShape(Rectangle())
+        // Au doigt : glisser fait défiler la liste (une ligne tous les 40 points), toucher un jeu le choisit
+        // puis le lance
+        .gesture(DragGesture(minimumDistance: 20).onEnded { drag in
+            let count = model.entries.count
+            guard count > 0 else { return }
+            let horizontal = model.layout == .grid && model.gridColumns >= count
+            let distance = horizontal ? drag.translation.width : drag.translation.height
+            let steps = Int(distance / 40)
+            guard steps != 0 else { return }
+            model.setFocus(max(0, min(count - 1, model.focus - steps)))
+        })
         .onAppear { configureNavigation(view.primary, canvas: canvas) }
     }
 

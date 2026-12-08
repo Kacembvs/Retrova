@@ -107,6 +107,7 @@ struct ThemeImageView: View {
                 content(image, rect)
             }
         }
+        .allowsHitTesting(false)
         .task(id: path) { load() }
     }
 
@@ -223,6 +224,7 @@ struct ThemeTextView: View {
         .frame(width: rect.width, height: rect.height, alignment: Alignment(horizontal: horizontal.horizontal, vertical: vertical))
         .clipped()
         .themePlaced(element, rect)
+        .allowsHitTesting(false)
     }
 }
 
@@ -298,6 +300,7 @@ struct ThemeRatingView: View {
             }
             .frame(width: width, height: height)
             .themePlaced(element, rect)
+            .allowsHitTesting(false)
         }
     }
 
@@ -342,6 +345,7 @@ struct ThemeVideoView: View {
                     .transition(.opacity)
             }
         }
+        .allowsHitTesting(false)
         .task(id: "\(video?.path ?? "")|\(active)") {
             playing = false
             guard video != nil, active else { return }

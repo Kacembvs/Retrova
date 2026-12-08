@@ -6,6 +6,7 @@ struct ThemesSettingsPage: View {
     @ObservedObject private var engine = ThemeEngine.shared
     @AppStorage(InterfacePreference.theme) private var theme = "linear"
     @State private var focused: String?
+    @State private var slide = 0
 
     var body: some View {
         GeometryReader { geo in
@@ -39,13 +40,15 @@ struct ThemesSettingsPage: View {
     private var preview: some View {
         let folder = focusedFolder
         let entry = folder.flatMap { catalog.entry($0) }
+        let shots = entry?.screenshots ?? []
         VStack(alignment: .leading, spacing: DS.Spacing.xs) {
-            if let entry, let shot = entry.screenshots.first?.url {
+            if let entry, !shots.isEmpty, let shot = shots[slide % shots.count].url {
                 RemoteImage(url: shot)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .id(shot)
-                Text(entry.name).font(.headline).foregroundStyle(DS.Palette.textPrimary)
+                Text(entry.name + (shots.count > 1 ? "  ·  \(slide % shots.count + 1) / \(shots.count)" : ""))
+                    .font(.headline).foregroundStyle(DS.Palette.textPrimary)
                 if !entry.author.isEmpty {
                     Text("par \(entry.author)").font(.caption).foregroundStyle(DS.Palette.textSecondary)
                 }
@@ -57,6 +60,15 @@ struct ThemesSettingsPage: View {
         }
         .padding(DS.Spacing.md)
         .background(DS.Palette.background)
+        // Les captures du thème défilent toutes seules, toutes les trois secondes
+        .task(id: folder) {
+            slide = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                guard !Task.isCancelled else { return }
+                withAnimation(.easeInOut(duration: 0.3)) { slide += 1 }
+            }
+        }
     }
 
     private var sections: [SettingSection] {
@@ -111,26 +123,52 @@ struct ThemeDetailPage: View {
     @State private var colorScheme = ""
     @State private var fontSize = ""
     @State private var aspectRatio = ""
+    @State private var shot = "0"
+
+    private var shots: [ThemeCatalog.Screenshot] { catalog.entry(folder)?.screenshots ?? [] }
+    private var shotIndex: Int { min(max(0, Int(shot) ?? 0), max(0, shots.count - 1)) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if let shots = catalog.entry(folder)?.screenshots, !shots.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: DS.Spacing.sm) {
-                        ForEach(shots, id: \.self) { shot in
-                            RemoteImage(url: shot.url)
-                            .frame(height: 150)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                        }
-                    }
-                    .padding(.horizontal, DS.Spacing.md)
-                    .padding(.top, DS.Spacing.sm)
+        GeometryReader { geo in
+            let landscape = geo.size.width > geo.size.height
+            if shots.isEmpty {
+                SettingsPage(title: title, sections: sections)
+            } else if landscape {
+                HStack(spacing: 0) {
+                    SettingsPage(title: title, sections: sections)
+                    gallery.frame(width: geo.size.width * 0.45)
                 }
-                .frame(height: 166)
+            } else {
+                VStack(spacing: 0) {
+                    gallery.frame(height: min(260, geo.size.height * 0.34))
+                    SettingsPage(title: title, sections: sections)
+                }
             }
-            SettingsPage(title: title, sections: sections)
         }
         .onAppear(perform: loadChoices)
+    }
+
+    /// Captures du thème, une à la fois : ‹ › au doigt, ou la ligne « Captures » à la manette
+    private var gallery: some View {
+        let index = shotIndex
+        return VStack(spacing: DS.Spacing.xs) {
+            RemoteImage(url: shots[index].url)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .id(index)
+            HStack {
+                Button { shot = String((index - 1 + shots.count) % shots.count) } label: { Image(systemName: "chevron.left.circle.fill") }
+                Spacer()
+                Text(shots[index].caption.isEmpty ? "\(index + 1) / \(shots.count)" : "\(shots[index].caption)  ·  \(index + 1) / \(shots.count)")
+                    .font(.caption).foregroundStyle(DS.Palette.textSecondary).lineLimit(1)
+                Spacer()
+                Button { shot = String((index + 1) % shots.count) } label: { Image(systemName: "chevron.right.circle.fill") }
+            }
+            .font(.title2)
+            .foregroundStyle(DS.Palette.textPrimary)
+        }
+        .padding(DS.Spacing.md)
+        .background(DS.Palette.background)
     }
 
     private var title: String { engine.installed[folder]?.themeName ?? catalog.entry(folder)?.name ?? folder }
@@ -179,6 +217,10 @@ struct ThemeDetailPage: View {
                                        subtitle: entry.author.isEmpty ? nil : "Thème de \(entry.author)",
                                        icon: "arrow.down.circle", enabled: !downloading,
                                        kind: .run { catalog.download(entry, use: true) }))
+        }
+        if shots.count > 1 {
+            actions.insert(SettingItem(id: "shots", title: "Captures du thème", subtitle: "◀ ▶ pour les faire défiler", icon: "photo.on.rectangle",
+                                       kind: .choice(shots.indices.map { SettingOption(value: String($0), label: "\($0 + 1) / \(shots.count)") }, $shot)), at: 0)
         }
         var result = [SettingSection(id: "actions", title: nil, footer: entry.map { "Source : \($0.url)" }, items: actions)]
         guard let caps else { return result }

@@ -340,15 +340,40 @@ private struct GridCell: View {
     @State private var image: UIImage?
     @State private var loaded: String?
 
+    private func scaled(_ key: String) -> CGSize {
+        let factor = CGFloat(element.float(key, 1))
+        return CGSize(width: size.width * factor, height: size.height * factor)
+    }
+
+    /// Curseur de la grille : image du thème (souvent un simple cadre) teintée, sinon un aplat de couleur
+    @ViewBuilder
+    private var selector: some View {
+        let box = scaled("selectorRelativeScale")
+        if let path = element.string("selectorImage") {
+            GridDecoration(path: path, color: element.color("selectorColor"), size: box)
+        } else if let color = element.color("selectorColor") {
+            RoundedRectangle(cornerRadius: CGFloat(element.float("selectorCornerRadius", 0)) * canvas.W)
+                .fill(color.swiftUI)
+                .frame(width: box.width, height: box.height)
+                .allowsHitTesting(false)
+        }
+    }
+
     var body: some View {
         let scale = selected ? CGFloat(element.float("itemScale", 1.05)) : 1
         let imageScale = CGFloat(element.float("imageRelativeScale", 1))
         let opacity = selected ? 1 : element.float("unfocusedItemOpacity", 1)
+        let layer = element.string("selectorLayer") ?? "top"
         ZStack {
-            if let background = element.color("backgroundColor") {
+            if selected && layer == "bottom" { selector }
+            if let path = element.string("backgroundImage") {
+                GridDecoration(path: path, color: element.color("backgroundColor"), size: scaled("backgroundRelativeScale"))
+            } else if let background = element.color("backgroundColor") {
                 RoundedRectangle(cornerRadius: CGFloat(element.float("backgroundCornerRadius", 0)) * canvas.W)
                     .fill(background.swiftUI)
+                    .frame(width: scaled("backgroundRelativeScale").width, height: scaled("backgroundRelativeScale").height)
             }
+            if selected && layer == "middle" { selector }
             if let image, loaded == item.image {
                 Image(uiImage: image).resizable()
                     .aspectRatio(contentMode: element.string("imageFit") == "cover" ? .fill : .fit)
@@ -363,11 +388,7 @@ private struct GridCell: View {
                     .minimumScaleFactor(0.6)
                     .padding(4)
             }
-            if selected, let selector = element.color("selectorColor") {
-                RoundedRectangle(cornerRadius: CGFloat(element.float("selectorCornerRadius", 0)) * canvas.W)
-                    .fill(selector.swiftUI)
-                    .allowsHitTesting(false)
-            }
+            if selected && layer == "top" { selector }
         }
         .frame(width: size.width, height: size.height)
         .scaleEffect(scale)
@@ -378,6 +399,31 @@ private struct GridCell: View {
                 image = result
                 loaded = path
             }
+        }
+    }
+}
+
+/// Image décorative d'une case de grille (curseur, fond), teintée par la couleur du thème
+private struct GridDecoration: View {
+    let path: String
+    let color: ThemeColor?
+    let size: CGSize
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            Color.clear.frame(width: 1, height: 1)
+            if let image {
+                let tint = color ?? .white
+                Image(uiImage: image).resizable()
+                    .colorMultiply(Color(.sRGB, red: tint.r, green: tint.g, blue: tint.b, opacity: 1))
+                    .opacity(tint.a)
+                    .frame(width: size.width, height: size.height)
+            }
+        }
+        .allowsHitTesting(false)
+        .task(id: path) {
+            ThemeAssets.shared.image(path, height: size.height * UIScreen.main.scale) { result in image = result }
         }
     }
 }
