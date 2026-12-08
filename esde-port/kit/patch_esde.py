@@ -14,8 +14,8 @@ def patch(rel, old, new, count=1):
     p.write_text(s.replace(old, new))
 
 # 1. main() devient esde_main() : Rétrova l'appelle et reprend la main à la fin (pas de exit(0)).
-patch("es-app/src/main.cpp", "int main(int argc, char* argv[])",
-      'extern "C" int retrova_esde_paused(void);\nint esde_main(int argc, char* argv[])')
+patch("es-app/src/main.cpp", "int main(int argc, char* argv[])", "int esde_main(int argc, char* argv[])")
+patch("es-app/src/main.cpp", "#include <time.h>\n", '#include <time.h>\n\nextern "C" int retrova_esde_paused(void);\n')
 patch("es-app/src/main.cpp", "#if defined(__IOS__)\n    exit(0);\n#endif\n", "")
 # 2. En arrière-plan (ou pendant un jeu de Rétrova), ES-DE ne dessine plus : iOS tue une appli qui dessine
 #    en OpenGL quand elle n'est pas à l'écran.
