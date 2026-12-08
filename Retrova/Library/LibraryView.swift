@@ -114,6 +114,9 @@ struct LibraryView: View {
             Button("OK", role: .cancel) {}
         }
         .onReceive(gamepads.commands) { router.route($0) }
+        // Manette tactile des menus et partage du tactile, comme ES-DE (fenêtre au-dessus de l'appli)
+        .onAppear { MenuTouchController.shared.install(gamepads: gamepads) }
+        .onChange(of: router.playing?.id) { MenuTouchController.shared.playing = $0 != nil }
         // Jeu touché dans l'app Fichiers (icône Rétrova ou « Ouvrir avec »)
         .onOpenURL { router.openExternal($0) }
         .confirmationDialog(router.externalFile.map { "Avec quelle console ouvrir « \($0.lastPathComponent) » ?" } ?? "",
@@ -233,8 +236,6 @@ private struct LinearOverlays: ViewModifier {
         content
             // Tout toucher repousse l'écran de veille (sans gêner les gestes des écrans)
             .simultaneousGesture(DragGesture(minimumDistance: 0).onChanged { _ in screensaver.noteActivity() })
-            // Manette tactile des menus, comme ES-DE (cachée dès qu'une vraie manette est connectée)
-            .overlay { MenuTouchOverlay() }
             // Scraping en cours : pastille discrète en haut, visible sur tous les écrans
             .overlay(alignment: .top) {
                 if let text = scraper.progressText, router.playing == nil {

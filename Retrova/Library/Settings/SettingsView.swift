@@ -88,7 +88,8 @@ struct GeneralSettingsPage: View {
     @AppStorage(SettingKey.controlsOpacity) private var opacity = 0.85
     @AppStorage(SettingKey.controlsScale) private var scale = 1.0
     @AppStorage(SettingKey.haptics) private var haptics = true
-    @AppStorage(MenuTouchSettings.enabledKey) private var menuTouch = true
+    @AppStorage(MenuTouchSettings.modeKey) private var menuTouchMode = "overlay"
+    @AppStorage(MenuTouchSettings.controllerModeKey) private var touchWithController = "touch"
     @AppStorage(MenuTouchSettings.sizeKey) private var menuTouchSize = MenuTouchSettings.defaultSize
     @AppStorage(MenuTouchSettings.opacityKey) private var menuTouchOpacity = MenuTouchSettings.defaultOpacity
     @AppStorage(MenuTouchSettings.fadeKey) private var menuTouchFade = MenuTouchSettings.defaultFade
@@ -205,16 +206,21 @@ struct GeneralSettingsPage: View {
                             kind: .slider($scale, range: 0.7...1.3, step: 0.05, format: Self.percent)),
                 SettingItem(id: "haptics", title: "Vibrations", icon: "iphone.radiowaves.left.and.right", kind: .toggle($haptics))
             ]),
-            SettingSection(id: "menuTouch", title: "Manette tactile dans les menus",
-                           footer: "Comme ES-DE : une manette à l'écran pour se promener dans Rétrova. Elle disparaît toute seule quand une vraie manette est connectée et revient quand tu la débranches. Graphismes d'ES-DE (licence MIT).",
+            SettingSection(id: "menuTouch", title: "Manette tactile et toucher",
+                           footer: "Manette tactile : comme ES-DE, on se déplace uniquement avec ses boutons, le reste de l'écran ne répond plus au doigt (sauf alertes, choix de fichiers et clavier d'iOS). Elle disparaît quand une vraie manette est connectée. Secours : pose quatre doigts deux secondes pour retrouver le toucher. Graphismes d'ES-DE (licence MIT).",
                            items: [
-                SettingItem(id: "menuTouch", title: "Afficher la manette tactile", icon: "gamecontroller", kind: .toggle($menuTouch)),
-                SettingItem(id: "menuTouchSize", title: "Taille", icon: "arrow.up.left.and.arrow.down.right", enabled: menuTouch,
+                SettingItem(id: "menuTouchMode", title: "Sans manette", icon: "hand.tap",
+                            kind: .choice([SettingOption(value: "overlay", label: "Manette tactile"),
+                                           SettingOption(value: "direct", label: "Toucher l'écran")], $menuTouchMode)),
+                SettingItem(id: "touchWithController", title: "Manette connectée", icon: "gamecontroller",
+                            kind: .choice([SettingOption(value: "touch", label: "Toucher reste possible"),
+                                           SettingOption(value: "none", label: "Manette seulement (100 % console)")], $touchWithController)),
+                SettingItem(id: "menuTouchSize", title: "Taille", icon: "arrow.up.left.and.arrow.down.right", enabled: menuTouchMode == "overlay",
                             kind: .slider($menuTouchSize, range: 0.6...1.6, step: 0.1, format: Self.percent)),
-                SettingItem(id: "menuTouchOpacity", title: "Opacité", icon: "circle.lefthalf.filled", enabled: menuTouch,
+                SettingItem(id: "menuTouchOpacity", title: "Opacité", icon: "circle.lefthalf.filled", enabled: menuTouchMode == "overlay",
                             kind: .slider($menuTouchOpacity, range: 0.2...1.0, step: 0.05, format: Self.percent)),
                 SettingItem(id: "menuTouchFade", title: "S'efface après", subtitle: "0 s = toujours visible ; un toucher la fait revenir",
-                            icon: "timer", enabled: menuTouch,
+                            icon: "timer", enabled: menuTouchMode == "overlay",
                             kind: .slider($menuTouchFade, range: 0...30, step: 1, format: LaunchSettings.seconds))
             ]),
             SettingSection(id: "navigation", title: "Navigation dans l'app",

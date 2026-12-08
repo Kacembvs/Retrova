@@ -1,24 +1,33 @@
-import SwiftUI
 import UIKit
+import Combine
 
-/// Manette tactile des menus, comme la « touch overlay » d'ES-DE (Android) : croix, A B X Y, L R, ☰ et ⧉ posés
-/// sur l'interface pour s'y promener comme avec une vraie manette. Graphismes d'ES-DE (licence MIT,
-/// assets/touch-esde/LICENSE.txt). Elle disparaît toute seule dès qu'une manette est connectée, pendant une
-/// partie (le jeu a sa propre manette tactile) et quand on la désactive dans Réglages › Général.
+/// Manette tactile des menus et partage du tactile, comme la « touch overlay » d'ES-DE (Android).
+///
+/// Sans manette :
+///  - « Manette tactile » (comme ES-DE) : croix, A B X Y, L R, ⧉ et ☰ à l'écran, et le reste de l'écran ne répond
+///    plus au doigt : on se déplace uniquement avec ces boutons ;
+///  - « Toucher l'écran » : pas de manette tactile, on touche l'interface directement.
+/// Avec une manette connectée (la manette tactile disparaît toujours) :
+///  - « Toucher reste possible » : la manette et le doigt marchent tous les deux ;
+///  - « Manette seulement » : 100 % console, l'écran ne répond plus au doigt.
+/// Toujours rendus au doigt : alertes et choix d'iOS, sélecteur de fichiers, clavier ouvert. Pendant une partie,
+/// rien de tout ça : le jeu a sa propre manette tactile.
+/// Secours : quatre doigts posés deux secondes rendent le tactile direct.
+/// Boutons : graphismes d'ES-DE (licence MIT, assets/touch-esde/LICENSE.txt).
 enum MenuTouchSettings {
-    static let enabledKey = "retrova.menuTouch.enabled"
+    static let modeKey = "retrova.menuTouch.mode"                     // "overlay" | "direct"
+    static let controllerModeKey = "retrova.menuTouch.withController" // "touch" | "none"
     static let sizeKey = "retrova.menuTouch.size"
     static let opacityKey = "retrova.menuTouch.opacity"
     static let fadeKey = "retrova.menuTouch.fade"
 
     static let defaultSize = 1.0
-    static let defaultOpacity = 0.7
-    /// Secondes sans toucher avant qu'elle s'efface ; 0 = toujours visible (comme ES-DE)
-    static let defaultFade = 6.0
+    static let defaultOpacity = 0.8
+    /// Secondes sans toucher avant qu'elle s'efface ; 0 = toujours visible
+    static let defaultFade = 0.0
 
-    static func resetToDefaults() {
-        for key in [enabledKey, sizeKey, opacityKey, fadeKey] { UserDefaults.standard.removeObject(forKey: key) }
-    }
+    static var overlayMode: Bool { (UserDefaults.standard.string(forKey: modeKey) ?? "overlay") == "overlay" }
+    static var touchWithController: Bool { (UserDefaults.standard.string(forKey: controllerModeKey) ?? "touch") == "touch" }
 
     static func image(_ name: String) -> UIImage? {
         guard let url = Bundle.main.resourceURL?.appendingPathComponent("assets/touch-esde/button_\(name).png") else { return nil }
@@ -26,143 +35,279 @@ enum MenuTouchSettings {
     }
 }
 
-extension GamepadManager {
-    /// Bouton de la manette tactile des menus appuyé : même effet qu'un bouton de la vraie manette,
-    /// répétition comprise pour les directions tenues
-    func virtualPress(_ command: NavCommand) {
-        pressFromTouch(command)
+@MainActor
+final class MenuTouchController {
+    static let shared = MenuTouchController()
+
+    private weak var gamepads: GamepadManager?
+    private var window: MenuTouchWindow?
+    private var bag: Set<AnyCancellable> = []
+    private var fadeTimer: Timer?
+    private var keyboardVisible = false
+    /// Partie en cours : ni manette tactile des menus, ni blocage
+    var playing = false { didSet { if playing != oldValue { refresh() } } }
+
+    /// Appelé quand la bibliothèque s'affiche (une seule fenêtre est créée)
+    func install(gamepads: GamepadManager) {
+        guard window == nil else { return }
+        self.gamepads = gamepads
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return }
+        let window = MenuTouchWindow(windowScene: scene)
+        window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.normal.rawValue + 1)
+        window.backgroundColor = .clear
+        window.controller = self
+        let root = MenuTouchViewController()
+        root.controller = self
+        window.rootViewController = root
+        self.window = window
+        gamepads.$connectedName.receive(on: RunLoop.main).sink { [weak self] _ in self?.refresh() }.store(in: &bag)
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: RunLoop.main).sink { [weak self] _ in self?.refresh() }.store(in: &bag)
+        NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)
+            .sink { [weak self] _ in self?.keyboardVisible = true }.store(in: &bag)
+        NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)
+            .sink { [weak self] _ in self?.keyboardVisible = false }.store(in: &bag)
+        refresh()
     }
 
-    func virtualRelease(_ command: NavCommand) {
-        releaseFromTouch(command)
+    private var hasController: Bool { gamepads?.connectedName != nil }
+    var showsButtons: Bool { !playing && !hasController && MenuTouchSettings.overlayMode }
+    /// Le doigt ne sert plus qu'aux boutons (ou plus du tout, manette branchée)
+    var blocksTouch: Bool {
+        guard !playing else { return false }
+        return hasController ? !MenuTouchSettings.touchWithController : MenuTouchSettings.overlayMode
     }
-}
 
-struct MenuTouchOverlay: View {
-    @EnvironmentObject private var gamepads: GamepadManager
-    @AppStorage(MenuTouchSettings.enabledKey) private var enabled = true
-    @AppStorage(MenuTouchSettings.sizeKey) private var size = MenuTouchSettings.defaultSize
-    @AppStorage(MenuTouchSettings.opacityKey) private var opacity = MenuTouchSettings.defaultOpacity
-    @AppStorage(MenuTouchSettings.fadeKey) private var fade = MenuTouchSettings.defaultFade
-    @AppStorage(SettingKey.haptics) private var haptics = true
-    @State private var awake = true
-    @State private var lastTouch = Date()
+    func refresh() {
+        guard let window else { return }
+        window.isHidden = !(showsButtons || blocksTouch)
+        (window.rootViewController as? MenuTouchViewController)?.update(showButtons: showsButtons)
+        wake()
+    }
 
-    var body: some View {
-        if enabled && gamepads.connectedName == nil {
-            GeometryReader { geo in
-                layout(geo.size, insets: geo.safeAreaInsets)
-            }
-            .opacity(awake ? opacity : 0.06)
-            .animation(.easeInOut(duration: 0.35), value: awake)
-            .task(id: "\(lastTouch.timeIntervalSince1970)|\(fade)") {
-                guard fade > 0 else { awake = true; return }
-                try? await Task.sleep(nanoseconds: UInt64(fade * 1_000_000_000))
-                guard !Task.isCancelled else { return }
-                awake = false
-            }
-            .accessibilityHidden(true)
+    /// iOS a la main (alerte, choix, sélecteur de fichiers ou de photos, clavier) : le doigt passe toujours
+    var systemNeedsTouch: Bool {
+        if keyboardVisible { return true }
+        let windows = window?.windowScene?.windows ?? []
+        var top = (windows.first { $0 !== window && $0.isKeyWindow } ?? windows.first { $0 !== window })?.rootViewController
+        while let presented = top?.presentedViewController { top = presented }
+        guard let top else { return false }
+        if top is UIAlertController || top is UIDocumentPickerViewController || top is UIActivityViewController { return true }
+        return NSStringFromClass(type(of: top)).contains("PHPicker")
+    }
+
+    // MARK: Effacement
+
+    func wake() {
+        fadeTimer?.invalidate()
+        root?.setAwake(true)
+        let fade = UserDefaults.standard.object(forKey: MenuTouchSettings.fadeKey) as? Double ?? MenuTouchSettings.defaultFade
+        guard fade > 0 else { return }
+        fadeTimer = Timer.scheduledTimer(withTimeInterval: fade, repeats: false) { [weak self] _ in
+            DispatchQueue.main.async { self?.root?.setAwake(false) }
         }
     }
 
-    private func layout(_ area: CGSize, insets: EdgeInsets) -> some View {
-        let landscape = area.width > area.height
-        let unit = (landscape ? 54.0 : 50.0) * size
-        let margin = 16.0
-        let bottom = area.height - margin - (landscape ? 0 : 10)
-        // Croix à gauche, A B X Y à droite, en bas ; L et R au-dessus ; ⧉ et ☰ vers le centre, en bas
-        let dpadCenter = CGPoint(x: margin + unit * 1.55, y: bottom - unit * 1.55 - (landscape ? unit * 0.2 : unit * 1.2))
-        let faceCenter = CGPoint(x: area.width - margin - unit * 1.5, y: dpadCenter.y)
-        let shoulderY = dpadCenter.y - unit * 2.55
-        return ZStack {
-            dpad(center: dpadCenter, unit: unit)
-            face("y", .alternate, at: CGPoint(x: faceCenter.x, y: faceCenter.y - unit), unit: unit)
-            face("x", .secondary, at: CGPoint(x: faceCenter.x - unit, y: faceCenter.y), unit: unit)
-            face("b", .back, at: CGPoint(x: faceCenter.x + unit, y: faceCenter.y), unit: unit)
-            face("a", .confirm, at: CGPoint(x: faceCenter.x, y: faceCenter.y + unit), unit: unit)
-            pad("shoulder_l", .previousTab, size: CGSize(width: unit * 1.9, height: unit * 0.74),
-                at: CGPoint(x: dpadCenter.x, y: shoulderY))
-            pad("shoulder_r", .nextTab, size: CGSize(width: unit * 1.9, height: unit * 0.74),
-                at: CGPoint(x: faceCenter.x, y: shoulderY))
-            pad("back", .search, size: CGSize(width: unit * 0.95, height: unit * 0.7),
-                at: CGPoint(x: dpadCenter.x + unit * (landscape ? 2.9 : 2.2), y: bottom - unit * 0.35))
-            pad("start", .options, size: CGSize(width: unit * 0.95, height: unit * 0.7),
-                at: CGPoint(x: faceCenter.x - unit * (landscape ? 2.9 : 2.2), y: bottom - unit * 0.35))
-        }
-    }
+    private var root: MenuTouchViewController? { window?.rootViewController as? MenuTouchViewController }
 
     // MARK: Boutons
 
-    private func face(_ name: String, _ command: NavCommand, at point: CGPoint, unit: CGFloat) -> some View {
-        pad(name, command, size: CGSize(width: unit * 0.92, height: unit * 0.92), at: point)
+    func press(_ command: NavCommand) {
+        wake()
+        if UserDefaults.standard.object(forKey: SettingKey.haptics) as? Bool ?? true {
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        }
+        gamepads?.pressFromTouch(command)
     }
 
-    private func pad(_ name: String, _ command: NavCommand, size: CGSize, at point: CGPoint, angle: Double = 0) -> some View {
-        // Flèche tournée d'un quart de tour : la zone de toucher suit l'image (debout au lieu de couchée)
-        let quarter = angle == 90 || angle == 270
-        let frame = quarter ? CGSize(width: size.height, height: size.width) : size
-        return TouchPadButton(image: MenuTouchSettings.image(name), imageSize: size, angle: angle) { pressed in
-            touched()
-            if pressed {
-                if haptics { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-                gamepads.virtualPress(command)
-            } else {
-                gamepads.virtualRelease(command)
+    func release(_ command: NavCommand) {
+        gamepads?.releaseFromTouch(command)
+    }
+
+    /// Secours : quatre doigts deux secondes → tactile direct partout
+    func emergencyUnlock() {
+        UserDefaults.standard.set("direct", forKey: MenuTouchSettings.modeKey)
+        UserDefaults.standard.set("touch", forKey: MenuTouchSettings.controllerModeKey)
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        refresh()
+    }
+}
+
+/// Fenêtre au-dessus de l'appli : elle garde les touchers des boutons et, quand le tactile est réservé à la
+/// manette, absorbe tous les autres ; sinon elle les laisse passer à l'interface
+final class MenuTouchWindow: UIWindow {
+    weak var controller: MenuTouchController?
+    private var unlockTimer: Timer?
+
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let hit = super.hitTest(point, with: event)
+        if hit is MenuTouchButton { return hit }
+        guard let controller, controller.blocksTouch, !controller.systemNeedsTouch else { return nil }
+        return rootViewController?.view
+    }
+
+    override func sendEvent(_ event: UIEvent) {
+        super.sendEvent(event)
+        guard event.type == .touches else { return }
+        controller?.wake()
+        let down = (event.allTouches ?? []).filter { $0.phase != .ended && $0.phase != .cancelled }.count
+        if down >= 4 {
+            if unlockTimer == nil {
+                unlockTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
+                    DispatchQueue.main.async {
+                        self?.unlockTimer = nil
+                        self?.controller?.emergencyUnlock()
+                    }
+                }
             }
-        }
-        .frame(width: frame.width, height: frame.height)
-        .position(point)
-    }
-
-    /// Croix : quatre flèches d'ES-DE tournées vers le centre
-    private func dpad(center: CGPoint, unit: CGFloat) -> some View {
-        let piece = CGSize(width: unit * 0.95, height: unit * 0.73)
-        let offset = piece.width / 2 + unit * 0.38
-        return ZStack {
-            pad("dpad", .left, size: piece, at: CGPoint(x: center.x - offset, y: center.y))
-            pad("dpad", .up, size: piece, at: CGPoint(x: center.x, y: center.y - offset), angle: 90)
-            pad("dpad", .right, size: piece, at: CGPoint(x: center.x + offset, y: center.y), angle: 180)
-            pad("dpad", .down, size: piece, at: CGPoint(x: center.x, y: center.y + offset), angle: 270)
+        } else {
+            unlockTimer?.invalidate()
+            unlockTimer = nil
         }
     }
+}
 
-    private func touched() {
-        lastTouch = Date()
-        if !awake { awake = true }
+final class MenuTouchViewController: UIViewController {
+    weak var controller: MenuTouchController?
+    private var buttons: [MenuTouchButton] = []
+    private var awake = true
+
+    override func loadView() {
+        view = UIView()
+        view.backgroundColor = .clear
+        view.isMultipleTouchEnabled = true
+        let specs: [(String, NavCommand, Double)] = [
+            ("dpad", .left, 0), ("dpad", .up, 90), ("dpad", .right, 180), ("dpad", .down, 270),
+            ("a", .confirm, 0), ("b", .back, 0), ("x", .secondary, 0), ("y", .alternate, 0),
+            ("shoulder_l", .previousTab, 0), ("shoulder_r", .nextTab, 0), ("back", .search, 0), ("start", .options, 0)
+        ]
+        for (name, command, angle) in specs {
+            let button = MenuTouchButton(image: MenuTouchSettings.image(name), command: command, angle: angle)
+            button.onPress = { [weak self] in self?.controller?.press($0) }
+            button.onRelease = { [weak self] in self?.controller?.release($0) }
+            buttons.append(button)
+            view.addSubview(button)
+        }
+    }
+
+    func update(showButtons: Bool) {
+        loadViewIfNeeded()
+        buttons.forEach { $0.isHidden = !showButtons }
+        view.setNeedsLayout()
+    }
+
+    func setAwake(_ value: Bool) {
+        awake = value
+        let opacity = UserDefaults.standard.object(forKey: MenuTouchSettings.opacityKey) as? Double ?? MenuTouchSettings.defaultOpacity
+        let alpha = CGFloat(value ? opacity : 0.08)
+        guard buttons.first?.alpha != alpha else { return }
+        UIView.animate(withDuration: 0.3) { self.buttons.forEach { $0.alpha = alpha } }
+    }
+
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .all }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let size = UserDefaults.standard.object(forKey: MenuTouchSettings.sizeKey) as? Double ?? MenuTouchSettings.defaultSize
+        let bounds = view.bounds
+        let insets = view.safeAreaInsets
+        let landscape = bounds.width > bounds.height
+        let u = CGFloat((landscape ? 40.0 : 44.0) * size)
+        let left = insets.left + 14, right = bounds.width - insets.right - 14
+        let bottom = bounds.height - max(insets.bottom, 8) - 6
+        // Croix et A B X Y dans les coins du bas ; L R et ⧉ ☰ vers l'intérieur (paysage) ou au-dessus (debout)
+        let dpad = CGPoint(x: left + 1.55 * u, y: bottom - 1.55 * u)
+        let face = CGPoint(x: right - 1.55 * u, y: dpad.y)
+        let arm = CGSize(width: 0.95 * u, height: 0.73 * u)
+        let reach = arm.width / 2 + 0.1 * u
+        let round = CGSize(width: 0.95 * u, height: 0.95 * u)
+        let shoulder = CGSize(width: 1.8 * u, height: 0.7 * u)
+        let small = CGSize(width: 0.95 * u, height: 0.7 * u)
+        let lPoint, rPoint, selectPoint, startPoint: CGPoint
+        if landscape {
+            lPoint = CGPoint(x: dpad.x + 3.1 * u, y: bottom - 2.5 * u)
+            rPoint = CGPoint(x: face.x - 3.1 * u, y: lPoint.y)
+            selectPoint = CGPoint(x: lPoint.x, y: bottom - 0.9 * u)
+            startPoint = CGPoint(x: rPoint.x, y: selectPoint.y)
+        } else {
+            lPoint = CGPoint(x: dpad.x, y: dpad.y - 2.6 * u)
+            rPoint = CGPoint(x: face.x, y: lPoint.y)
+            selectPoint = CGPoint(x: bounds.midX - 0.7 * u, y: lPoint.y)
+            startPoint = CGPoint(x: bounds.midX + 0.7 * u, y: lPoint.y)
+        }
+        let standing = CGSize(width: arm.height, height: arm.width)
+        let frames: [CGRect] = [
+            rect(CGPoint(x: dpad.x - reach, y: dpad.y), arm),
+            rect(CGPoint(x: dpad.x, y: dpad.y - reach), standing),
+            rect(CGPoint(x: dpad.x + reach, y: dpad.y), arm),
+            rect(CGPoint(x: dpad.x, y: dpad.y + reach), standing),
+            rect(CGPoint(x: face.x, y: face.y + 1.05 * u), round),
+            rect(CGPoint(x: face.x + 1.05 * u, y: face.y), round),
+            rect(CGPoint(x: face.x - 1.05 * u, y: face.y), round),
+            rect(CGPoint(x: face.x, y: face.y - 1.05 * u), round),
+            rect(lPoint, shoulder), rect(rPoint, shoulder), rect(selectPoint, small), rect(startPoint, small)
+        ]
+        for (button, frame) in zip(buttons, frames) {
+            button.place(in: frame, arm: arm)
+        }
+        let opacity = UserDefaults.standard.object(forKey: MenuTouchSettings.opacityKey) as? Double ?? MenuTouchSettings.defaultOpacity
+        buttons.forEach { $0.alpha = CGFloat(awake ? opacity : 0.08) }
+    }
+
+    private func rect(_ center: CGPoint, _ size: CGSize) -> CGRect {
+        CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
     }
 }
 
 /// Un bouton : appuyé dès que le doigt se pose, relâché quand il se lève
-private struct TouchPadButton: View {
-    let image: UIImage?
-    let imageSize: CGSize
-    let angle: Double
-    let onChange: (Bool) -> Void
-    @State private var down = false
+final class MenuTouchButton: UIView {
+    let command: NavCommand
+    var onPress: (NavCommand) -> Void = { _ in }
+    var onRelease: (NavCommand) -> Void = { _ in }
+    private let imageView = UIImageView()
+    private let angle: Double
+    private var down = 0
 
-    var body: some View {
-        Group {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFit()
-            } else {
-                Circle().stroke(.white, lineWidth: 2)
-            }
+    init(image: UIImage?, command: NavCommand, angle: Double) {
+        self.command = command
+        self.angle = angle
+        super.init(frame: .zero)
+        imageView.image = image
+        imageView.contentMode = .scaleAspectFit
+        imageView.alpha = 0.9
+        addSubview(imageView)
+        isMultipleTouchEnabled = true
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    /// Les flèches de la croix gardent leur image couchée, tournée vers le centre
+    func place(in frame: CGRect, arm: CGSize) {
+        transform = .identity
+        self.frame = frame
+        imageView.transform = .identity
+        imageView.bounds = CGRect(origin: .zero, size: angle == 0 ? frame.size : arm)
+        imageView.center = CGPoint(x: frame.width / 2, y: frame.height / 2)
+        imageView.transform = CGAffineTransform(rotationAngle: CGFloat(angle * .pi / 180))
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if down == 0 { onPress(command); highlight(true) }
+        down += touches.count
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { lift(touches.count) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { lift(touches.count) }
+
+    private func lift(_ count: Int) {
+        down = max(0, down - count)
+        if down == 0 { onRelease(command); highlight(false) }
+    }
+
+    private func highlight(_ on: Bool) {
+        UIView.animate(withDuration: 0.08) {
+            self.transform = on ? CGAffineTransform(scaleX: 0.9, y: 0.9) : .identity
+            self.imageView.alpha = on ? 1 : 0.9
         }
-        .frame(width: imageSize.width, height: imageSize.height)
-        .rotationEffect(.degrees(angle))
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .scaleEffect(down ? 0.9 : 1)
-        .brightness(down ? 0.25 : 0)
-        .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 0)
-            .onChanged { _ in
-                guard !down else { return }
-                down = true
-                onChange(true)
-            }
-            .onEnded { _ in
-                down = false
-                onChange(false)
-            })
     }
 }
