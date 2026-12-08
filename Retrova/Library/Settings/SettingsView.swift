@@ -99,6 +99,7 @@ struct GeneralSettingsPage: View {
     @AppStorage(GameLibrary.copyImportsKey) private var copyImports = false
     @AppStorage(InterfacePreference.theme) private var theme = "linear"
     @AppStorage(InterfacePreference.linearScheme) private var linearScheme = "dark"
+    @AppStorage(InterfacePreference.landscapeFullWidth) private var landscapeFullWidth = true
     @AppStorage(InterfacePreference.systemArtStyle) private var systemArtStyle = "esde"
     @AppStorage(InterfacePreference.transition) private var transition = "slide"
     @AppStorage(InterfacePreference.screensaverDelay) private var screensaverDelay = "5"
@@ -167,6 +168,9 @@ struct GeneralSettingsPage: View {
                     SettingOption(value: "light", label: "Clair"),
                     SettingOption(value: "oled", label: "OLED (noir)")
                 ], $linearScheme)),
+                SettingItem(id: "landscapeFullWidth", title: "Accueil sur tout l'écran en paysage",
+                            subtitle: "Comme ES-DE sur Android : jusqu'aux bords, sous l'île", icon: "rectangle.landscape.rotate",
+                            enabled: theme == "linear", kind: .toggle($landscapeFullWidth)),
                 SettingItem(id: "systemArtStyle", title: "Images des consoles", icon: "gamecontroller",
                             enabled: theme == "linear", kind: .choice([
                     SettingOption(value: "esde", label: "Illustrations ES-DE"),

@@ -6,6 +6,8 @@ import AudioToolbox
 enum InterfacePreference {
     /// Son et vibration légère à chaque déplacement du focus
     static let focusFeedback = "retrova.ui.focusFeedback"
+    /// Paysage : l'accueil s'étale sur toute la largeur de l'écran, jusque sous l'île (comme ES-DE sur Android)
+    static let landscapeFullWidth = "retrova.ui.landscapeFullWidth"
     /// Dernière console affichée sur l'accueil
     static let homeConsole = "retrova.homeConsole"
     /// Affichage des jeux : liste ou grille

@@ -40,6 +40,8 @@ struct LinearHomeView: View {
     @EnvironmentObject private var router: AppRouter
     @ObservedObject private var art = ConsoleArt.shared
     @AppStorage(InterfacePreference.linearScheme) private var schemeName = "dark"
+    @AppStorage(InterfacePreference.landscapeFullWidth) private var fullWidth = true
+    @ObservedObject private var touch = MenuTouchController.shared
     @AppStorage(InterfacePreference.systemArtStyle) private var artStyle = "esde"
     @AppStorage(InterfacePreference.transition) private var transition = "slide"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -77,16 +79,19 @@ struct LinearHomeView: View {
                 // Plein écran : le fond passe sous l'heure, la batterie et l'île (debout) et sous les bords (paysage) ;
                 // les lignes vont d'un bord à l'autre de l'écran, le contenu reste dans la zone sûre
                 palette.background.ignoresSafeArea()
-                GeometryReader { full in lines(full.size, edge: max(geo.safeAreaInsets.leading, geo.safeAreaInsets.trailing)) }
+                GeometryReader { full in lines(full.size, edge: islandInset) }
                     .ignoresSafeArea(edges: .horizontal)
                 counter(size)
                 carousel(size, landscape: landscape)
                 centerTitle(size, landscape: landscape)
                 if !landscape { portraitInfo(size) }
-                topButtons
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .padding(.top, DS.Spacing.xs)
-                    .padding(.horizontal, DS.Spacing.lg)
+                // Boutons à toucher : inutiles quand le doigt est réservé à la manette tactile (ou à la manette)
+                if !touch.touchBlocked {
+                    topButtons
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(.top, DS.Spacing.xs)
+                        .padding(.horizontal, DS.Spacing.lg)
+                }
                 if let text = library.progressText {
                     Text(text).font(.caption.weight(.semibold)).foregroundStyle(palette.secondary).lineLimit(1)
                         .position(x: size.width / 2, y: size.height * 0.88)
@@ -96,7 +101,7 @@ struct LinearHomeView: View {
             .contentShape(Rectangle())
             .gesture(swipe)
         }
-        .ignoresSafeArea(edges: .bottom)
+        .ignoresSafeArea(edges: fullWidth ? [.bottom, .horizontal] : .bottom)
         .toolbar(.hidden, for: .navigationBar)
         .onAppear { model.recentEnabled = false; model.collectionsEnabled = true }
         .onChange(of: artStyle) { _ in
@@ -108,6 +113,15 @@ struct LinearHomeView: View {
     }
 
     // MARK: Décor
+
+    /// Largeur réservée par iOS à l'île en paysage (0 debout), lue sur la fenêtre : même quand l'accueil
+    /// s'étale sous l'île, les traits s'effacent à cet endroit
+    private var islandInset: CGFloat {
+        let window = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows).first { $0.isKeyWindow }
+        let insets = window?.safeAreaInsets ?? .zero
+        return max(insets.left, insets.right)
+    }
 
     /// Les deux fines lignes de chaque côté, qui s'effacent vers le centre. En paysage, elles apparaissent aussi
     /// en fondu depuis les bords, sur la largeur de l'île (zone réservée par iOS), des deux côtés pour rester

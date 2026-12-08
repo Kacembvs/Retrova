@@ -36,8 +36,11 @@ enum MenuTouchSettings {
 }
 
 @MainActor
-final class MenuTouchController {
+final class MenuTouchController: ObservableObject {
     static let shared = MenuTouchController()
+
+    /// Le doigt ne sert plus sur l'interface : les boutons tactiles de l'accueil (ⓘ + ⚙) s'effacent
+    @Published private(set) var touchBlocked = false
 
     private weak var gamepads: GamepadManager?
     private var window: MenuTouchWindow?
@@ -81,6 +84,7 @@ final class MenuTouchController {
     func refresh() {
         guard let window else { return }
         window.isHidden = !(showsButtons || blocksTouch)
+        if touchBlocked != blocksTouch { touchBlocked = blocksTouch }
         (window.rootViewController as? MenuTouchViewController)?.update(showButtons: showsButtons)
         wake()
     }
@@ -179,7 +183,8 @@ final class MenuTouchViewController: UIViewController {
         let specs: [(String, NavCommand, Double)] = [
             ("dpad", .left, 0), ("dpad", .up, 90), ("dpad", .right, 180), ("dpad", .down, 270),
             ("a", .confirm, 0), ("b", .back, 0), ("x", .secondary, 0), ("y", .alternate, 0),
-            ("shoulder_l", .previousTab, 0), ("shoulder_r", .nextTab, 0), ("back", .search, 0), ("start", .options, 0)
+            ("shoulder_l", .previousTab, 0), ("shoulder_r", .nextTab, 0), ("back", .search, 0), ("start", .options, 0),
+            ("trigger_l", .firstItem, 0), ("trigger_r", .lastItem, 0)
         ]
         for (name, command, angle) in specs {
             let button = MenuTouchButton(image: MenuTouchSettings.image(name), command: command, angle: angle)
@@ -212,30 +217,46 @@ final class MenuTouchViewController: UIViewController {
         let bounds = view.bounds
         let insets = view.safeAreaInsets
         let landscape = bounds.width > bounds.height
-        let u = CGFloat((landscape ? 40.0 : 44.0) * size)
-        let left = insets.left + 14, right = bounds.width - insets.right - 14
-        let bottom = bounds.height - max(insets.bottom, 8) - 6
-        // Croix et A B X Y dans les coins du bas ; L R et ⧉ ☰ vers l'intérieur (paysage) ou au-dessus (debout)
-        let dpad = CGPoint(x: left + 1.55 * u, y: bottom - 1.55 * u)
-        let face = CGPoint(x: right - 1.55 * u, y: dpad.y)
-        let arm = CGSize(width: 0.95 * u, height: 0.73 * u)
-        let reach = arm.width / 2 + 0.1 * u
-        let round = CGSize(width: 0.95 * u, height: 0.95 * u)
-        let shoulder = CGSize(width: 1.8 * u, height: 0.7 * u)
-        let small = CGSize(width: 0.95 * u, height: 0.7 * u)
-        let lPoint, rPoint, selectPoint, startPoint: CGPoint
-        if landscape {
-            lPoint = CGPoint(x: dpad.x + 3.1 * u, y: bottom - 2.5 * u)
-            rPoint = CGPoint(x: face.x - 3.1 * u, y: lPoint.y)
-            selectPoint = CGPoint(x: lPoint.x, y: bottom - 0.9 * u)
-            startPoint = CGPoint(x: rPoint.x, y: selectPoint.y)
-        } else {
-            lPoint = CGPoint(x: dpad.x, y: dpad.y - 2.6 * u)
-            rPoint = CGPoint(x: face.x, y: lPoint.y)
-            selectPoint = CGPoint(x: bounds.midX - 0.7 * u, y: lPoint.y)
-            startPoint = CGPoint(x: bounds.midX + 0.7 * u, y: lPoint.y)
-        }
+        let u = CGFloat((landscape ? 50.0 : 46.0) * size)
+        let arm = CGSize(width: 1.0 * u, height: 0.77 * u)
         let standing = CGSize(width: arm.height, height: arm.width)
+        let reach = arm.width / 2 + 0.12 * u
+        let round = CGSize(width: 1.0 * u, height: 1.0 * u)
+        let shoulder = CGSize(width: 2.0 * u, height: 0.78 * u)
+        let small = CGSize(width: 1.0 * u, height: 0.78 * u)
+        let gap = 0.12 * u
+        let dpad, face: CGPoint
+        let places: [CGPoint]
+        if landscape {
+            // Comme ES-DE sur Android : tout dans les coins de l'écran. À gauche L, LT puis ☰ en haut et la croix
+            // en bas ; à droite R, RT puis ⧉ en haut et A B X Y en bas. Les coins sont libres : l'île est au milieu.
+            let edge: CGFloat = 22
+            let left = edge, right = bounds.width - edge
+            let top: CGFloat = 10
+            let bottom = bounds.height - max(insets.bottom * 0.4, 8)
+            dpad = CGPoint(x: left + reach + arm.width / 2, y: bottom - reach - arm.width / 2)
+            face = CGPoint(x: right - 1.05 * u - round.width / 2, y: bottom - 1.05 * u - round.height / 2)
+            let l = CGPoint(x: left + shoulder.width / 2, y: top + shoulder.height / 2)
+            let lt = CGPoint(x: l.x, y: l.y + shoulder.height + gap)
+            let menu = CGPoint(x: left + small.width / 2, y: lt.y + shoulder.height / 2 + gap + small.height / 2)
+            let r = CGPoint(x: right - shoulder.width / 2, y: l.y)
+            let rt = CGPoint(x: r.x, y: lt.y)
+            let select = CGPoint(x: right - small.width / 2, y: menu.y)
+            places = [l, r, select, menu, lt, rt]
+        } else {
+            // Debout : croix et A B X Y en bas, L R et LT RT au-dessus, ⧉ et ☰ au centre
+            let left = insets.left + 14, right = bounds.width - insets.right - 14
+            let bottom = bounds.height - max(insets.bottom, 8) - 6
+            dpad = CGPoint(x: left + reach + arm.width / 2, y: bottom - reach - arm.width / 2)
+            face = CGPoint(x: right - 1.05 * u - round.width / 2, y: bottom - 1.05 * u - round.height / 2)
+            let lt = CGPoint(x: left + shoulder.width / 2, y: min(dpad.y, face.y) - 2.75 * u)
+            let l = CGPoint(x: lt.x, y: lt.y - shoulder.height - gap)
+            let rt = CGPoint(x: right - shoulder.width / 2, y: lt.y)
+            let r = CGPoint(x: rt.x, y: l.y)
+            let select = CGPoint(x: bounds.midX - 0.65 * u, y: lt.y)
+            let menu = CGPoint(x: bounds.midX + 0.65 * u, y: lt.y)
+            places = [l, r, select, menu, lt, rt]
+        }
         let frames: [CGRect] = [
             rect(CGPoint(x: dpad.x - reach, y: dpad.y), arm),
             rect(CGPoint(x: dpad.x, y: dpad.y - reach), standing),
@@ -245,7 +266,8 @@ final class MenuTouchViewController: UIViewController {
             rect(CGPoint(x: face.x + 1.05 * u, y: face.y), round),
             rect(CGPoint(x: face.x - 1.05 * u, y: face.y), round),
             rect(CGPoint(x: face.x, y: face.y - 1.05 * u), round),
-            rect(lPoint, shoulder), rect(rPoint, shoulder), rect(selectPoint, small), rect(startPoint, small)
+            rect(places[0], shoulder), rect(places[1], shoulder), rect(places[2], small), rect(places[3], small),
+            rect(places[4], shoulder), rect(places[5], shoulder)
         ]
         for (button, frame) in zip(buttons, frames) {
             button.place(in: frame, arm: arm)

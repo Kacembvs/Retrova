@@ -138,6 +138,8 @@ final class CollectionListModel: ObservableObject {
         case .back: router?.closeCollection()
         case .secondary: if let game = focusedGame { toggleFavorite(game) }
         case .options: router?.openMenu()
+        case .firstItem: if !games.isEmpty { setFocus(0) }
+        case .lastItem: if !games.isEmpty { setFocus(games.count - 1) }
         case .previousTab, .nextTab, .alternate, .search: break
         }
     }

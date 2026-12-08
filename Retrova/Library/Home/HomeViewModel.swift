@@ -147,6 +147,10 @@ final class HomeViewModel: ObservableObject {
         case .search: openSearch()
         case .options: router?.openMenu()
         case .alternate, .secondary: break
+        case .firstItem, .lastItem:
+            let list = slots
+            guard let target = command == .firstItem ? list.first : list.last, target != currentSlot else { return }
+            select(target)
         }
     }
 }

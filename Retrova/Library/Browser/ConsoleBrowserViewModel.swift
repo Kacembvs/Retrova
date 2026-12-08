@@ -313,6 +313,8 @@ final class ConsoleBrowserViewModel: ObservableObject {
         case .secondary: if let game = focusedGame(in: list) { toggleFavorite(game) }
         case .options: router?.openMenu()
         case .search: openKeyboard()
+        case .firstItem: if !list.isEmpty { setFocus(0) }
+        case .lastItem: if !list.isEmpty { setFocus(list.count - 1) }
         case .up, .down, .left, .right: break
         }
     }

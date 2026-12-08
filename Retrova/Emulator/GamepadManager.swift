@@ -13,6 +13,8 @@ enum NavCommand {
     case secondary    // X / Carré : action secondaire (favori)
     case options      // Menu / Start : réglages
     case search       // Select / Options (⧉) : rechercher un jeu au clavier manette
+    case firstItem    // L2 / LT : premier élément de la liste (comme ES-DE)
+    case lastItem     // R2 / RT : dernier élément de la liste
 }
 
 /// Manettes physiques (DualSense, Xbox, Razer Kishi, MFi…).
@@ -163,7 +165,9 @@ final class GamepadManager: ObservableObject {
             .alternate: g.buttonY.isPressed,
             .secondary: g.buttonX.isPressed,
             .options: g.buttonMenu.isPressed,
-            .search: g.buttonOptions?.isPressed ?? false
+            .search: g.buttonOptions?.isPressed ?? false,
+            .firstItem: g.leftTrigger.value > 0.6,
+            .lastItem: g.rightTrigger.value > 0.6
         ]
         for (command, pressed) in state {
             let was = held[command] ?? false
