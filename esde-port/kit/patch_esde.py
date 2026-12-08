@@ -31,7 +31,8 @@ patch("es-app/src/main.cpp", "    while (true) {\n",
 patch("es-core/src/utils/FileSystemUtil.cpp", 'return getHomePath() + "/Documents/ES-DE";',
       'return getHomePath() + "/Documents";')
 # 4. La fenêtre d'ES-DE est rattachée à la scène de Rétrova (SDL2 ne connaît pas les scènes d'iOS 13+).
+patch("es-core/src/renderers/RendererOpenGL.cpp", "#include <SDL2/SDL_syswm.h>\n#endif\n",
+      '#include <SDL2/SDL_syswm.h>\nextern "C" void retrova_esde_attach_window(void*);\n#endif\n')
 patch("es-core/src/renderers/RendererOpenGL.cpp", "    if (uiWindow) {\n",
-      '    if (uiWindow) {\n        extern "C" void retrova_esde_attach_window(void*);\n'
-      "        retrova_esde_attach_window(reinterpret_cast<void*>(uiWindow));\n")
+      "    if (uiWindow) {\n        retrova_esde_attach_window(reinterpret_cast<void*>(uiWindow));\n")
 print("patch_esde : ES-DE adapté pour Rétrova")

@@ -51,9 +51,9 @@ PL
 cmake -S "$K" -B "$ROOT/work/kit" -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64 \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DCMAKE_BUILD_TYPE=Release -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
   -DESDE_SRC="$ROOT/esde" -DDEPS="$D" -DLIBS_DIR="$L"
-cmake --build "$ROOT/work/kit" -j "$(sysctl -n hw.ncpu)" 2>&1 | grep -E "error|Error|warning: unable|Linking|Built target" || true
+cmake --build "$ROOT/work/kit" -j "$(sysctl -n hw.ncpu)" -- -k 2>&1 | grep -E "error|Error|warning: unable|Linking|Built target" || true
 test -f "$ROOT/work/kit/ESDEKit.framework/ESDEKit" || { echo "::error title=ESDEKit::liaison impossible"; \
-  cmake --build "$ROOT/work/kit" -j 1 2>&1 | grep -B2 -A20 -E "error" | head -150; exit 1; }
+  cmake --build "$ROOT/work/kit" -j 4 -- -k 2>&1 | grep -E "error|Undefined|referenced from|duplicate symbol" | sort | uniq -c | sort -rn | head -150; exit 1; }
 K2=$L/ESDEKit.framework
 cp -R "$ROOT/work/kit/ESDEKit.framework" "$K2"
 
