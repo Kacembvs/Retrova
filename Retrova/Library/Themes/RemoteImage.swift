@@ -13,12 +13,12 @@ final class RemoteImageLoader {
     private var running = 0
     private let maxRunning = 3
 
-    private static var folder: URL {
+    private nonisolated static var folder: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("theme-previews", isDirectory: true)
     }
 
-    private static func diskURL(_ url: URL) -> URL {
+    private nonisolated static func diskURL(_ url: URL) -> URL {
         let digest = SHA256.hash(data: Data(url.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
         return folder.appendingPathComponent(String(digest.prefix(32)))
     }
