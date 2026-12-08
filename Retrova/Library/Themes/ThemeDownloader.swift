@@ -15,7 +15,8 @@ final class ThemeCatalog: ObservableObject {
     struct Screenshot: Hashable {
         let image: String
         let caption: String
-        var url: URL? { URL(string: ThemeCatalog.rawBase + image.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)!) }
+        let base: String
+        var url: URL? { URL(string: base + (image.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? image)) }
     }
 
     struct Entry: Identifiable, Hashable {
@@ -55,7 +56,7 @@ final class ThemeCatalog: ObservableObject {
                 request.cachePolicy = .reloadIgnoringLocalCacheData
                 if let reply = try? await URLSession.shared.data(for: request),
                    (reply.1 as? HTTPURLResponse)?.statusCode ?? 200 < 400,
-                   let parsed = try? Self.parse(reply.0), !parsed.isEmpty {
+                   let parsed = try? Self.parse(reply.0, base: Self.listRepository + branch + "/"), !parsed.isEmpty {
                     Self.listBranch = branch
                     found = parsed
                 }
@@ -69,7 +70,7 @@ final class ThemeCatalog: ObservableObject {
         }
     }
 
-    private static func parse(_ data: Data) throws -> [Entry] {
+    private static func parse(_ data: Data, base: String) throws -> [Entry] {
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [] }
         var result: [Entry] = []
         var seen: Set<String> = []
@@ -80,7 +81,7 @@ final class ThemeCatalog: ObservableObject {
                 seen.insert(repo)
                 let shots = (raw["screenshots"] as? [[String: Any]] ?? []).compactMap { shot -> Screenshot? in
                     guard let image = shot["image"] as? String else { return nil }
-                    return Screenshot(image: image, caption: shot["caption"] as? String ?? "")
+                    return Screenshot(image: image, caption: shot["caption"] as? String ?? "", base: base)
                 }
                 result.append(Entry(name: name, reponame: repo, url: url, author: raw["author"] as? String ?? "",
                                     newEntry: raw["newEntry"] as? Bool ?? false,
