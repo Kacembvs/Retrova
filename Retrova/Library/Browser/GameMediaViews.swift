@@ -115,11 +115,13 @@ struct GameVideoView: UIViewRepresentable {
     var muted: Bool
     var loop: Bool
     var playing: Bool
+    /// Remplir le cadre en recadrant (cropSize d'un thème ES-DE) plutôt que tenir dedans
+    var fill = false
     var onEnd: () -> Void = {}
 
     func makeUIView(context: Context) -> VideoPlayerUIView {
         let view = VideoPlayerUIView()
-        view.configure(url: url, loop: loop)
+        view.configure(url: url, loop: loop, fill: fill)
         return view
     }
 
@@ -142,7 +144,7 @@ final class VideoPlayerUIView: UIView {
     private var endObserver: NSObjectProtocol?
     var onEnd: () -> Void = {}
 
-    func configure(url: URL, loop: Bool) {
+    func configure(url: URL, loop: Bool, fill: Bool = false) {
         backgroundColor = .clear
         let item = AVPlayerItem(url: url)
         if loop {
@@ -154,7 +156,7 @@ final class VideoPlayerUIView: UIView {
         }
         player.preventsDisplaySleepDuringVideoPlayback = false
         playerLayer.player = player
-        playerLayer.videoGravity = .resizeAspect
+        playerLayer.videoGravity = fill ? .resizeAspectFill : .resizeAspect
     }
 
     private var soundReady = false

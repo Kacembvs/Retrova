@@ -320,17 +320,19 @@ struct ThemeVideoView: View {
     let active: Bool
     @AppStorage(GameMediaSettings.videoKey) private var videoOn = true
     @AppStorage(GameMediaSettings.videoSoundKey) private var sound = true
+    @AppStorage(GameMediaSettings.videoDelayKey) private var userDelay = GameMediaSettings.defaultDelay
     @State private var playing = false
 
     var body: some View {
-        let box = canvas.size(element.pair("maxSize") ?? element.pair("size") ?? (0.4, 0.4))
+        let box = canvas.size(element.pair("cropSize") ?? element.pair("maxSize") ?? element.pair("size") ?? (0.4, 0.4))
         let rect = canvas.frame(element, size: box)
         ZStack {
             if let still {
                 ThemeImageView(element: stillElement, canvas: canvas, path: still)
             }
             if let video, playing, active, videoOn {
-                GameVideoView(url: video, muted: !(sound && element.bool("audio", true)), loop: true, playing: true)
+                GameVideoView(url: video, muted: !(sound && element.bool("audio", true)), loop: true, playing: true,
+                              fill: element.has("cropSize"))
                     .frame(width: rect.width, height: rect.height)
                     .clipShape(RoundedRectangle(cornerRadius: CGFloat(element.float("videoCornerRadius", 0)) * canvas.W))
                     .position(x: rect.midX, y: rect.midY)
@@ -340,7 +342,8 @@ struct ThemeVideoView: View {
         .task(id: "\(video?.path ?? "")|\(active)") {
             playing = false
             guard video != nil, active else { return }
-            let delay = element.float("delay", 1.5)
+            // Délai réglé par Kacem (Réglages › Affichage des jeux), comme avec Linear
+            let delay = userDelay
             try? await Task.sleep(nanoseconds: UInt64(max(0, delay) * 1_000_000_000))
             guard !Task.isCancelled else { return }
             withAnimation(.easeInOut(duration: 0.5)) { playing = true }

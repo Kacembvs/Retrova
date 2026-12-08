@@ -27,9 +27,20 @@ enum ThemeMedia {
         return result
     }
 
+    /// Image principale d'un jeu (capture, écran titre, jaquette…) : si le jeu n'a aucun des types demandés par
+    /// le thème, une autre de ses images plutôt qu'un cadre vide (Kacem, 8 déc. : écran gris avant la vidéo
+    /// quand le jeu n'a pas de capture)
+    private static let pictures: [ScrapedMedia.Kind] = [.screenshot, .titleScreen, .cover, .box3D, .physicalMedia, .fanArt, .backCover]
+
     static func path(_ imageType: String?, for game: Game?) -> String? {
         guard let imageType, let game, let meta = GameMetadataStore.shared.metadata(for: game) else { return nil }
-        for kind in kinds(imageType) {
+        let wanted = kinds(imageType)
+        for kind in wanted {
+            if let url = GameMetadataStore.shared.mediaURL(meta.file(kind), console: game.console) { return url.path }
+        }
+        let asksPicture = wanted.contains { pictures.contains($0) } || imageType.contains("miximage")
+        guard asksPicture else { return nil }
+        for kind in pictures {
             if let url = GameMetadataStore.shared.mediaURL(meta.file(kind), console: game.console) { return url.path }
         }
         return nil
