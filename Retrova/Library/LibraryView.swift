@@ -130,6 +130,7 @@ struct LibraryView: View {
         // Manette tactile des menus et partage du tactile, comme ES-DE (fenêtre au-dessus de l'appli)
         .onAppear { MenuTouchController.shared.install(gamepads: gamepads) }
         .onChange(of: router.playing?.id) { MenuTouchController.shared.playing = $0 != nil }
+        .onAppear { ESDEBridge.router = router }
         // Jeu touché dans l'app Fichiers (icône Rétrova ou « Ouvrir avec »)
         .onOpenURL { router.openExternal($0) }
         .confirmationDialog(router.externalFile.map { "Avec quelle console ouvrir « \($0.lastPathComponent) » ?" } ?? "",

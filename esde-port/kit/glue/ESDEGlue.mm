@@ -27,6 +27,55 @@ std::string Utils::Platform::iOS::getPackagePath()
 
 extern "C" int retrova_esde_paused(void) { return sPaused ? 1 : 0; }
 
+// Pause (arrière-plan) : Rétrova continue de tourner normalement, ES-DE ne dessine plus.
+extern "C" void retrova_esde_idle(void)
+{
+    @autoreleasepool {
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
+    }
+}
+
+// --- Lancement d'un jeu : ES-DE confie le jeu à Rétrova et attend qu'il se termine ---------------------
+
+typedef void (*RetrovaESDELauncher)(const char* path, const char* system);
+static RetrovaESDELauncher sLauncher = nullptr;
+static volatile bool sGameRunning = false;
+static volatile int sGameResult = 0;
+
+extern "C" __attribute__((visibility("default"))) void retrova_esde_set_launcher(RetrovaESDELauncher launcher)
+{
+    sLauncher = launcher;
+}
+
+/// Appelé par Rétrova quand le jeu est fini (0) ou n'a pas pu démarrer (code d'erreur affiché par ES-DE).
+extern "C" __attribute__((visibility("default"))) void retrova_esde_game_ended(int result)
+{
+    sGameResult = result;
+    sGameRunning = false;
+}
+
+extern "C" int retrova_esde_launch_game(const char* path, const char* system)
+{
+    if (sLauncher == nullptr || sWindow == nil)
+        return 1;
+    sGameResult = 0;
+    sGameRunning = true;
+    sWindow.hidden = YES;
+    sLauncher(path, system);
+    // Rétrova affiche son écran de jeu ; ES-DE attend sans dessiner, comme sur ordinateur.
+    while (sGameRunning) {
+        @autoreleasepool {
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, true);
+        }
+    }
+    sWindow.hidden = NO;
+    [sWindow makeKeyAndVisible];
+    // Les boutons appuyés pendant le jeu ne doivent pas agir dans ES-DE au retour.
+    SDL_PumpEvents();
+    SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+    return sGameResult;
+}
+
 static UIWindowScene* activeScene()
 {
     UIWindowScene* fallback = nil;
@@ -84,6 +133,8 @@ extern "C" __attribute__((visibility("default"))) int retrova_esde_run(void)
 
     SDL_SetMainReady();
     SDL_SetHint(SDL_HINT_IOS_HIDE_HOME_INDICATOR, "2");
+    // Sons et vidéos d'ES-DE audibles même en mode silencieux, comme les vidéos de Rétrova.
+    SDL_SetHint(SDL_HINT_AUDIO_CATEGORY, "playback");
     char name[] = "es-de";
     char* argv[] = {name, nullptr};
     int result = esde_main(1, argv);
