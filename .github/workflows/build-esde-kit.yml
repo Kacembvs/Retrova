@@ -1,0 +1,85 @@
+name: Build ES-DE engine (ESDEKit)
+
+# Construit Vendor/ESDEKit.framework (moteur d'ES-DE, MIT) et Vendor/ESDELibs.framework (FFmpeg + libintl,
+# LGPL) et les met en cache : le workflow de l'IPA les reprend sous la même clé.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, esde-probe]
+    paths:
+      - esde-port/deps/**
+      - esde-port/kit/**
+      - esde-port/stubs/**
+      - .github/workflows/build-esde-kit.yml
+
+concurrency:
+  group: esde-kit-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ESDE_COMMIT: 15e1b236eafd2864bd99ffcc9853d2efa2a3916c
+
+jobs:
+  kit:
+    runs-on: macos-15
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Framework déjà construit ?
+        id: kit
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            Vendor/ESDEKit.framework
+            Vendor/ESDELibs.framework
+          key: esde-kit-${{ hashFiles('esde-port/**') }}
+
+      - name: Outils
+        if: steps.kit.outputs.cache-hit != 'true'
+        run: brew install cmake nasm pkg-config gettext || true
+
+      - name: Bibliothèques déjà construites ?
+        if: steps.kit.outputs.cache-hit != 'true'
+        id: deps
+        uses: actions/cache/restore@v4
+        with:
+          path: out
+          key: esde-deps-${{ hashFiles('esde-port/deps/**') }}
+
+      - name: Bibliothèques pour iOS
+        if: steps.kit.outputs.cache-hit != 'true' && steps.deps.outputs.cache-hit != 'true'
+        run: |
+          for lib in sdl2 fonts pugixml libgit2 curl icu ffmpeg gettext freeimage svg-lottie; do
+            echo "::group::$lib"
+            bash esde-port/deps/build.sh $lib > "build-$lib.log" 2>&1 || { tail -n 80 "build-$lib.log"; exit 1; }
+            tail -n 5 "build-$lib.log"
+            echo "::endgroup::"
+          done
+
+      - name: Mise en cache des bibliothèques
+        if: steps.kit.outputs.cache-hit != 'true' && steps.deps.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: out
+          key: esde-deps-${{ hashFiles('esde-port/deps/**') }}
+
+      - name: Code d'ES-DE
+        if: steps.kit.outputs.cache-hit != 'true'
+        run: |
+          git init -q esde && cd esde
+          git remote add origin https://github.com/RetroDECK/ES-DE.git
+          git fetch -q --depth 1 origin $ESDE_COMMIT && git checkout -q FETCH_HEAD
+
+      - name: ESDEKit.framework
+        if: steps.kit.outputs.cache-hit != 'true'
+        run: bash esde-port/kit/build_esde_kit.sh
+
+      - name: Mise en cache du moteur
+        if: steps.kit.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            Vendor/ESDEKit.framework
+            Vendor/ESDELibs.framework
+          key: esde-kit-${{ hashFiles('esde-port/**') }}

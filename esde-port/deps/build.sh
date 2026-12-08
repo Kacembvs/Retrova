@@ -79,12 +79,12 @@ icu)
      --enable-static --disable-shared --disable-tools --disable-tests --disable-samples --disable-extras \
      --with-data-packaging=static --prefix="$P" && make -j "$J" && make install) ;;
 ffmpeg)
-  # LGPL : bibliothèques dynamiques (obligatoire pour une vente), sans aucun composant GPL.
+  # LGPL, sans aucun composant GPL : réuni ensuite dans ESDELibs.framework (dynamique, remplaçable).
   fetch https://ffmpeg.org/releases/ffmpeg-7.1.tar.xz f.txz
   tar xf "$W/f.txz" -C "$W"
   (cd "$W/ffmpeg-7.1" && ./configure --prefix="$P" --enable-cross-compile --target-os=darwin --arch=aarch64 \
      --cc="$CLANG" --sysroot="$SDK" --extra-cflags="$ARCHF" --extra-ldflags="$ARCHF" \
-     --enable-shared --disable-static --install-name-dir='@rpath' --disable-programs --disable-doc \
+     --enable-static --disable-shared --disable-lzma --disable-programs --disable-doc \
      --disable-debug --disable-avdevice --disable-postproc --disable-network --enable-videotoolbox \
      --enable-audiotoolbox && make -j "$J" && make install) ;;
 gettext)
