@@ -18,8 +18,15 @@ python3 "$K/patch_esde.py" esde
 # 1. ESDELibs.framework : FFmpeg + libintl réunis dans une bibliothèque dynamique.
 F=$L/ESDELibs.framework
 mkdir -p "$F"
+# Les bibliothèques statiques de FFmpeg partagent quelques fichiers internes (half2float…) : on ne force
+# pas tout, on demande seulement leurs fonctions publiques ; le reste suit selon les besoins.
+LGPL_LIBS="avfilter avformat avcodec swscale swresample avutil"
+for l in $LGPL_LIBS; do nm -gU "$D/lib/lib$l.a" 2>/dev/null; done | awk 'NF>=3 {print $3}' \
+  | grep -E '^_(av|avcodec|avformat|avfilter|avio|avsubtitle|swr|sws)_' | sort -u | sed 's/^/-Wl,-u,/' > "$L/ffmpeg-api.rsp"
+nm -gU "$D/lib/libintl.a" | awk 'NF>=3 {print $3}' | grep -E '^_libintl_' | sort -u | sed 's/^/-Wl,-u,/' >> "$L/ffmpeg-api.rsp"
+echo "ESDELibs : $(wc -l < "$L/ffmpeg-api.rsp") fonctions publiques"
 "$CLANG" $ARCHF -dynamiclib -install_name @rpath/ESDELibs.framework/ESDELibs -o "$F/ESDELibs" \
-  -Wl,-all_load "$D"/lib/libavfilter.a "$D"/lib/libavformat.a "$D"/lib/libavcodec.a \
+  @"$L/ffmpeg-api.rsp" "$D"/lib/libavfilter.a "$D"/lib/libavformat.a "$D"/lib/libavcodec.a \
   "$D"/lib/libswscale.a "$D"/lib/libswresample.a "$D"/lib/libavutil.a "$D"/lib/libintl.a \
   -framework Foundation -framework CoreFoundation -framework CoreMedia -framework CoreVideo \
   -framework VideoToolbox -framework AudioToolbox -framework Security -framework Metal \
