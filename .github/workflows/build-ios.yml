@@ -277,16 +277,31 @@ jobs:
             Vendor/ESDELibs.framework
           key: esde-kit-${{ hashFiles('esde-port/**') }}
 
-      # Fiche d'identité complète du framework ES-DE (celle de CMake n'indique ni iPhone ni version d'iOS)
+      # Fiche d'identité du framework ES-DE : celle de CMake (nom vide, icône vide, signature « ???? »…) est
+      # refusée par l'iPhone à l'installation (PackageInspectionFailed). On la remplace par la même forme,
+      # simple, que celle des autres moteurs de Rétrova, qui s'installent sans problème.
       - name: Moteur ES-DE — Info.plist
         if: steps.cache-esde-kit.outputs.cache-hit == 'true'
         run: |
           P=Vendor/ESDEKit.framework/Info.plist
-          /usr/libexec/PlistBuddy -c "Delete :CFBundleSupportedPlatforms" "$P" 2>/dev/null || true
-          /usr/libexec/PlistBuddy -c "Add :CFBundleSupportedPlatforms array" -c "Add :CFBundleSupportedPlatforms:0 string iPhoneOS" "$P"
-          /usr/libexec/PlistBuddy -c "Delete :MinimumOSVersion" "$P" 2>/dev/null || true
-          /usr/libexec/PlistBuddy -c "Add :MinimumOSVersion string 16.0" "$P"
+          cat > "$P" <<'PL'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key><string>ESDEKit</string>
+            <key>CFBundleIdentifier</key><string>com.kacembvs.retrova.esdekit</string>
+            <key>CFBundleName</key><string>ESDEKit</string>
+            <key>CFBundlePackageType</key><string>FMWK</string>
+            <key>CFBundleShortVersionString</key><string>1.0</string>
+            <key>CFBundleVersion</key><string>1</string>
+            <key>CFBundleSupportedPlatforms</key><array><string>iPhoneOS</string></array>
+            <key>MinimumOSVersion</key><string>16.0</string>
+          </dict>
+          </plist>
+          PL
           rm -rf Vendor/ESDEKit.framework/Headers Vendor/ESDEKit.framework/Modules
+          plutil -lint "$P"
           plutil -p "$P"
 
       - name: Cache CHD/7z library
