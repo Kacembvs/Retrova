@@ -76,6 +76,24 @@ extern "C" int retrova_esde_launch_game(const char* path, const char* system)
     return sGameResult;
 }
 
+// Marges de sécurité de la fenêtre d'ES-DE (encoche, barre d'accueil), en fraction de sa taille :
+// gauche, haut, droite, bas. Utilisé par la manette tactile pour ne pas coller aux bords.
+extern "C" void retrova_esde_safe_insets(float* out)
+{
+    out[0] = out[1] = out[2] = out[3] = 0.0f;
+    UIWindow* window = sWindow;
+    if (window == nil)
+        return;
+    const CGSize size = window.bounds.size;
+    if (size.width <= 0 || size.height <= 0)
+        return;
+    const UIEdgeInsets insets = window.safeAreaInsets;
+    out[0] = insets.left / size.width;
+    out[1] = insets.top / size.height;
+    out[2] = insets.right / size.width;
+    out[3] = insets.bottom / size.height;
+}
+
 static UIWindowScene* activeScene()
 {
     UIWindowScene* fallback = nil;

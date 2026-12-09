@@ -10,7 +10,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 file(GLOB_RECURSE ESDE_SOURCES "${E}/es-core/src/*.cpp" "${E}/es-app/src/*.cpp")
 list(FILTER ESDE_SOURCES EXCLUDE REGEX "Android|Windows")
 
-add_library(ESDEKit SHARED ${ESDE_SOURCES} glue/ESDEGlue.mm glue/ConvertPDF.mm)
+add_library(ESDEKit SHARED ${ESDE_SOURCES} glue/ESDEGlue.mm glue/ConvertPDF.mm glue/InputOverlay.cpp)
 
 target_compile_definitions(ESDEKit PRIVATE __IOS__ USE_OPENGLES GLM_FORCE_CXX17 GLM_FORCE_XYZW_ONLY
     USE_BUNDLED_CERTIFICATES FREEIMAGE_LIB GLES_SILENCE_DEPRECATION NDEBUG)
