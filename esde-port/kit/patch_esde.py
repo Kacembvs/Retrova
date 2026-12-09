@@ -38,7 +38,8 @@ patch("es-core/src/renderers/RendererOpenGL.cpp", "    if (uiWindow) {\n",
 # 5. Lancer un jeu = le confier à Rétrova (ses moteurs, son écran de jeu). ES-DE attend la fin du jeu comme sur
 #    ordinateur, puis reprend (temps de jeu, nombre de parties, dernière partie).
 patch("es-app/src/FileData.cpp", '#include "views/ViewController.h"\n',
-      '#include "views/ViewController.h"\n\nextern "C" int retrova_esde_launch_game(const char* path, const char* system);\n')
+      '#include "views/ViewController.h"\n\nextern "C" int retrova_esde_launch_game(const char* path, const char* system);\n'
+      'extern "C" const char* retrova_esde_rom_directory(void);\n')
 patch("es-app/src/FileData.cpp",
       "returnValue = Utils::Platform::launchGameUnix(command, startDirectory, runInBackground);\n",
       "#if defined(__IOS__)\n"
@@ -53,4 +54,34 @@ patch("es-app/src/FileData.cpp",
 #    jusqu'où il est allé.
 patch("es-core/src/Log.cpp", "    #if defined(RETRODECK)\n        sFile.flush();\n    #endif\n",
       "    #if defined(RETRODECK) || defined(__IOS__)\n        sFile.flush();\n    #endif\n")
+# 7. Dossier des jeux : sur iPhone, ES-DE impose Documents/ROMs. Rétrova lui donne le sien (ses jeux locaux et
+#    ceux de ses dossiers liés, iCloud compris, réunis sans copie).
+patch("es-app/src/FileData.cpp",
+      "#elif defined(__IOS__)\n    std::string dir {Utils::FileSystem::getHomePath() + \"/Documents/ROMs\"};\n",
+      "#elif defined(__IOS__)\n    if (const char* retrovaDir {retrova_esde_rom_directory()})\n"
+      "        return std::string(retrovaDir);\n"
+      "    std::string dir {Utils::FileSystem::getHomePath() + \"/Documents/ROMs\"};\n")
+# 8. « IMPORTER » (aucun jeu trouvé) : l'importateur d'ES-DE pour iPhone n'est pas public. Les jeux s'ajoutent
+#    dans Rétrova ; le bouton l'explique au lieu de ne rien faire.
+patch("es-app/src/views/ViewController.cpp",
+      "#if defined(__ANDROID__) || defined(__IOS__)\n    mNoGamesMessageBox = new GuiMsgBox(\n"
+      "        mNoGamesErrorMessage + mRomDirectory, _(\"IMPORT\"),\n"
+      "        [this, gameImporterUpdateFunc] {\n"
+      "            mWindow->pushGui(new GuiGameImporter(_(\"GAME IMPORTER\"), gameImporterUpdateFunc));\n"
+      "        },\n#elif defined(RETRODECK)\n",
+      "#if defined(__IOS__)\n    mNoGamesMessageBox = new GuiMsgBox(\n"
+      "        mNoGamesErrorMessage + mRomDirectory, _(\"IMPORT\"),\n"
+      "        [this] {\n"
+      "            mWindow->pushGui(new GuiMsgBox(\n"
+      "                \"LES JEUX VIENNENT DE RÉTROVA : AJOUTEZ-LES DANS RÉTROVA (IMPORTER, OU DOSSIER \"\n"
+      "                \"ICLOUD LIÉ), PUIS ROUVREZ ES-DE.\",\n"
+      "                _(\"OK\"), nullptr, \"\", nullptr, \"\", nullptr, \"\", nullptr, nullptr, true, true,\n"
+      "                (mRenderer->getIsVerticalOrientation() ?\n"
+      "                     0.70f :\n"
+      "                     0.44f * (1.778f / mRenderer->getScreenAspectRatio()))));\n"
+      "        },\n#elif defined(__ANDROID__)\n    mNoGamesMessageBox = new GuiMsgBox(\n"
+      "        mNoGamesErrorMessage + mRomDirectory, _(\"IMPORT\"),\n"
+      "        [this, gameImporterUpdateFunc] {\n"
+      "            mWindow->pushGui(new GuiGameImporter(_(\"GAME IMPORTER\"), gameImporterUpdateFunc));\n"
+      "        },\n#elif defined(RETRODECK)\n")
 print("patch_esde : ES-DE adapté pour Rétrova")

@@ -14,9 +14,10 @@
 #include <algorithm>
 #include <cmath>
 
-// Marges de sécurité de l'écran (encoche, coins arrondis, barre d'accueil), en fraction de la fenêtre :
-// gauche, haut, droite, bas. Fournies par ESDEGlue.mm.
-extern "C" void retrova_esde_safe_insets(float* out);
+// Zone où ES-DE dessine (zone sûre de l'iPhone), en fraction de la fenêtre : gauche, haut, largeur, hauteur.
+// Fournie par ESDEGlue.mm. Les boutons sont dessinés dans cette zone ; les doigts arrivent en fraction de
+// toute la fenêtre et sont ramenés dans la zone.
+extern "C" void retrova_esde_draw_area(float* out);
 
 namespace
 {
@@ -93,21 +94,23 @@ void InputOverlay::createButtons()
     else if (sizeName == "x-small")
         k = 0.6f;
 
-    float insets[4] {0.0f, 0.0f, 0.0f, 0.0f};
-    retrova_esde_safe_insets(insets);
-    const float insL {insets[0] * W};
-    const float insT {insets[1] * H};
-    const float insR {insets[2] * W};
-    const float insB {insets[3] * H};
+    // La zone de dessin est déjà la zone sûre de l'iPhone : pas de marge supplémentaire.
+    const float insL {0.0f};
+    const float insT {0.0f};
+    const float insR {0.0f};
+    const float insB {0.0f};
 
     const float u {std::min(W, H)};
     const float m {u * 0.04f};
     // d : diamètre d'un bouton rond. Ne dépasse jamais ce que l'écran peut contenir.
     float d {u * 0.15f * k};
     d = std::min(d, (W - insL - insR - 3.0f * m) / 6.4f);
-    mDiameter = d;
-
     const bool portrait {H > W};
+    // En paysage, la croix et les boutons restent dans les bandes de gauche et de droite (22 % de la largeur
+    // chacune) : les boîtes de message et les menus d'ES-DE, centrés, ne sont pas recouverts.
+    if (!portrait)
+        d = std::min(d, (W * 0.22f - m) / 3.2f);
+    mDiameter = d;
     const float s {1.1f * d}; // écart entre les boutons A/B/X/Y
     const float faceCx {W - insR - m - s - d * 0.5f};
     const float faceCy {H - insB - m - s - d * 0.5f};
@@ -143,21 +146,15 @@ void InputOverlay::createButtons()
     add(SDL_CONTROLLER_BUTTON_X, Kind::Face, "button_x.svg", faceCx - s, faceCy, d, d, 0.0f);
     add(SDL_CONTROLLER_BUTTON_Y, Kind::Face, "button_y.svg", faceCx, faceCy - s, d, d, 0.0f);
 
-    // Croix : une flèche tournée quatre fois (le dessin d'ES-DE pointe vers la droite).
+    // Croix : une flèche tournée quatre fois. Le dessin d'ES-DE est le bouton GAUCHE : grande pointe vers le
+    // centre de la croix (à droite), petit triangle vers la gauche (la direction).
     const float aw {0.9f * d};
     const float ah {aw * 40.0f / 52.0f};
     const float g {0.95f * d};
-    add(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, Kind::Dpad, "button_dpad.svg", dpadCx + g, dpadCy, aw, ah, 0.0f);
-    add(SDL_CONTROLLER_BUTTON_DPAD_DOWN, Kind::Dpad, "button_dpad.svg", dpadCx, dpadCy + g, aw, ah, 90.0f);
-    add(SDL_CONTROLLER_BUTTON_DPAD_LEFT, Kind::Dpad, "button_dpad.svg", dpadCx - g, dpadCy, aw, ah, 180.0f);
-    add(SDL_CONTROLLER_BUTTON_DPAD_UP, Kind::Dpad, "button_dpad.svg", dpadCx, dpadCy - g, aw, ah, 270.0f);
-
-    // Select / Start : en bas, au centre.
-    const float sw {0.8f * d};
-    const float sh {sw * 38.0f / 52.0f};
-    const float sy {H - insB - m - sh * 0.5f};
-    add(SDL_CONTROLLER_BUTTON_BACK, Kind::Pill, "button_back.svg", W * 0.5f - sw * 0.65f, sy, sw, sh, 0.0f);
-    add(SDL_CONTROLLER_BUTTON_START, Kind::Pill, "button_start.svg", W * 0.5f + sw * 0.65f, sy, sw, sh, 0.0f);
+    add(SDL_CONTROLLER_BUTTON_DPAD_RIGHT, Kind::Dpad, "button_dpad.svg", dpadCx + g, dpadCy, aw, ah, 180.0f);
+    add(SDL_CONTROLLER_BUTTON_DPAD_DOWN, Kind::Dpad, "button_dpad.svg", dpadCx, dpadCy + g, aw, ah, 270.0f);
+    add(SDL_CONTROLLER_BUTTON_DPAD_LEFT, Kind::Dpad, "button_dpad.svg", dpadCx - g, dpadCy, aw, ah, 0.0f);
+    add(SDL_CONTROLLER_BUTTON_DPAD_UP, Kind::Dpad, "button_dpad.svg", dpadCx, dpadCy - g, aw, ah, 90.0f);
 
     // Épaules (L1/R1) et gâchettes (L2/R2) : en haut dans les coins ; en portrait, juste au-dessus
     // des boutons pour ne pas cacher l'en-tête du thème.
@@ -175,6 +172,21 @@ void InputOverlay::createButtons()
     add(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, Kind::Pill, "button_shoulder_r.svg", rx, shoulderY, pw, ph, 0.0f);
     add(TRIGGER_LEFT, Kind::Pill, "button_trigger_l.svg", lx, triggerY, pw, ph, 0.0f);
     add(TRIGGER_RIGHT, Kind::Pill, "button_trigger_r.svg", rx, triggerY, pw, ph, 0.0f);
+
+    // Select / Start. En paysage : sous les gâchettes, dans les bandes de côté (Select à gauche, Start à
+    // droite), pour ne pas cacher les boutons des boîtes de message. En portrait : en bas, au centre.
+    const float sw {0.8f * d};
+    const float sh {sw * 38.0f / 52.0f};
+    if (portrait) {
+        const float sy {H - insB - m - sh * 0.5f};
+        add(SDL_CONTROLLER_BUTTON_BACK, Kind::Pill, "button_back.svg", W * 0.5f - sw * 0.65f, sy, sw, sh, 0.0f);
+        add(SDL_CONTROLLER_BUTTON_START, Kind::Pill, "button_start.svg", W * 0.5f + sw * 0.65f, sy, sw, sh, 0.0f);
+    }
+    else {
+        const float sy {std::max(shoulderY, triggerY) + ph * 0.5f + m * 0.6f + sh * 0.5f};
+        add(SDL_CONTROLLER_BUTTON_BACK, Kind::Pill, "button_back.svg", lx, sy, sw, sh, 0.0f);
+        add(SDL_CONTROLLER_BUTTON_START, Kind::Pill, "button_start.svg", rx, sy, sw, sh, 0.0f);
+    }
 
     mTimer = 0;
     mAlpha = 1.0f;
@@ -232,8 +244,10 @@ int InputOverlay::getButtonId(const SDL_EventType eventType, const float fingerI
         return -2;
 
     const int finger {static_cast<int>(fingerID)};
-    const float px {x * mScreenWidth};
-    const float py {y * mScreenHeight};
+    float area[4] {0.0f, 0.0f, 1.0f, 1.0f};
+    retrova_esde_draw_area(area);
+    const float px {(x - area[0]) / area[2] * mScreenWidth};
+    const float py {(y - area[1]) / area[3] * mScreenHeight};
 
     // Un doigt posé, même à côté des boutons, réveille la manette si elle s'était effacée.
     resetFadeTimer();

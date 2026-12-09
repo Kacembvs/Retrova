@@ -9,6 +9,7 @@ enum ESDEBridge {
     fileprivate typealias Launcher = @convention(c) (UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Void
     private typealias SetLauncher = @convention(c) (Launcher) -> Void
     private typealias GameEnded = @convention(c) (Int32) -> Void
+    private typealias SetText = @convention(c) (UnsafePointer<CChar>?) -> Void
 
     /// Routeur de Rétrova (lancement des jeux), donné par la bibliothèque à son affichage
     static weak var router: AppRouter?
@@ -44,6 +45,12 @@ enum ESDEBridge {
             unsafeBitCast(setLauncher, to: SetLauncher.self)(esdeLauncher)
         }
         gameEnded = dlsym(handle, "retrova_esde_game_ended").map { unsafeBitCast($0, to: GameEnded.self) }
+        // Dossier des jeux d'ES-DE : construit à partir de la bibliothèque de Rétrova (dossier local + dossiers
+        // liés iCloud), sans rien copier.
+        let romRoot = buildROMRoot()
+        if let setROMs = dlsym(handle, "retrova_esde_set_rom_directory") {
+            romRoot.path.withCString { unsafeBitCast(setROMs, to: SetText.self)($0) }
+        }
         running = true
         MainActor.assumeIsolated { MenuTouchController.shared.handOver(true) }
         log("Ouverture d'ES-DE")
@@ -119,13 +126,97 @@ enum ESDEBridge {
         gameEnded?(code)
     }
 
-    /// Chemin donné par ES-DE (…/Documents/ROMs/psx/jeu.cue) → jeu de Rétrova, par la fin du chemin
-    /// (le début peut différer : /private/var ou /var).
+    // MARK: Dossier des jeux vu par ES-DE
+
+    /// Lien créé pour ES-DE → vrai fichier de jeu (dans Rétrova ou dans iCloud)
+    private static var linkTargets: [String: URL] = [:]
+
+    /// ES-DE ne lit qu'un seul dossier de jeux, avec un sous-dossier par console (psx, snes…). Rétrova, elle,
+    /// a ses jeux dans Documents/ROMs et dans des dossiers liés (iCloud…). On construit donc un dossier
+    /// (Application Support/ESDE-ROMs, invisible dans Fichiers) avec, pour chaque console, des liens vers
+    /// chaque jeu de toutes les sources. Rien n'est copié ; les jeux restés dans iCloud apparaissent aussi
+    /// (Rétrova les télécharge au lancement, comme depuis sa bibliothèque).
+    private static func buildROMRoot() -> URL {
+        let fm = FileManager.default
+        let root = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("ESDE-ROMs", isDirectory: true)
+        // Ne supprime que des liens et des dossiers créés ici (removeItem ne suit pas les liens).
+        try? fm.removeItem(at: root)
+        try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+        linkTargets = [:]
+        var linked = 0
+        for console in Console.allCases {
+            var folders: [URL] = []
+            var files: [URL] = []
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: console.gamesDir.path, isDirectory: &isDir), isDir.boolValue {
+                folders.append(console.gamesDir)
+            }
+            for source in LinkedFolders.sources {
+                if source.isFile {
+                    if source.console == console { files.append(source.url) }
+                    continue
+                }
+                for (found, url) in LinkedFolders.consoleFolders(in: source) where found == console {
+                    folders.append(url)
+                }
+            }
+            for folder in folders {
+                let items = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+                files += items
+            }
+            guard !files.isEmpty else { continue }
+            let dir = root.appendingPathComponent(console.folderName, isDirectory: true)
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            for item in files {
+                // Fichier encore dans iCloud (« .Jeu.chd.icloud ») : lien sous son vrai nom.
+                let target = CloudFile.realURL(item)
+                let name = target.lastPathComponent
+                guard !name.hasPrefix("."), !LinkedFolders.isIgnoredFolder(name) else { continue }
+                let link = dir.appendingPathComponent(name)
+                guard !fm.fileExists(atPath: link.path),
+                      (try? fm.destinationOfSymbolicLink(atPath: link.path)) == nil else { continue }
+                if (try? fm.createSymbolicLink(at: link, withDestinationURL: target)) != nil {
+                    linkTargets[normalized(link.path)] = target
+                    linked += 1
+                }
+            }
+        }
+        log("Dossier des jeux pour ES-DE : \(linked) entrées (\(LinkedFolders.sources.count) source(s) liée(s))")
+        return root
+    }
+
+    /// Même chemin écrit avec ou sans « /private » au début
+    private static func normalized(_ path: String) -> String {
+        let p = (path as NSString).standardizingPath
+        return p.hasPrefix("/private/") ? String(p.dropFirst("/private".count)) : p
+    }
+
+    /// Chemin donné par ES-DE → jeu de Rétrova : par le lien créé ci-dessus (y compris dans un sous-dossier
+    /// lié), sinon par la fin du chemin.
     @MainActor
     private static func findGame(path: String, library: GameLibrary) -> Game? {
-        guard let range = path.range(of: "/ROMs/", options: .backwards) else { return nil }
-        let tail = "/ROMs/" + path[range.upperBound...]
-        return library.games.first { $0.url.path.hasSuffix(tail) }
+        var target: URL?
+        var probe = normalized(path)
+        var rest: [String] = []
+        // Lien direct, ou lien d'un dossier (jeu rangé dans un sous-dossier).
+        while target == nil, probe.count > 1 {
+            if let base = linkTargets[probe] {
+                target = rest.reversed().reduce(base) { $0.appendingPathComponent($1) }
+                break
+            }
+            rest.append((probe as NSString).lastPathComponent)
+            probe = (probe as NSString).deletingLastPathComponent
+        }
+        if let target {
+            let wanted = normalized(target.path)
+            if let game = library.games.first(where: { normalized($0.url.path) == wanted }) { return game }
+        }
+        // Repli : même console et même nom de fichier
+        let tail = "/" + (path as NSString).lastPathComponent
+        let folder = ((path as NSString).deletingLastPathComponent as NSString).lastPathComponent
+        return library.games.first { $0.url.path.hasSuffix(tail) && $0.console.folderName == folder }
+            ?? library.games.first { $0.url.path.hasSuffix(tail) }
     }
 
     /// Fichiers › Rétrova › Journaux › esde.log (le journal détaillé d'ES-DE est dans logs/es_log.txt)

@@ -6,6 +6,7 @@
 #include <SDL2/SDL_system.h>
 #include <string>
 #include "utils/PlatformUtilIOS.h"
+#include "Settings.h"
 #include <execinfo.h>
 #include <exception>
 #include <fcntl.h>
@@ -82,22 +83,68 @@ extern "C" int retrova_esde_launch_game(const char* path, const char* system)
     return sGameResult;
 }
 
-// Marges de sécurité de la fenêtre d'ES-DE (encoche, barre d'accueil), en fraction de sa taille :
-// gauche, haut, droite, bas. Utilisé par la manette tactile pour ne pas coller aux bords.
-extern "C" void retrova_esde_safe_insets(float* out)
+// --- Dossier des jeux : construit par Rétrova (dossier local + dossiers liés iCloud) ----------------------
+
+static std::string sROMDirectory;
+
+extern "C" __attribute__((visibility("default"))) void retrova_esde_set_rom_directory(const char* path)
 {
-    out[0] = out[1] = out[2] = out[3] = 0.0f;
-    UIWindow* window = sWindow;
-    if (window == nil)
-        return;
-    const CGSize size = window.bounds.size;
+    sROMDirectory = path != nullptr ? path : "";
+}
+
+/// Lu par FileData::getROMDirectory() (sinon Documents/ROMs, comme ES-DE sur iPhone).
+extern "C" const char* retrova_esde_rom_directory(void)
+{
+    return sROMDirectory.empty() ? nullptr : sROMDirectory.c_str();
+}
+
+// --- Zone sûre : ES-DE dessine à l'intérieur (encoche, coins arrondis, barre d'accueil) -----------------
+// Réglages d'ES-DE prévus pour ça (« --resolution », « --screenoffset », « --fullscreen-padding ») : la
+// fenêtre couvre tout l'écran, le thème et les menus sont dessinés dans la zone sûre de l'iPhone.
+
+static CGRect sDrawArea = CGRectMake(0, 0, 1, 1); // fraction de la fenêtre (origine en haut à gauche)
+
+/// Zone de dessin en fraction de la fenêtre : gauche, haut, largeur, hauteur. Pour la manette tactile
+/// (les doigts sont donnés par SDL en fraction de toute la fenêtre).
+extern "C" void retrova_esde_draw_area(float* out)
+{
+    out[0] = sDrawArea.origin.x;
+    out[1] = sDrawArea.origin.y;
+    out[2] = sDrawArea.size.width;
+    out[3] = sDrawArea.size.height;
+}
+
+static UIWindowScene* activeScene();
+
+static void applySafeArea()
+{
+    UIWindowScene* scene = activeScene();
+    UIWindow* reference = nil;
+    for (UIWindow* window in scene.windows) {
+        if (window.isKeyWindow) { reference = window; break; }
+    }
+    if (reference == nil)
+        reference = scene.windows.firstObject;
+    const CGSize size = scene != nil ? scene.coordinateSpace.bounds.size : UIScreen.mainScreen.bounds.size;
+    UIEdgeInsets insets = reference != nil ? reference.safeAreaInsets : UIEdgeInsetsZero;
     if (size.width <= 0 || size.height <= 0)
         return;
-    const UIEdgeInsets insets = window.safeAreaInsets;
-    out[0] = insets.left / size.width;
-    out[1] = insets.top / size.height;
-    out[2] = insets.right / size.width;
-    out[3] = insets.bottom / size.height;
+    // Même marge à gauche et à droite (et en haut et en bas en portrait) : le thème reste centré.
+    const CGFloat side = MAX(insets.left, insets.right);
+    insets.left = insets.right = side;
+    const int width = static_cast<int>(size.width - insets.left - insets.right);
+    const int height = static_cast<int>(size.height - insets.top - insets.bottom);
+    if (width <= 0 || height <= 0)
+        return;
+    Settings* settings = Settings::getInstance();
+    settings->setBool("FullscreenPadding", true);
+    settings->setInt("ScreenWidth", width);
+    settings->setInt("ScreenHeight", height);
+    // Décalage par rapport au centre (vertical : vers le haut, comme OpenGL).
+    settings->setInt("ScreenOffsetX", static_cast<int>((insets.left - insets.right) / 2));
+    settings->setInt("ScreenOffsetY", static_cast<int>((insets.bottom - insets.top) / 2));
+    sDrawArea = CGRectMake(insets.left / size.width, insets.top / size.height, width / size.width,
+                           height / size.height);
 }
 
 static UIWindowScene* activeScene()
@@ -264,6 +311,7 @@ extern "C" __attribute__((visibility("default"))) int retrova_esde_run(void)
     });
 
     crashWatchStart();
+    applySafeArea();
     static bool exitHooked = false;
     if (!exitHooked) { atexit(exitNotice); exitHooked = true; }
     SDL_SetMainReady();
