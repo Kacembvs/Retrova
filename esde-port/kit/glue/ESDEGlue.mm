@@ -82,9 +82,6 @@ extern "C" int retrova_esde_launch_game(const char* path, const char* system)
     // Rien de Rétrova (accueil, écran de veille) n'apparaît entre les deux.
     SDL_Window* glWindow = SDL_GL_GetCurrentWindow();
     SDL_GLContext glContext = SDL_GL_GetCurrentContext();
-    // Mémoire : les images d'ES-DE sont libérées pendant le jeu (rechargées au retour), comme quand ES-DE
-    // se met en veille sur ordinateur.
-    ResourceManager::getInstance().unloadAll();
     sLauncher(path, system);
     while (sGameRunning) {
         @autoreleasepool {
@@ -94,7 +91,6 @@ extern "C" int retrova_esde_launch_game(const char* path, const char* system)
     // Les moteurs de Rétrova ont pu utiliser leur propre contexte OpenGL : on reprend celui d'ES-DE.
     if (glWindow != nullptr && glContext != nullptr)
         SDL_GL_MakeCurrent(glWindow, glContext);
-    ResourceManager::getInstance().reloadAll();
     sWindow.hidden = NO;
     [sWindow makeKeyAndVisible];
     // Les boutons appuyés pendant le jeu ne doivent pas agir dans ES-DE au retour.
