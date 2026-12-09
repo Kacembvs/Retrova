@@ -7,6 +7,22 @@ src, dst = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 WANTED = set("""dreamcast psx ps2 psp gc wii n64 nds snes sfc nes famicom fds megadrive genesis segacd megacd
 sega32x mastersystem gamegear pcengine tg16 supergrafx pcenginecd tg-cd gba gbc gb neogeo cps1 cps2 cps3
 naomi atomiswave arcade""".split())
+# Consoles où Rétrova a plusieurs moteurs : ES-DE les propose dans « émulateurs alternatifs » (par console) et
+# dans la fiche du jeu. Première ligne = choix par défaut d'ES-DE = le moteur réglé dans Rétrova. Le jeton
+# « retrova-core:… » est lu par Rétrova au lancement (identifiant d'EmulatorCore, Console.swift).
+ENGINES = {
+    "psx": [("Beetle PSX HW", "beetlePSX"), ("PCSX ReARMed", "pcsxRearmed")],
+    "ps2": [("ARMSX2", "armsx2"), ("Play!", "play")],
+    "segacd": [("Genesis Plus GX", "genesisPlusGX"), ("PicoDrive", "picodrive")],
+    "megacd": [("Genesis Plus GX", "genesisPlusGX"), ("PicoDrive", "picodrive")],
+}
+
+def commands(name):
+    lines = ['        <command label="Rétrova (moteur réglé)">%ROM%</command>\n']
+    for label, core in ENGINES.get(name, []):
+        lines.append(f'        <command label="{label}">%ROM% retrova-core:{core}</command>\n')
+    return "".join(lines)
+
 text = src.read_text()
 head, rest = text.split("<systemList>", 1)
 blocks = re.findall(r"    <system>.*?</system>\n", rest, re.S)
@@ -16,7 +32,7 @@ for b in blocks:
     if name not in WANTED:
         continue
     b = re.sub(r"        <command[^>]*>.*?</command>\n", "", b, flags=re.S)
-    b = b.replace("        <platform>", '        <command label="Rétrova">%ROM%</command>\n        <platform>', 1)
+    b = b.replace("        <platform>", commands(name) + "        <platform>", 1)
     kept.append(b)
 dst.parent.mkdir(parents=True, exist_ok=True)
 dst.write_text(head + "<systemList>\n" + "".join(kept) + "</systemList>\n")

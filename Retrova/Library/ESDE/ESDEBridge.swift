@@ -15,6 +15,7 @@ enum ESDEBridge {
     private typealias SetScraper = @convention(c) (UnsafePointer<CChar>?, UnsafePointer<CChar>?,
                                                   UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Void
     private typealias Action = @convention(c) () -> Void
+    private typealias GetText = @convention(c) () -> UnsafePointer<CChar>?
 
     /// Réglages de Rétrova pour ES-DE
     static let startupKey = "retrova.esde.startup"         // Rétrova s'ouvre sur ES-DE (oui par défaut)
@@ -22,6 +23,8 @@ enum ESDEBridge {
     /// Ouverture d'ES-DE en cours : s'il se ferme brutalement dans les 15 s, Rétrova ne le rouvrira pas toute seule
     private static let pendingKey = "retrova.esde.startupPending"
     private static var hideWindow: Action?
+    /// Moteur choisi dans ES-DE pour le jeu demandé (vide = moteur réglé dans Rétrova)
+    private static var launchCore: GetText?
     private static var openedAtLaunch = false
     /// Message pour l'accueil de Rétrova quand ES-DE n'a pas été rouvert automatiquement
     static var startupNotice: String?
@@ -65,6 +68,7 @@ enum ESDEBridge {
         }
         gameEnded = dlsym(handle, "retrova_esde_game_ended").map { unsafeBitCast($0, to: GameEnded.self) }
         hideWindow = dlsym(handle, "retrova_esde_hide_window").map { unsafeBitCast($0, to: Action.self) }
+        launchCore = dlsym(handle, "retrova_esde_launch_core").map { unsafeBitCast($0, to: GetText.self) }
         if let setFullscreen = dlsym(handle, "retrova_esde_set_fullscreen") {
             unsafeBitCast(setFullscreen, to: SetFlag.self)(UserDefaults.standard.bool(forKey: fullscreenKey) ? 1 : 0)
         }
@@ -119,6 +123,7 @@ enum ESDEBridge {
                     ESDEStartupCover.shared.hide()
                     // ES-DE a pu scraper ou modifier des fiches : Rétrova relit gamelist.xml et les médias.
                     GameMetadataStore.shared.reloadFromDisk()
+                    if let games = router?.library.games { writeUnscrapedReport(games: games) }
                 }
                 followDeviceOrientation()
             }
@@ -191,6 +196,16 @@ enum ESDEBridge {
             finish(1)
             return
         }
+        // Moteur choisi dans ES-DE (« émulateurs alternatifs ») : seulement pour cette partie.
+        Console.launchOverride = nil
+        if let raw = launchCore?().map({ String(cString: $0) }), !raw.isEmpty {
+            if let core = EmulatorCore(rawValue: raw) {
+                Console.launchOverride = (game.console.hardware, core)
+                log("Moteur choisi dans ES-DE : \(core.displayName)")
+            } else {
+                log("Moteur inconnu demandé par ES-DE : \(raw)")
+            }
+        }
         MenuTouchController.shared.handOver(false)
         launchPreviousMessage = router.library.lastImportMessage
         launchStarted = false
@@ -241,6 +256,7 @@ enum ESDEBridge {
     @MainActor
     private static func finish(_ code: Int32) {
         watcher = nil
+        Console.launchOverride = nil
         log("Retour dans ES-DE (code \(code))")
         MenuTouchController.shared.handOver(true)
         gameEnded?(code)
@@ -272,8 +288,14 @@ enum ESDEBridge {
         removeImportedGamelistsOnce()
         // Fiches de Rétrova écrites avant qu'ES-DE les lise
         GameMetadataStore.shared.flushNow()
+        // Noms corrigés (noms_corriges.txt) : appliqués une fois, avant que Rétrova n'ajoute les siens.
+        let corrections = readCorrectedNames()
+        var corrected = 0
         var linked = 0
         for (console, games) in Dictionary(grouping: library.games, by: \.console) {
+            if let names = corrections[console.folderName] {
+                corrected += applyCorrectedNames(names, console: console, known: Set(games.map(ESDE.relativePath)))
+            }
             let dir = root.appendingPathComponent(console.folderName, isDirectory: true)
             for game in games {
                 let link = dir.appendingPathComponent(ESDE.relativePath(game))
@@ -287,10 +309,119 @@ enum ESDEBridge {
             }
             writeRetrovaNames(console: console, games: games)
         }
+        if FileManager.default.fileExists(atPath: correctedNamesURL.path) {
+            // Gardé sous un autre nom : appliqué une seule fois (un nom scrapé ensuite n'est pas remplacé).
+            let done = Storage.documents.appendingPathComponent("noms_corriges_appliques.txt")
+            try? FileManager.default.removeItem(at: done)
+            try? FileManager.default.moveItem(at: correctedNamesURL, to: done)
+            log("Noms corrigés appliqués : \(corrected) jeux (fichier renommé noms_corriges_appliques.txt)")
+        }
         // Rétrova relira les gamelist.xml (noms ajoutés ci-dessus) au lieu de garder ses copies en mémoire.
         GameMetadataStore.shared.reloadFromDisk()
         log("Dossier des jeux pour ES-DE : \(linked) jeux de la bibliothèque de Rétrova")
+        writeUnscrapedReport(games: library.games)
         return root
+    }
+
+    // MARK: Jeux non scrapés et noms corrigés
+
+    /// Noms corrigés à appliquer (Fichiers › Rétrova) : même format que la liste des jeux non scrapés,
+    /// « psx/Sous-dossier/Jeu.chd = Vrai nom », une ligne par jeu, lignes « # » ignorées.
+    static var correctedNamesURL: URL { Storage.documents.appendingPathComponent("noms_corriges.txt") }
+    /// Liste des jeux sans fiche (Fichiers › Rétrova › logs, à côté du journal d'ES-DE)
+    static var unscrapedReportURL: URL {
+        Storage.documents.appendingPathComponent("logs", isDirectory: true).appendingPathComponent("jeux_non_scrapes.txt")
+    }
+
+    /// noms_corriges.txt : dossier de la console → (chemin du jeu → nom)
+    private static func readCorrectedNames() -> [String: [String: String]] {
+        guard let text = try? String(contentsOf: correctedNamesURL, encoding: .utf8) else { return [:] }
+        var result: [String: [String: String]] = [:]
+        for raw in text.components(separatedBy: .newlines) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            guard !line.isEmpty, !line.hasPrefix("#"),
+                  let separator = line.range(of: " = ") ?? line.range(of: "=") else { continue }
+            var path = line[..<separator.lowerBound].trimmingCharacters(in: .whitespaces)
+            let name = line[separator.upperBound...].trimmingCharacters(in: .whitespaces)
+            if path.hasPrefix("./") { path.removeFirst(2) }
+            guard !name.isEmpty, let slash = path.firstIndex(of: "/") else { continue }
+            let relative = String(path[path.index(after: slash)...])
+            guard !relative.isEmpty else { continue }
+            result[String(path[..<slash]), default: [:]][relative] = name
+        }
+        return result
+    }
+
+    /// Nom corrigé écrit dans gamelist.xml (le même fichier pour Rétrova et ES-DE), à la place de l'ancien.
+    /// Un dossier qui ne contient que ce jeu (lien de dossier d'ES-DE) prend aussi ce nom.
+    private static func applyCorrectedNames(_ names: [String: String], console: Console, known: Set<String>) -> Int {
+        let url = ESDE.gamelistURL(console)
+        var list = Gamelist.read(url)
+        var count = 0
+        for (relative, name) in names where known.contains(relative) {
+            if let position = list.index[relative] {
+                list.entries[position].set("name", name)
+            } else {
+                list.entries.append(GamelistEntry(tag: "game", fields: [
+                    .init(name: "path", value: "./" + relative), .init(name: "name", value: name)]))
+            }
+            if let slash = relative.firstIndex(of: "/") {
+                let folder = String(relative[..<slash])
+                let rest = String(relative[relative.index(after: slash)...])
+                for position in list.entries.indices where list.entries[position].tag == "folder"
+                    && list.entries[position].path == folder
+                    && list.entries[position].value("folderlink").map(Gamelist.normalize) == rest {
+                    list.entries[position].set("name", name)
+                }
+            }
+            count += 1
+        }
+        if count > 0 {
+            list.reindex()
+            list.write(to: url)
+        }
+        return count
+    }
+
+    /// Jeux sans fiche (sans description, comme le choix « sans métadonnées » du scraper d'ES-DE) : un par ligne,
+    /// au format de noms_corriges.txt. Écrit en arrière-plan à l'ouverture et à la fermeture d'ES-DE.
+    @MainActor
+    private static func writeUnscrapedReport(games: [Game]) {
+        var perConsole: [(console: Console, games: [(relative: String, title: String)])] = []
+        for (console, list) in Dictionary(grouping: games, by: \.console) {
+            perConsole.append((console: console, games: list.map { (relative: ESDE.relativePath($0), title: $0.title) }))
+        }
+        perConsole.sort { $0.console.folderName < $1.console.folderName }
+        let url = unscrapedReportURL
+        DispatchQueue.global(qos: .utility).async {
+            var body = ""
+            var total = 0
+            for (console, games) in perConsole {
+                let list = Gamelist.read(ESDE.gamelistURL(console))
+                var lines: [String] = []
+                for game in games.sorted(by: { $0.relative.localizedStandardCompare($1.relative) == .orderedAscending }) {
+                    let entry = list.index[game.relative].map { list.entries[$0] }
+                    guard entry?.value("desc") == nil else { continue }
+                    let stem = ((game.relative as NSString).lastPathComponent as NSString).deletingPathExtension
+                    let name = entry?.value("name") ?? (game.title.isEmpty ? stem : game.title)
+                    lines.append("\(console.folderName)/\(game.relative) = \(name)")
+                }
+                guard !lines.isEmpty else { continue }
+                total += lines.count
+                body += "\n## \(console.folderName) — \(console.name) (\(lines.count))\n" + lines.joined(separator: "\n") + "\n"
+            }
+            let date = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .short)
+            let head = """
+            # Rétrova — jeux sans fiche (sans description) : \(total) jeux, le \(date)
+            # Pour corriger un nom : remplacez ce qui suit « = » par le vrai titre du jeu. Gardez seulement les lignes
+            # corrigées et enregistrez le fichier sous Fichiers › Rétrova › noms_corriges.txt. À la prochaine ouverture
+            # d'ES-DE, les noms sont appliqués ; ensuite, dans ES-DE : scraper « sans métadonnées ».
+
+            """
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? Data((head + body).utf8).write(to: url, options: .atomic)
+            DispatchQueue.main.async { log("Jeux sans fiche : \(total) (logs/jeux_non_scrapes.txt)") }
+        }
     }
 
     /// Noms de Rétrova dans gamelist.xml (le même fichier pour Rétrova et ES-DE), seulement là où il n'y a encore

@@ -36,16 +36,17 @@ patch("es-core/src/renderers/RendererOpenGL.cpp", "#include <SDL2/SDL_syswm.h>\n
 patch("es-core/src/renderers/RendererOpenGL.cpp", "    if (uiWindow) {\n",
       "    if (uiWindow) {\n        retrova_esde_attach_window(reinterpret_cast<void*>(uiWindow));\n")
 # 5. Lancer un jeu = le confier à Rétrova (ses moteurs, son écran de jeu). ES-DE attend la fin du jeu comme sur
-#    ordinateur, puis reprend (temps de jeu, nombre de parties, dernière partie).
+#    ordinateur, puis reprend (temps de jeu, nombre de parties, dernière partie). La commande choisie (menu
+#    « émulateurs alternatifs ») est transmise : elle porte le moteur de Rétrova à utiliser.
 patch("es-app/src/FileData.cpp", '#include "views/ViewController.h"\n',
-      '#include "views/ViewController.h"\n\nextern "C" int retrova_esde_launch_game(const char* path, const char* system);\n'
+      '#include "views/ViewController.h"\n\nextern "C" int retrova_esde_launch_game(const char* path, const char* system, const char* command);\n'
       'extern "C" const char* retrova_esde_rom_directory(void);\n')
 patch("es-app/src/FileData.cpp",
       "returnValue = Utils::Platform::launchGameUnix(command, startDirectory, runInBackground);\n",
       "#if defined(__IOS__)\n"
       "AudioManager::getInstance().deinit();\n"
       "returnValue = retrova_esde_launch_game(getSourceFileData()->getPath().c_str(),\n"
-      "                                       gameSystem->getName().c_str());\n"
+      "                                       gameSystem->getName().c_str(), command.c_str());\n"
       "AudioManager::getInstance().init();\n"
       "#else\n"
       "returnValue = Utils::Platform::launchGameUnix(command, startDirectory, runInBackground);\n"
@@ -149,4 +150,125 @@ patch("es-app/src/views/GamelistView.cpp",
       "                        retrova_esde_is_cloud(file->getPath().c_str()))\n"
       "                        badgeSlots.emplace_back(badgeInfo);\n"
       "                }\n")
+# 15. « RECHERCHER UN JEU » dans les options de la liste de jeux (sous « aller à… ») : le clavier d'ES-DE, puis la
+#     liste des jeux trouvés (nom partiel, sans accents ni majuscules, sous-dossiers compris). Le jeu choisi est
+#     sélectionné dans la liste normale (ES-DE ouvre son sous-dossier) : aucun filtre, rien de figé.
+SEARCH_CODE = r"""#include <SDL2/SDL.h>
+
+#include "Window.h"
+#include "guis/GuiMsgBox.h"
+#include "guis/GuiSettings.h"
+#include "guis/GuiTextEditKeyboardPopup.h"
+#include "guis/GuiTextEditPopup.h"
+#include "renderers/Renderer.h"
+
+#include <algorithm>
+
+// Rétrova : recherche d'un jeu par son nom, sans filtre.
+namespace
+{
+    std::string retrovaFold(const std::string& text)
+    {
+        std::string out {Utils::String::toLower(text)};
+        static const std::vector<std::pair<std::string, std::string>> accents {
+            {"\xC3\xA0", "a"}, {"\xC3\xA1", "a"}, {"\xC3\xA2", "a"}, {"\xC3\xA4", "a"}, {"\xC3\xA3", "a"},
+            {"\xC3\xA5", "a"}, {"\xC3\xA7", "c"}, {"\xC3\xA8", "e"}, {"\xC3\xA9", "e"}, {"\xC3\xAA", "e"},
+            {"\xC3\xAB", "e"}, {"\xC3\xAC", "i"}, {"\xC3\xAD", "i"}, {"\xC3\xAE", "i"}, {"\xC3\xAF", "i"},
+            {"\xC3\xB1", "n"}, {"\xC3\xB2", "o"}, {"\xC3\xB3", "o"}, {"\xC3\xB4", "o"}, {"\xC3\xB6", "o"},
+            {"\xC3\xB5", "o"}, {"\xC3\xB9", "u"}, {"\xC3\xBA", "u"}, {"\xC3\xBB", "u"}, {"\xC3\xBC", "u"},
+            {"\xC3\xBD", "y"}, {"\xC3\xBF", "y"}, {"\xC5\x93", "oe"}, {"\xC3\xA6", "ae"}};
+        for (const auto& accent : accents)
+            out = Utils::String::replace(out, accent.first, accent.second);
+        return out;
+    }
+
+    void retrovaSearchResults(GuiComponent* options,
+                              SystemData* system,
+                              const std::string& query,
+                              unsigned int color)
+    {
+        Window* window {Window::getInstance()};
+        const std::string trimmed {Utils::String::trim(query)};
+        const std::string needle {retrovaFold(trimmed)};
+        if (needle.empty())
+            return;
+        std::vector<FileData*> found;
+        for (FileData* game : system->getRootFolder()->getFilesRecursive(GAME, true)) {
+            if (retrovaFold(game->getName()).find(needle) != std::string::npos)
+                found.push_back(game);
+        }
+        if (found.empty()) {
+            window->pushGui(new GuiMsgBox("AUCUN JEU TROUV\xC3\x89 POUR \xC2\xAB " +
+                                          Utils::String::toUpper(trimmed) + " \xC2\xBB"));
+            return;
+        }
+        std::sort(found.begin(), found.end(), [](FileData* a, FileData* b) {
+            return Utils::String::toUpper(a->getSortName()) < Utils::String::toUpper(b->getSortName());
+        });
+        const size_t limit {200};
+        const size_t shown {std::min(found.size(), limit)};
+        std::string title;
+        if (found.size() > limit)
+            title = "200 PREMIERS JEUX TROUV\xC3\x89S";
+        else if (found.size() == 1)
+            title = "1 JEU TROUV\xC3\x89";
+        else
+            title = std::to_string(found.size()) + " JEUX TROUV\xC3\x89S";
+        GuiSettings* results {new GuiSettings(title)};
+        for (size_t i {0}; i < shown; ++i) {
+            FileData* game {found[i]};
+            std::string label {Utils::String::toUpper(game->getName())};
+            if (game->getParent() != nullptr && game->getParent() != system->getRootFolder())
+                label += "  (" + Utils::String::toUpper(game->getParent()->getName()) + ")";
+            ComponentListRow row;
+            row.addElement(
+                std::make_shared<TextComponent>(label, Font::get(FONT_SIZE_MEDIUM), color), true);
+            row.makeAcceptInputHandler([results, options, system, game] {
+                // Copies d'abord : supprimer « results » libère cette fonction.
+                GuiSettings* resultsMenu {results};
+                GuiComponent* optionsMenu {options};
+                FileData* target {game};
+                ViewController::getInstance()->getGamelistView(system)->setCursor(target);
+                delete optionsMenu;
+                delete resultsMenu;
+            });
+            results->addRow(row);
+        }
+        window->pushGui(results);
+    }
+} // namespace
+"""
+patch("es-app/src/guis/GuiGamelistOptions.cpp", "#include <SDL2/SDL.h>\n", SEARCH_CODE)
+patch("es-app/src/guis/GuiGamelistOptions.cpp",
+      "        if (system->getName() != \"recent\")\n"
+      "            mMenu.addWithLabel(_(\"JUMP TO...\"), mJumpToLetterList);\n",
+      "        if (system->getName() != \"recent\") {\n"
+      "            mMenu.addWithLabel(_(\"JUMP TO...\"), mJumpToLetterList);\n"
+      "            row.elements.clear();\n"
+      "            row.addElement(std::make_shared<TextComponent>(\"RECHERCHER UN JEU\",\n"
+      "                                                           Font::get(FONT_SIZE_MEDIUM),\n"
+      "                                                           mMenuColorPrimary),\n"
+      "                           true);\n"
+      "            row.addElement(mMenu.makeArrow(), false);\n"
+      "            row.makeAcceptInputHandler([this] {\n"
+      "                const unsigned int color {mMenuColorPrimary};\n"
+      "                SystemData* searchSystem {mSystem};\n"
+      "                GuiComponent* options {this};\n"
+      "                auto search = [options, searchSystem, color](const std::string& text) {\n"
+      "                    retrovaSearchResults(options, searchSystem, text, color);\n"
+      "                };\n"
+      "                if (Settings::getInstance()->getBool(\"VirtualKeyboard\")) {\n"
+      "                    const float verticalPosition {\n"
+      "                        Renderer::getIsVerticalOrientation() ? mMenu.getPosition().y : 0.0f};\n"
+      "                    mWindow->pushGui(new GuiTextEditKeyboardPopup(\n"
+      "                        verticalPosition, \"RECHERCHER UN JEU\", \"\", search, false,\n"
+      "                        \"RECHERCHER\", \"RECHERCHER ?\"));\n"
+      "                }\n"
+      "                else {\n"
+      "                    mWindow->pushGui(new GuiTextEditPopup(\"RECHERCHER UN JEU\", \"\", search, false,\n"
+      "                                                          \"RECHERCHER\", \"RECHERCHER ?\"));\n"
+      "                }\n"
+      "            });\n"
+      "            mMenu.addRow(row);\n"
+      "        }\n")
 print("patch_esde : ES-DE adapté pour Rétrova")

@@ -65,6 +65,9 @@ mkdir -p "$R"
 cp -R esde/resources/. "$R"/
 rm -rf "$R/systems"/{android,haiku,linux,linuxarm,unix,windows}
 python3 "$K/make_systems.py" esde/resources/systems/macos/es_systems.xml "$R/systems/macos/es_systems.xml"
+# Manette tactile : dessins pour les autres types de manette d'ES-DE (PlayStation, Switch, Super Nintendo…),
+# assemblés à partir des dessins d'ES-DE (manette tactile + icônes d'aide).
+python3 -I "$K/make_overlay_variants.py" esde/resources "$R/graphics/overlay"
 MSGFMT=$(brew --prefix gettext)/bin/msgfmt
 for po in esde/locale/po/*.po; do
   loc=$(basename "$po" .po)

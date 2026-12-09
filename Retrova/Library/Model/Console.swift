@@ -102,9 +102,16 @@ enum Console: String, CaseIterable, Identifiable, Codable {
 
     static func coreKey(_ console: Console) -> String { "retrova.core.\(console.rawValue)" }
 
+    /// Moteur imposé par ES-DE (« émulateurs alternatifs », par console ou par jeu) pour la partie en cours.
+    /// Posé au lancement depuis ES-DE, retiré à la fin de la partie ; les réglages de Rétrova ne changent pas.
+    static var launchOverride: (hardware: Console, core: EmulatorCore)?
+
     /// Moteur choisi (Réglages › console › Moteur), sinon le conseillé
     var core: EmulatorCore? {
         let installed = installedCores
+        if let override = Self.launchOverride, override.hardware == hardware, installed.contains(override.core) {
+            return override.core
+        }
         if let raw = UserDefaults.standard.string(forKey: Self.coreKey(self)),
            let chosen = installed.first(where: { $0.rawValue == raw }) { return chosen }
         return installed.first

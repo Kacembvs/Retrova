@@ -4,6 +4,7 @@
 #import <UIKit/UIKit.h>
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_system.h>
+#include <cctype>
 #include <string>
 #include <unordered_set>
 #include "utils/PlatformUtilIOS.h"
@@ -71,10 +72,31 @@ extern "C" __attribute__((visibility("default"))) void retrova_esde_hide_window(
         sWindow.hidden = YES;
 }
 
-extern "C" int retrova_esde_launch_game(const char* path, const char* system)
+/// Moteur de Rétrova choisi dans ES-DE (« émulateurs alternatifs », par console ou par jeu) pour le jeu en cours :
+/// identifiant après « retrova-core: » dans la commande (make_systems.py), vide = moteur réglé dans Rétrova.
+static std::string sLaunchCore;
+
+extern "C" __attribute__((visibility("default"))) const char* retrova_esde_launch_core(void)
+{
+    return sLaunchCore.c_str();
+}
+
+extern "C" int retrova_esde_launch_game(const char* path, const char* system, const char* command)
 {
     if (sLauncher == nullptr || sWindow == nil)
         return 1;
+    sLaunchCore.clear();
+    if (command != nullptr) {
+        const std::string text {command};
+        const std::string key {"retrova-core:"};
+        const size_t start {text.find(key)};
+        if (start != std::string::npos) {
+            size_t end {start + key.size()};
+            while (end < text.size() && (std::isalnum(static_cast<unsigned char>(text[end]))))
+                ++end;
+            sLaunchCore = text.substr(start + key.size(), end - start - key.size());
+        }
+    }
     sGameResult = 0;
     sGameRunning = true;
     // La fenêtre d'ES-DE reste affichée (écran noir d'ES-DE au lancement) jusqu'à ce que Rétrova montre quelque

@@ -1,7 +1,8 @@
 // Rétrova — manette tactile d'ES-DE (remplace l'InputOverlay mobile, non public).
 // Même interface qu'ES-DE : InputManager lui envoie les doigts (SDL_FINGER*), elle répond par le bouton
 // touché ; Window l'actualise et la dessine. Dessins : resources/graphics/overlay d'ES-DE (MIT).
-// Réglages d'ES-DE respectés : InputTouchOverlaySize, InputTouchOverlayOpacity, InputTouchOverlayFadeTime.
+// Réglages d'ES-DE respectés : InputTouchOverlaySize, InputTouchOverlayOpacity, InputTouchOverlayFadeTime,
+// InputControllerType (symboles des boutons).
 #include "InputOverlay.h"
 
 #include "Settings.h"
@@ -86,6 +87,31 @@ void InputOverlay::createButtons()
     // Taille choisie dans le menu d'ES-DE.
     const std::string& sizeName {Settings::getInstance()->getString("InputTouchOverlaySize")};
     mBuiltSize = sizeName;
+
+    // Type de manette choisi dans ES-DE (réglages des manettes) : mêmes symboles que ses icônes d'aide.
+    // Les boutons gardent leur place (A en bas, B à droite…) ; « inverser A et B » ne change que leur rôle.
+    // Xbox : dessins d'origine de la manette tactile d'ES-DE. Autres : make_overlay_variants.py.
+    const std::string& type {Settings::getInstance()->getString("InputControllerType")};
+    mBuiltType = type;
+    std::string faceSuffix;
+    std::string pillSuffix;
+    if (type == "ps123" || type == "ps4" || type == "ps5") {
+        faceSuffix = "_PS";
+        pillSuffix = type == "ps123" ? "_PS123" : (type == "ps4" ? "_PS4" : "_PS5");
+    }
+    else if (type == "switchpro") {
+        faceSuffix = "_switch";
+        pillSuffix = "_switch";
+    }
+    else if (type == "snes") {
+        faceSuffix = "_SNES";
+        pillSuffix = "_SNES";
+    }
+    else if (type == "xbox360") {
+        pillSuffix = "_XBOX360";
+    }
+    auto face = [&](const char* letter) { return "button_" + std::string(letter) + faceSuffix + ".svg"; };
+    auto pill = [&](const char* name) { return "button_" + std::string(name) + pillSuffix + ".svg"; };
     float k {1.0f};
     if (sizeName == "large")
         k = 1.25f;
@@ -121,7 +147,7 @@ void InputOverlay::createButtons()
     mDpadY = dpadCy;
     mDpadRadius = 1.75f * d;
 
-    auto add = [&](int id, Kind kind, const char* svg, float x, float y, float w, float h, float rotation) {
+    auto add = [&](int id, Kind kind, const std::string& svg, float x, float y, float w, float h, float rotation) {
         auto button = std::make_unique<Button>();
         button->id = id;
         button->kind = kind;
@@ -142,10 +168,10 @@ void InputOverlay::createButtons()
     };
 
     // Boutons de face, disposés comme sur une manette SDL : A en bas, B à droite, X à gauche, Y en haut.
-    add(SDL_CONTROLLER_BUTTON_A, Kind::Face, "button_a.svg", faceCx, faceCy + s, d, d, 0.0f);
-    add(SDL_CONTROLLER_BUTTON_B, Kind::Face, "button_b.svg", faceCx + s, faceCy, d, d, 0.0f);
-    add(SDL_CONTROLLER_BUTTON_X, Kind::Face, "button_x.svg", faceCx - s, faceCy, d, d, 0.0f);
-    add(SDL_CONTROLLER_BUTTON_Y, Kind::Face, "button_y.svg", faceCx, faceCy - s, d, d, 0.0f);
+    add(SDL_CONTROLLER_BUTTON_A, Kind::Face, face("a"), faceCx, faceCy + s, d, d, 0.0f);
+    add(SDL_CONTROLLER_BUTTON_B, Kind::Face, face("b"), faceCx + s, faceCy, d, d, 0.0f);
+    add(SDL_CONTROLLER_BUTTON_X, Kind::Face, face("x"), faceCx - s, faceCy, d, d, 0.0f);
+    add(SDL_CONTROLLER_BUTTON_Y, Kind::Face, face("y"), faceCx, faceCy - s, d, d, 0.0f);
 
     // Croix : une flèche tournée quatre fois. Le dessin d'ES-DE est le bouton GAUCHE : grande pointe vers le
     // centre de la croix (à droite), petit triangle vers la gauche (la direction).
@@ -180,13 +206,13 @@ void InputOverlay::createButtons()
     const float sh {sw * 38.0f / 52.0f};
     if (portrait) {
         const float sy {H - insB - m - sh * 0.5f};
-        add(SDL_CONTROLLER_BUTTON_BACK, Kind::Pill, "button_back.svg", W * 0.5f - sw * 0.65f, sy, sw, sh, 0.0f);
-        add(SDL_CONTROLLER_BUTTON_START, Kind::Pill, "button_start.svg", W * 0.5f + sw * 0.65f, sy, sw, sh, 0.0f);
+        add(SDL_CONTROLLER_BUTTON_BACK, Kind::Pill, pill("back"), W * 0.5f - sw * 0.65f, sy, sw, sh, 0.0f);
+        add(SDL_CONTROLLER_BUTTON_START, Kind::Pill, pill("start"), W * 0.5f + sw * 0.65f, sy, sw, sh, 0.0f);
     }
     else {
         const float sy {std::max(shoulderY, triggerY) + ph * 0.5f + m * 0.6f + sh * 0.5f};
-        add(SDL_CONTROLLER_BUTTON_BACK, Kind::Pill, "button_back.svg", lx, sy, sw, sh, 0.0f);
-        add(SDL_CONTROLLER_BUTTON_START, Kind::Pill, "button_start.svg", rx, sy, sw, sh, 0.0f);
+        add(SDL_CONTROLLER_BUTTON_BACK, Kind::Pill, pill("back"), lx, sy, sw, sh, 0.0f);
+        add(SDL_CONTROLLER_BUTTON_START, Kind::Pill, pill("start"), rx, sy, sw, sh, 0.0f);
     }
 
     mTimer = 0;
@@ -307,7 +333,8 @@ void InputOverlay::update(int deltaTime)
 {
     // Rotation de l'écran ou changement de taille : on replace tout.
     if (Renderer::getScreenWidth() != mScreenWidth || Renderer::getScreenHeight() != mScreenHeight ||
-        mBuiltSize != Settings::getInstance()->getString("InputTouchOverlaySize")) {
+        mBuiltSize != Settings::getInstance()->getString("InputTouchOverlaySize") ||
+        mBuiltType != Settings::getInstance()->getString("InputControllerType")) {
         createButtons();
         return;
     }

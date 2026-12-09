@@ -45,6 +45,7 @@ private:
     float mScreenWidth {0.0f};
     float mScreenHeight {0.0f};
     std::string mBuiltSize;
+    std::string mBuiltType;
     float mDiameter {0.0f};
     float mDpadX {0.0f};
     float mDpadY {0.0f};
