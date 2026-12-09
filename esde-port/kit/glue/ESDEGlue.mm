@@ -137,30 +137,19 @@ static void applySafeArea()
     // ES-DE reste dans l'orientation où il a été ouvert : sa mise en page est calculée à l'ouverture.
     SDL_SetHint(SDL_HINT_ORIENTATIONS, landscape ? "LandscapeLeft LandscapeRight" : "Portrait");
 
-    // Les réglages d'ES-DE (résolution, décalage) sont dans l'unité de l'écran vu par SDL : on la mesure au
-    // lieu de la supposer (points ou pixels), dans la même orientation.
-    if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0)
-        return;
-    SDL_DisplayMode mode {};
-    const bool haveMode {SDL_GetDesktopDisplayMode(0, &mode) == 0 && mode.w > 0 && mode.h > 0};
+    // ES-DE mesure l'écran en points sur iPhone (journal : « Display resolution: 956x440 »), comme UIKit.
     char note[256];
-    snprintf(note, sizeof(note), "Zone sûre : scène %.0fx%.0f, écran SDL %dx%d, marges g%.0f h%.0f d%.0f b%.0f\n",
-             size.width, size.height, mode.w, mode.h, insets.left, insets.top, insets.right, insets.bottom);
+    snprintf(note, sizeof(note), "Zone sûre : écran %.0fx%.0f points, marges g%.0f h%.0f d%.0f b%.0f\n",
+             size.width, size.height, insets.left, insets.top, insets.right, insets.bottom);
     crashWrite(note);
-    if (!haveMode || (mode.w > mode.h) != landscape) {
-        crashWrite("Zone sûre non appliquée (orientation de l'écran SDL différente)\n");
-        SDL_QuitSubSystem(SDL_INIT_VIDEO);
-        return;
-    }
-    const CGFloat scale {static_cast<CGFloat>(mode.w) / size.width};
-    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    const CGFloat scale {1.0};
 
     // Même marge à gauche et à droite : le thème reste centré.
     const CGFloat side = MAX(insets.left, insets.right);
     insets.left = insets.right = side;
     const int width = static_cast<int>((size.width - insets.left - insets.right) * scale);
     const int height = static_cast<int>((size.height - insets.top - insets.bottom) * scale);
-    if (width <= 0 || height <= 0 || width > mode.w || height > mode.h)
+    if (width <= 0 || height <= 0)
         return;
     Settings* settings = Settings::getInstance();
     settings->setBool("FullscreenPadding", true);
@@ -190,6 +179,15 @@ static UIWindowScene* activeScene()
     return fallback;
 }
 
+/// Pixels par point de l'écran (3 sur iPhone 17 Pro Max). ES-DE s'en sert pour passer des points aux pixels ;
+/// la vue OpenGL d'ES-DE est mise à la même échelle (voir ci-dessous) : dessin net et calculs cohérents.
+extern "C" int retrova_esde_screen_scale(void)
+{
+    UIWindowScene* scene = activeScene();
+    const CGFloat scale = scene != nil ? scene.screen.scale : UIScreen.mainScreen.scale;
+    return scale >= 1.0 ? static_cast<int>(scale) : 1;
+}
+
 extern "C" void retrova_esde_attach_window(void* handle)
 {
     UIWindow* window = (__bridge UIWindow*)handle;
@@ -199,6 +197,16 @@ extern "C" void retrova_esde_attach_window(void* handle)
         window.windowScene = scene;
     window.windowLevel = UIWindowLevelNormal + 10;
     [window makeKeyAndVisible];
+    // La fenêtre d'ES-DE est créée hors de la scène : SDL n'a pas pu lire l'échelle de l'écran et la vue
+    // OpenGL peut être restée à 1 pixel par point. On la remet à l'échelle de l'écran (SDL recrée alors son
+    // tampon d'image à la bonne taille).
+    UIView* view = window.rootViewController.view;
+    const CGFloat scale = retrova_esde_screen_scale();
+    if (view != nil && view.contentScaleFactor != scale) {
+        view.contentScaleFactor = scale;
+        [view setNeedsLayout];
+        [view layoutIfNeeded];
+    }
 }
 
 static void observe(NSNotificationName name, void (^block)(void))

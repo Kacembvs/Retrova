@@ -90,4 +90,11 @@ patch("es-app/src/FileData.cpp",
       "#elif defined(__IOS__)\n"
       "    emulator = std::make_pair(std::string(\"Retrova\"), FileData::findEmulatorResult::FOUND_FILE);\n"
       "#else\n    emulator = findEmulator(command, false);\n#endif\n")
+# 10. Échelle de l'écran : ES-DE la lit avant que sa vue OpenGL existe (SDL répond alors 1). Rétrova la donne
+#     (3 sur iPhone 17 Pro Max) et met la vue à la même échelle : dessin net, zone sûre au bon endroit.
+patch("es-core/src/renderers/Renderer.cpp", '#include "renderers/Renderer.h"\n',
+      '#include "renderers/Renderer.h"\n\n#if defined(__IOS__)\nextern "C" int retrova_esde_screen_scale(void);\n#endif\n')
+patch("es-core/src/renderers/Renderer.cpp",
+      "#if defined(__IOS__)\n    SDL_GetWindowSizeInPixels(mSDLWindow, &width, nullptr);\n#else",
+      "#if defined(__IOS__)\n    width = mWindowWidth * retrova_esde_screen_scale();\n#else")
 print("patch_esde : ES-DE adapté pour Rétrova")
