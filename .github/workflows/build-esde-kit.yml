@@ -54,6 +54,7 @@ jobs:
             echo "::group::$lib"
             bash esde-port/deps/build.sh $lib > "build-$lib.log" 2>&1 || { tail -n 80 "build-$lib.log"; exit 1; }
             tail -n 5 "build-$lib.log"
+            if [ "$lib" = icu ]; then grep -E "ICU :|icudt76l.dat" "build-$lib.log" || true; fi
             echo "::endgroup::"
           done
 

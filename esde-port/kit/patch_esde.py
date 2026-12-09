@@ -122,19 +122,31 @@ patch("es-app/src/guis/GuiMenu.cpp",
       "        SDL_PushEvent(&quit);\n"
       "    });\n"
       "#endif\n")
-# 14. Jeu resté dans iCloud (lien vers un fichier pas encore téléchargé) : petit nuage après le nom dans la liste,
-#     comme les autres repères d'ES-DE (étoile des favoris, dossiers). Rétrova le télécharge au lancement.
-patch("es-app/src/views/GamelistBase.cpp",
-      "                if (isCollection && mSystemNameSuffix)\n"
-      "                    nameSuffixFunc(it, name);\n\n"
-      "                textListEntry.name = name;\n",
-      "                if (isCollection && mSystemNameSuffix)\n"
-      "                    nameSuffixFunc(it, name);\n\n"
-      "#if defined(__IOS__)\n"
-      "                if (indicators != \"none\" && (*it)->getType() == GAME &&\n"
-      "                    Utils::FileSystem::isSymlink((*it)->getPath()) &&\n"
-      "                    !Utils::FileSystem::exists((*it)->getPath()))\n"
-      "                    name.append(\"  \").append(\"\\uf0ed\");\n"
-      "#endif\n"
-      "                textListEntry.name = name;\n")
+# 14. Jeu resté dans iCloud : badge « cloud », à côté des autres badges d'ES-DE (favori, manuel…), placé et coloré
+#     par le thème (slots « all »). Rétrova dit quels jeux sont restés dans iCloud. La liste des noms ne change pas.
+patch("es-core/src/components/BadgeComponent.cpp", '#define SLOT_MANUAL "manual"\n',
+      '#define SLOT_MANUAL "manual"\n#define SLOT_CLOUD "cloud"\n')
+patch("es-core/src/components/BadgeComponent.cpp",
+      "SLOT_BROKEN, SLOT_CONTROLLER, SLOT_ALTEMULATOR, SLOT_MANUAL}}",
+      "SLOT_BROKEN, SLOT_CONTROLLER, SLOT_ALTEMULATOR, SLOT_MANUAL, SLOT_CLOUD}}")
+patch("es-core/src/components/BadgeComponent.cpp",
+      '    mBadgeIcons[SLOT_MANUAL] = ":/graphics/badge_manual.svg";\n',
+      '    mBadgeIcons[SLOT_MANUAL] = ":/graphics/badge_manual.svg";\n'
+      '    mBadgeIcons[SLOT_CLOUD] = ":/graphics/badge_cloud.svg";\n')
+patch("es-app/src/views/GamelistView.cpp", '#include "views/GamelistView.h"\n',
+      '#include "views/GamelistView.h"\n\nextern "C" int retrova_esde_is_cloud(const char* path);\n')
+patch("es-app/src/views/GamelistView.cpp",
+      "                else if (badge == \"manual\") {\n"
+      "                    if (file->getManualPath() != \"\")\n"
+      "                        badgeSlots.emplace_back(badgeInfo);\n"
+      "                }\n",
+      "                else if (badge == \"manual\") {\n"
+      "                    if (file->getManualPath() != \"\")\n"
+      "                        badgeSlots.emplace_back(badgeInfo);\n"
+      "                }\n"
+      "                else if (badge == \"cloud\") {\n"
+      "                    if (file->getType() == GAME &&\n"
+      "                        retrova_esde_is_cloud(file->getPath().c_str()))\n"
+      "                        badgeSlots.emplace_back(badgeInfo);\n"
+      "                }\n")
 print("patch_esde : ES-DE adapté pour Rétrova")

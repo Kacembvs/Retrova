@@ -16,11 +16,16 @@ struct RetrovaApp: App {
 
     var body: some Scene {
         WindowGroup {
-            LibraryView(library: library)
-                .environmentObject(library)
-                .environmentObject(gamepads)
-                .preferredColorScheme(.dark)
-                .tint(theme == "linear" || theme.hasPrefix("esde:") ? LinearPalette.named(linearScheme).primary : DS.Palette.accent)
+            ZStack {
+                LibraryView(library: library)
+                    .environmentObject(library)
+                    .environmentObject(gamepads)
+                    .preferredColorScheme(.dark)
+                    .tint(theme == "linear" || theme.hasPrefix("esde:") ? LinearPalette.named(linearScheme).primary : DS.Palette.accent)
+                // Démarrage sur ES-DE : écran noir (comme le fond d'ES-DE) au lieu de l'interface de Rétrova, jusqu'à
+                // ce qu'ES-DE s'affiche par-dessus.
+                ESDEStartupCoverView()
+            }
         }
         .onChange(of: scenePhase) { phase in
             if phase == .active { library.refreshIfStale() }

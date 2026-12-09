@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Rétrova : badge « jeu resté dans iCloud » pour le thème Linear, dans le style de ses badges (MIT). -->
+<svg style="isolation:isolate" viewBox="0 0 20 20" width="20pt" height="20pt" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="10" cy="10" r="10" fill="rgb(17,17,17)"/>
+  <path d="M 6.118 14.000 A 2.240 2.240 0 0 1 3.878 11.760 A 2.240 2.240 0 0 1 6.146 9.520 A 3.584 3.584 0 0 1 13.069 8.739 A 2.688 2.688 0 0 1 16.534 11.312 A 2.688 2.688 0 0 1 13.846 14.000 Z" style="fill: rgb(153, 153, 153);"/>
+  <path d="M 9.484 8.400 L 10.816 8.400 L 10.816 11.508 L 12.074 11.508 L 10.150 13.876 L 8.226 11.508 L 9.484 11.508 Z" style="fill: rgb(17, 17, 17);"/>
+</svg>

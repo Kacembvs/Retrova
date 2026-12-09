@@ -5,6 +5,7 @@
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_system.h>
 #include <string>
+#include <unordered_set>
 #include "utils/PlatformUtilIOS.h"
 #include "Settings.h"
 #include "resources/ResourceManager.h"
@@ -105,6 +106,35 @@ extern "C" int retrova_esde_launch_game(const char* path, const char* system)
 // --- Dossier des jeux : construit par Rétrova (dossier local + dossiers liés iCloud) ----------------------
 
 static std::string sROMDirectory;
+static std::unordered_set<std::string> sCloudGames;
+
+/// Jeux restés dans iCloud (chemins vus par ES-DE, un par ligne) : badge « cloud ».
+extern "C" __attribute__((visibility("default"))) void retrova_esde_set_cloud_games(const char* list)
+{
+    sCloudGames.clear();
+    if (list == nullptr)
+        return;
+    std::string all {list};
+    size_t start {0};
+    while (start < all.size()) {
+        size_t end {all.find('\n', start)};
+        if (end == std::string::npos)
+            end = all.size();
+        if (end > start)
+            sCloudGames.insert(all.substr(start, end - start));
+        start = end + 1;
+    }
+}
+
+extern "C" int retrova_esde_is_cloud(const char* path)
+{
+    if (path == nullptr || sCloudGames.empty())
+        return 0;
+    std::string p {path};
+    if (p.rfind("/private/", 0) == 0)
+        p.erase(0, 8);
+    return sCloudGames.count(p) != 0 ? 1 : 0;
+}
 static bool sFullscreen = false;
 static std::string sDevID, sDevPassword, sUser, sPassword;
 

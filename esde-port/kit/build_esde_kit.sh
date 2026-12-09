@@ -73,6 +73,20 @@ for po in esde/locale/po/*.po; do
 done
 mkdir -p "$R/themes"
 cp -R esde/themes/linear-es-de "$R/themes/"
+# Badge « jeu resté dans iCloud » (Rétrova) : style des badges d'ES-DE par défaut, et style de Linear pour Linear.
+cp "$K/assets/badge_cloud.svg" "$R/graphics/badge_cloud.svg"
+cp "$K/assets/badge-cloud.svg" "$R/themes/linear-es-de/assets/badges/badge-cloud.svg"
+python3 - "$R/themes/linear-es-de/theme.xml" <<'PY'
+import sys
+p = sys.argv[1]
+s = open(p).read()
+a = '<customBadgeIcon badge="manual">./assets/badges/badge-manual.svg</customBadgeIcon>\n'
+assert s.count(a) == 1, "Linear : ligne du badge manuel introuvable"
+i = s.index(a)
+indent = s[s.rindex("\n", 0, i) + 1:i]
+s = s.replace(a, a + indent + '<customBadgeIcon badge="cloud">./assets/badges/badge-cloud.svg</customBadgeIcon>\n')
+open(p, "w").write(s)
+PY
 cp esde/LICENSE "$K2/LICENSE-ES-DE.txt"
 
 rm -rf Vendor/ESDEKit.framework Vendor/ESDELibs.framework

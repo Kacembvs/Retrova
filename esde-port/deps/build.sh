@@ -89,7 +89,7 @@ icu)
       grep -E '^brkitr/.*\.dict$' "$W/icu-items.txt"
     } > "$W/icu-remove.txt"
     echo "ICU : $(wc -l < "$W/icu-items.txt") éléments, $(wc -l < "$W/icu-remove.txt") retirés"
-    "$W/host/bin/icupkg" -r "@$W/icu-remove.txt" "$DAT" "$W/icudt-small.dat"
+    "$W/host/bin/icupkg" -r "$W/icu-remove.txt" "$DAT" "$W/icudt-small.dat"
     mv "$W/icudt-small.dat" "$DAT"
   ) || echo "ICU : réduction impossible, données complètes gardées"
   ls -l "$DAT"

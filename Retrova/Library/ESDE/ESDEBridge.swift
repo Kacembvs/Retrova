@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import UIKit
 
 /// Le vrai ES-DE (moteur d'origine, MIT) dans Rétrova : ESDEKit.framework, chargé seulement quand on l'ouvre.
@@ -45,13 +46,17 @@ enum ESDEBridge {
 
     static func open() {
         guard !running else { return }
-        guard let url = frameworkURL else { log("ESDEKit.framework absent de l'appli"); return }
+        func fail(_ message: String) {
+            log(message)
+            MainActor.assumeIsolated { ESDEStartupCover.shared.hide() }
+        }
+        guard let url = frameworkURL else { fail("ESDEKit.framework absent de l'appli"); return }
         guard let handle = dlopen(url.path, RTLD_NOW) else {
-            log("Chargement impossible : " + String(cString: dlerror()))
+            fail("Chargement impossible : " + String(cString: dlerror()))
             return
         }
         guard let symbol = dlsym(handle, "retrova_esde_run") else {
-            log("retrova_esde_run introuvable")
+            fail("retrova_esde_run introuvable")
             return
         }
         let run = unsafeBitCast(symbol, to: Run.self)
@@ -83,6 +88,11 @@ enum ESDEBridge {
         if let setROMs = dlsym(handle, "retrova_esde_set_rom_directory") {
             romRoot.path.withCString { unsafeBitCast(setROMs, to: SetText.self)($0) }
         }
+        // Jeux restés dans iCloud : badge « cloud » dans ES-DE. Rétrova le sait déjà (sa bibliothèque).
+        if let setCloud = dlsym(handle, "retrova_esde_set_cloud_games") {
+            let list = MainActor.assumeIsolated { cloudLinkPaths() }.joined(separator: "\n")
+            list.withCString { unsafeBitCast(setCloud, to: SetText.self)($0) }
+        }
         running = true
         MainActor.assumeIsolated {
             MenuTouchController.shared.handOver(true)
@@ -106,6 +116,7 @@ enum ESDEBridge {
                 MainActor.assumeIsolated {
                     MenuTouchController.shared.handOver(false)
                     Screensaver.shared.wake()
+                    ESDEStartupCover.shared.hide()
                 }
                 followDeviceOrientation()
             }
@@ -131,11 +142,16 @@ enum ESDEBridge {
             defaults.set(false, forKey: pendingKey)
             startupNotice = "ES-DE s'est fermé au dernier démarrage : Rétrova s'ouvre sur son interface. Menu › Ouvrir ES-DE pour réessayer."
             log("Démarrage sur ES-DE annulé : la dernière ouverture s'est mal terminée")
+            ESDEStartupCover.shared.hide()
             return
         }
-        guard defaults.object(forKey: startupKey) as? Bool ?? true else { return }
-        // Laisse Rétrova finir de s'afficher (bibliothèque, sources liées) avant d'ouvrir ES-DE.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { open() }
+        guard defaults.object(forKey: startupKey) as? Bool ?? true else {
+            ESDEStartupCover.shared.hide()
+            return
+        }
+        // Laisse Rétrova finir de s'afficher (bibliothèque, sources liées) avant d'ouvrir ES-DE ; l'écran reste
+        // noir en attendant.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { open() }
     }
 
     /// Fait pivoter l'écran en paysage (si besoin) et appelle `then` une fois la rotation finie.
@@ -305,6 +321,30 @@ enum ESDEBridge {
         }
     }
 
+    /// Chemins (vus par ES-DE) des jeux que la bibliothèque de Rétrova marque « dans le nuage » : le lien direct
+    /// du jeu, ou le lien de son dossier suivi du reste du chemin.
+    @MainActor
+    private static func cloudLinkPaths() -> [String] {
+        guard let games = router?.library.games else { return [] }
+        var linkFor: [String: String] = [:]
+        for (link, target) in linkTargets { linkFor[normalized(target.path)] = link }
+        var paths: [String] = []
+        for game in games where game.inCloud {
+            var probe = normalized(game.url.path)
+            var rest: [String] = []
+            while probe.count > 1 {
+                if let link = linkFor[probe] {
+                    paths.append(rest.reversed().reduce(link) { $0 + "/" + $1 })
+                    break
+                }
+                rest.append((probe as NSString).lastPathComponent)
+                probe = (probe as NSString).deletingLastPathComponent
+            }
+        }
+        log("Jeux dans iCloud signalés à ES-DE : \(paths.count)")
+        return paths
+    }
+
     /// Même chemin écrit avec ou sans « /private » au début
     private static func normalized(_ path: String) -> String {
         let p = (path as NSString).standardizingPath
@@ -360,4 +400,37 @@ private let esdeLauncher: ESDEBridge.Launcher = { path, system in
     let file = path.map { String(cString: $0) } ?? ""
     let name = system.map { String(cString: $0) } ?? ""
     MainActor.assumeIsolated { ESDEBridge.launch(path: file, system: name) }
+}
+
+/// Écran noir du démarrage sur ES-DE : Rétrova ne se montre pas avant ES-DE.
+@MainActor
+final class ESDEStartupCover: ObservableObject {
+    static let shared = ESDEStartupCover()
+    @Published var visible: Bool
+
+    private init() {
+        let defaults = UserDefaults.standard
+        visible = ESDEBridge.available
+            && (defaults.object(forKey: ESDEBridge.startupKey) as? Bool ?? true)
+            && !defaults.bool(forKey: "retrova.esde.startupPending")
+        // Sécurité : jamais plus de 20 s d'écran noir, même si ES-DE ne s'ouvre pas.
+        if visible {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20) { [weak self] in self?.hide() }
+        }
+    }
+
+    func hide() {
+        guard visible else { return }
+        withAnimation(.easeOut(duration: 0.2)) { visible = false }
+    }
+}
+
+struct ESDEStartupCoverView: View {
+    @ObservedObject private var cover = ESDEStartupCover.shared
+
+    var body: some View {
+        if cover.visible {
+            Color.black.ignoresSafeArea().allowsHitTesting(true)
+        }
+    }
 }
