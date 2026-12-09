@@ -134,8 +134,11 @@ static void applySafeArea()
         return;
     const bool landscape {size.width > size.height};
 
-    // ES-DE reste dans l'orientation où il a été ouvert : sa mise en page est calculée à l'ouverture.
-    SDL_SetHint(SDL_HINT_ORIENTATIONS, landscape ? "LandscapeLeft LandscapeRight" : "Portrait");
+    // ES-DE est toujours en paysage (comme sur Android) ; Rétrova a déjà fait pivoter l'écran avant de l'ouvrir.
+    // Sa mise en page étant calculée à l'ouverture, il ne pivote plus ensuite.
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+    if (!landscape)
+        crashWrite("Attention : écran encore en portrait à l'ouverture d'ES-DE\n");
 
     // ES-DE mesure l'écran en points sur iPhone (journal : « Display resolution: 956x440 »), comme UIKit.
     char note[256];

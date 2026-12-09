@@ -56,12 +56,48 @@ enum ESDEBridge {
         log("Ouverture d'ES-DE")
         // Lancé par la boucle principale elle-même (et non par la file principale de GCD) : pendant qu'ES-DE
         // tourne, Rétrova continue de recevoir ses tâches de fond. Le menu de Rétrova se referme d'abord.
-        RunLoop.main.perform {
-            let result = run()
-            log("ES-DE refermé (code \(result))")
-            running = false
-            MainActor.assumeIsolated { MenuTouchController.shared.handOver(false) }
+        // ES-DE s'ouvre toujours en paysage, comme sur Android : on fait d'abord pivoter Rétrova, puis ES-DE
+        // mesure l'écran et sa zone sûre dans cette orientation.
+        turnToLandscape {
+            RunLoop.main.perform {
+                let result = run()
+                log("ES-DE refermé (code \(result))")
+                running = false
+                MainActor.assumeIsolated { MenuTouchController.shared.handOver(false) }
+                followDeviceOrientation()
+            }
         }
+    }
+
+    /// Après ES-DE, Rétrova reprend l'orientation dans laquelle le téléphone est tenu.
+    private static func followDeviceOrientation() {
+        guard UIDevice.current.orientation.isPortrait,
+              let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+                .first(where: { $0.activationState == .foregroundActive }) else { return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in }
+    }
+
+    /// Fait pivoter l'écran en paysage (si besoin) et appelle `then` une fois la rotation finie.
+    private static func turnToLandscape(then: @escaping () -> Void) {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive }
+        guard let scene, !scene.interfaceOrientation.isLandscape else { then(); return }
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { error in
+            log("Passage en paysage refusé : \(error.localizedDescription)")
+        }
+        var tries = 0
+        func check() {
+            tries += 1
+            let done = scene.interfaceOrientation.isLandscape
+                && scene.coordinateSpace.bounds.width > scene.coordinateSpace.bounds.height
+            if done || tries >= 30 {
+                // Laisse UIKit finir la mise en page (marges de sécurité à jour) avant d'ouvrir ES-DE.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: then)
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: check)
+            }
+        }
+        check()
     }
 
     // MARK: Jeux lancés depuis ES-DE
