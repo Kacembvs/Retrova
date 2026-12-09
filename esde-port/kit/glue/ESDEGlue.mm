@@ -6,6 +6,12 @@
 #include <SDL2/SDL_system.h>
 #include <string>
 #include "utils/PlatformUtilIOS.h"
+#include <execinfo.h>
+#include <exception>
+#include <fcntl.h>
+#include <signal.h>
+#include <string.h>
+#include <unistd.h>
 
 int esde_main(int argc, char* argv[]);
 
@@ -126,6 +132,114 @@ static void observe(NSNotificationName name, void (^block)(void))
     [sObservers addObject:token];
 }
 
+// --- Diagnostic : si ES-DE plante, la cause est écrite dans Documents/logs/esde_crash.txt ---------------------
+// Actif seulement pendant qu'ES-DE tourne ; les gestionnaires de Rétrova sont remis ensuite.
+
+static int sCrashFD = -1;
+static const int kSignals[] = {SIGSEGV, SIGBUS, SIGABRT, SIGILL, SIGFPE, SIGTRAP};
+static struct sigaction sPreviousActions[6];
+static NSUncaughtExceptionHandler* sPreviousExceptionHandler = nullptr;
+static std::terminate_handler sPreviousTerminate = nullptr;
+
+static void crashWrite(const char* text)
+{
+    if (sCrashFD >= 0 && text != nullptr)
+        write(sCrashFD, text, strlen(text));
+}
+
+static void crashBacktrace()
+{
+    void* frames[64];
+    const int count = backtrace(frames, 64);
+    crashWrite("Pile d'appels :\n");
+    if (sCrashFD >= 0)
+        backtrace_symbols_fd(frames, count, sCrashFD);
+}
+
+static void crashSignal(int signal)
+{
+    crashWrite("\nES-DE s'est arrêté : signal ");
+    crashWrite(strsignal(signal));
+    crashWrite("\n");
+    crashBacktrace();
+    // Le plantage suit son cours normal (rapport d'iOS compris).
+    for (size_t i = 0; i < sizeof(kSignals) / sizeof(kSignals[0]); i++)
+        sigaction(kSignals[i], &sPreviousActions[i], nullptr);
+    raise(signal);
+}
+
+static void crashException(NSException* exception)
+{
+    crashWrite("\nES-DE s'est arrêté : exception Objective-C ");
+    crashWrite(exception.name.UTF8String);
+    crashWrite("\nRaison : ");
+    crashWrite(exception.reason.UTF8String);
+    crashWrite("\n");
+    crashWrite([exception.callStackSymbols componentsJoinedByString:@"\n"].UTF8String);
+    crashWrite("\n");
+    if (sPreviousExceptionHandler != nullptr)
+        sPreviousExceptionHandler(exception);
+}
+
+static void crashTerminate()
+{
+    crashWrite("\nES-DE s'est arrêté : exception C++");
+    try {
+        if (std::current_exception())
+            std::rethrow_exception(std::current_exception());
+    }
+    catch (const std::exception& e) {
+        crashWrite(" : ");
+        crashWrite(e.what());
+    }
+    catch (...) {
+    }
+    crashWrite("\n");
+    crashBacktrace();
+    if (sPreviousTerminate != nullptr)
+        sPreviousTerminate();
+    abort();
+}
+
+static void crashWatchStart()
+{
+    NSString* docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
+    NSString* dir = [docs stringByAppendingPathComponent:@"logs"];
+    [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+    NSString* path = [dir stringByAppendingPathComponent:@"esde_crash.txt"];
+    sCrashFD = open(path.fileSystemRepresentation, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    crashWrite("ES-DE ouvert ; aucun plantage tant que rien n'est écrit ci-dessous.\n");
+    for (size_t i = 0; i < sizeof(kSignals) / sizeof(kSignals[0]); i++) {
+        struct sigaction action {};
+        action.sa_handler = crashSignal;
+        sigemptyset(&action.sa_mask);
+        sigaction(kSignals[i], &action, &sPreviousActions[i]);
+    }
+    sPreviousExceptionHandler = NSGetUncaughtExceptionHandler();
+    NSSetUncaughtExceptionHandler(crashException);
+    sPreviousTerminate = std::set_terminate(crashTerminate);
+}
+
+static void crashWatchStop()
+{
+    for (size_t i = 0; i < sizeof(kSignals) / sizeof(kSignals[0]); i++)
+        sigaction(kSignals[i], &sPreviousActions[i], nullptr);
+    NSSetUncaughtExceptionHandler(sPreviousExceptionHandler);
+    std::set_terminate(sPreviousTerminate);
+    crashWrite("ES-DE refermé normalement.\n");
+    if (sCrashFD >= 0) {
+        close(sCrashFD);
+        sCrashFD = -1;
+    }
+}
+
+// Sortie demandée par le code d'ES-DE (exit) : notée, au lieu d'une fermeture muette de Rétrova.
+static void exitNotice()
+{
+    crashWrite("\nES-DE a demandé la fermeture de l'application (exit).\n");
+    crashBacktrace();
+}
+
 extern "C" __attribute__((visibility("default"))) int retrova_esde_run(void)
 {
     if (sRunning)
@@ -149,6 +263,9 @@ extern "C" __attribute__((visibility("default"))) int retrova_esde_run(void)
         sPaused = false;
     });
 
+    crashWatchStart();
+    static bool exitHooked = false;
+    if (!exitHooked) { atexit(exitNotice); exitHooked = true; }
     SDL_SetMainReady();
     SDL_SetHint(SDL_HINT_IOS_HIDE_HOME_INDICATOR, "2");
     // Sons et vidéos d'ES-DE audibles même en mode silencieux, comme les vidéos de Rétrova.
@@ -156,6 +273,7 @@ extern "C" __attribute__((visibility("default"))) int retrova_esde_run(void)
     char name[] = "es-de";
     char* argv[] = {name, nullptr};
     int result = esde_main(1, argv);
+    crashWatchStop();
 
     for (id token in sObservers)
         [NSNotificationCenter.defaultCenter removeObserver:token];

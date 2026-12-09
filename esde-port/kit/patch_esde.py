@@ -49,4 +49,8 @@ patch("es-app/src/FileData.cpp",
       "#else\n"
       "returnValue = Utils::Platform::launchGameUnix(command, startDirectory, runInBackground);\n"
       "#endif\n")
+# 6. Journal d'ES-DE écrit ligne par ligne (comme pour RetroDECK) : si ES-DE s'arrête net, es_log.txt montre
+#    jusqu'où il est allé.
+patch("es-core/src/Log.cpp", "    #if defined(RETRODECK)\n        sFile.flush();\n    #endif\n",
+      "    #if defined(RETRODECK) || defined(__IOS__)\n        sFile.flush();\n    #endif\n")
 print("patch_esde : ES-DE adapté pour Rétrova")
