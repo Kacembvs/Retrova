@@ -498,6 +498,24 @@ final class GameMetadataStore: ObservableObject {
         revision += 1
     }
 
+    /// Écrit tout de suite, sur ce fil, les gamelist.xml modifiés : avant qu'ES-DE les lise
+    func flushNow() {
+        flushTask?.cancel()
+        let pending = dirty.compactMap { console in lists[console].map { (ESDE.gamelistURL(console), $0) } }
+        dirty.removeAll()
+        for (url, list) in pending { list.write(to: url) }
+    }
+
+    /// Relit les gamelist.xml et les médias depuis le disque : après ES-DE (scraper, fiches modifiées)
+    func reloadFromDisk() {
+        flushTask?.cancel()
+        dirty.removeAll()
+        cache.removeAll()
+        lists.removeAll()
+        media.removeAll()
+        revision += 1
+    }
+
     /// Efface toutes les fiches et tous les médias (Réglages › Scraper › Avancé)
     func removeAll() {
         flushTask?.cancel()

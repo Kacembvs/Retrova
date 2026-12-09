@@ -84,7 +84,7 @@ enum ESDEBridge {
         }
         // Dossier des jeux d'ES-DE : construit à partir de la bibliothèque de Rétrova (dossier local + dossiers
         // liés iCloud), sans rien copier.
-        let romRoot = buildROMRoot()
+        let romRoot = MainActor.assumeIsolated { buildROMRoot() }
         if let setROMs = dlsym(handle, "retrova_esde_set_rom_directory") {
             romRoot.path.withCString { unsafeBitCast(setROMs, to: SetText.self)($0) }
         }
@@ -117,6 +117,8 @@ enum ESDEBridge {
                     MenuTouchController.shared.handOver(false)
                     Screensaver.shared.wake()
                     ESDEStartupCover.shared.hide()
+                    // ES-DE a pu scraper ou modifier des fiches : Rétrova relit gamelist.xml et les médias.
+                    GameMetadataStore.shared.reloadFromDisk()
                 }
                 followDeviceOrientation()
             }
@@ -249,11 +251,12 @@ enum ESDEBridge {
     /// Lien créé pour ES-DE → vrai fichier de jeu (dans Rétrova ou dans iCloud)
     private static var linkTargets: [String: URL] = [:]
 
-    /// ES-DE ne lit qu'un seul dossier de jeux, avec un sous-dossier par console (psx, snes…). Rétrova, elle,
-    /// a ses jeux dans Documents/ROMs et dans des dossiers liés (iCloud…). On construit donc un dossier
-    /// (Application Support/ESDE-ROMs, invisible dans Fichiers) avec, pour chaque console, des liens vers
-    /// chaque jeu de toutes les sources. Rien n'est copié ; les jeux restés dans iCloud apparaissent aussi
-    /// (Rétrova les télécharge au lancement, comme depuis sa bibliothèque).
+    /// ES-DE ne lit qu'un seul dossier de jeux, avec un sous-dossier par console (psx, snes…). Il est construit
+    /// à partir de la BIBLIOTHÈQUE de Rétrova (Application Support/ESDE-ROMs, invisible dans Fichiers) : un lien par
+    /// jeu reconnu par Rétrova, au même chemin que dans ses gamelist.xml (« Sous-dossier/Jeu.chd »). ES-DE ne voit
+    /// donc que les jeux (rien d'autre des dossiers), avec les mêmes fiches et médias que Rétrova. Rien n'est copié ;
+    /// les jeux restés dans iCloud apparaissent aussi (Rétrova les télécharge au lancement).
+    @MainActor
     private static func buildROMRoot() -> URL {
         let fm = FileManager.default
         let root = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -262,62 +265,88 @@ enum ESDEBridge {
         try? fm.removeItem(at: root)
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)
         linkTargets = [:]
+        guard let library = router?.library else {
+            log("Bibliothèque de Rétrova pas encore prête : dossier des jeux vide")
+            return root
+        }
+        removeImportedGamelistsOnce()
+        // Fiches de Rétrova écrites avant qu'ES-DE les lise
+        GameMetadataStore.shared.flushNow()
         var linked = 0
-        for console in Console.allCases {
-            var folders: [URL] = []
-            var files: [URL] = []
-            var isDir: ObjCBool = false
-            if fm.fileExists(atPath: console.gamesDir.path, isDirectory: &isDir), isDir.boolValue {
-                folders.append(console.gamesDir)
-            }
-            for source in LinkedFolders.sources {
-                if source.isFile {
-                    if source.console == console { files.append(source.url) }
-                    continue
-                }
-                for (found, url) in LinkedFolders.consoleFolders(in: source) where found == console {
-                    folders.append(url)
-                }
-            }
-            for folder in folders {
-                let items = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-                files += items
-                importGamelist(from: folder, system: console.folderName)
-            }
-            guard !files.isEmpty else { continue }
+        for (console, games) in Dictionary(grouping: library.games, by: \.console) {
             let dir = root.appendingPathComponent(console.folderName, isDirectory: true)
-            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-            for item in files {
-                // Fichier encore dans iCloud (« .Jeu.chd.icloud ») : lien sous son vrai nom.
-                let target = CloudFile.realURL(item)
-                let name = target.lastPathComponent
-                guard !name.hasPrefix("."), !LinkedFolders.isIgnoredFolder(name),
-                      name.lowercased() != "gamelist.xml" else { continue }
-                let link = dir.appendingPathComponent(name)
+            for game in games {
+                let link = dir.appendingPathComponent(ESDE.relativePath(game))
+                try? fm.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
                 guard !fm.fileExists(atPath: link.path),
                       (try? fm.destinationOfSymbolicLink(atPath: link.path)) == nil else { continue }
-                if (try? fm.createSymbolicLink(at: link, withDestinationURL: target)) != nil {
-                    linkTargets[normalized(link.path)] = target
+                if (try? fm.createSymbolicLink(at: link, withDestinationURL: CloudFile.realURL(game.url))) != nil {
+                    linkTargets[normalized(link.path)] = game.url
                     linked += 1
                 }
             }
+            writeRetrovaNames(console: console, games: games)
         }
-        log("Dossier des jeux pour ES-DE : \(linked) entrées (\(LinkedFolders.sources.count) source(s) liée(s))")
+        // Rétrova relira les gamelist.xml (noms ajoutés ci-dessus) au lieu de garder ses copies en mémoire.
+        GameMetadataStore.shared.reloadFromDisk()
+        log("Dossier des jeux pour ES-DE : \(linked) jeux de la bibliothèque de Rétrova")
         return root
     }
 
-    /// gamelist.xml rangé avec les jeux (dans un dossier iCloud, par exemple) : ES-DE ne lit que
-    /// Documents/gamelists/<console>/gamelist.xml. On le reprend s'il n'y en a pas encore (rien n'est écrasé ;
-    /// le fichier d'origine reste en place).
-    private static func importGamelist(from folder: URL, system: String) {
+    /// Noms de Rétrova dans gamelist.xml (le même fichier pour Rétrova et ES-DE), seulement là où il n'y a encore
+    /// rien : un jeu dont le nom de fichier n'est pas son titre (« 0101 Sonic », « aof.zip »…), et un dossier qui ne
+    /// contient qu'un jeu (« 101/ », « # ART OF FIGHTING #/ ») : il prend le nom du jeu et le lance directement
+    /// (lien de dossier d'ES-DE). Un nom déjà présent (scrapé dans ES-DE ou Rétrova) n'est jamais remplacé.
+    private static func writeRetrovaNames(console: Console, games: [Game]) {
+        let url = ESDE.gamelistURL(console)
+        var list = Gamelist.read(url)
+        var changed = false
+        var byPath: [String: Game] = [:]
+        var perFolder: [String: [String]] = [:]
+        for game in games {
+            let relative = ESDE.relativePath(game)
+            byPath[relative] = game
+            if let slash = relative.firstIndex(of: "/") {
+                perFolder[String(relative[..<slash]), default: []].append(relative)
+            }
+        }
+        for (relative, game) in byPath where list.index[relative] == nil {
+            let stem = ((relative as NSString).lastPathComponent as NSString).deletingPathExtension
+            guard !game.title.isEmpty, game.title != stem else { continue }
+            list.entries.append(GamelistEntry(tag: "game", fields: [
+                .init(name: "path", value: "./" + relative), .init(name: "name", value: game.title)]))
+            changed = true
+        }
+        let folders = Set(list.entries.filter { $0.tag == "folder" }.compactMap(\.path))
+        for (folder, paths) in perFolder where paths.count == 1 && !folders.contains(folder) {
+            guard let game = byPath[paths[0]], !game.title.isEmpty else { continue }
+            list.entries.append(GamelistEntry(tag: "folder", fields: [
+                .init(name: "path", value: "./" + folder), .init(name: "name", value: game.title),
+                .init(name: "folderlink", value: String(paths[0].dropFirst(folder.count + 1)))]))
+            changed = true
+        }
+        if changed {
+            list.reindex()
+            list.write(to: url)
+        }
+    }
+
+    /// Le build 205 recopiait les gamelist.xml rangés avec les jeux (EasyRoms : noms en chinois). Une fois : ceux
+    /// qui sont restés identiques à l'original (jamais modifiés par ES-DE ni Rétrova) sont retirés.
+    private static func removeImportedGamelistsOnce() {
+        let key = "retrova.esde.importedGamelistsRemoved"
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: key) else { return }
+        defaults.set(true, forKey: key)
         let fm = FileManager.default
-        let source = folder.appendingPathComponent("gamelist.xml")
-        let dir = Storage.documents.appendingPathComponent("gamelists/\(system)", isDirectory: true)
-        let target = dir.appendingPathComponent("gamelist.xml")
-        guard fm.fileExists(atPath: source.path), !fm.fileExists(atPath: target.path) else { return }
-        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        if (try? fm.copyItem(at: source, to: target)) != nil {
-            log("gamelist.xml repris pour \(system)")
+        for source in LinkedFolders.sources where !source.isFile {
+            for (console, folder) in LinkedFolders.consoleFolders(in: source) {
+                let original = folder.appendingPathComponent("gamelist.xml")
+                let copy = ESDE.gamelistURL(console)
+                guard let a = try? Data(contentsOf: original), let b = try? Data(contentsOf: copy), a == b else { continue }
+                try? fm.removeItem(at: copy)
+                log("gamelist.xml recopié retiré pour \(console.folderName) (noms d'EasyRoms)")
+            }
         }
     }
 

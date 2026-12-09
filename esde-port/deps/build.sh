@@ -82,14 +82,23 @@ icu)
   DAT="$W/icu/source/data/in/icudt76l.dat"
   ls -l "$DAT"
   ( export DYLD_LIBRARY_PATH="$W/host/lib"
-    "$W/host/bin/icupkg" -l "$DAT" | tr -d '\r' > "$W/icu-items.txt"
+    PKG="$W/host/bin/icupkg"
+    "$PKG" -l "$DAT" | tr -d '\r' > "$W/icu-items.txt"
     { grep -E '^(coll|curr|lang|region|zone|unit|rbnf|translit)/' "$W/icu-items.txt"
       grep -E '^[a-z]{2,3}(_[A-Za-z0-9]+)*\.res$' "$W/icu-items.txt" | grep -Ev '^(en|en_US)\.res$'
       grep -E '\.cnv$' "$W/icu-items.txt"
       grep -E '^brkitr/.*\.dict$' "$W/icu-items.txt"
     } > "$W/icu-remove.txt"
-    echo "ICU : $(wc -l < "$W/icu-items.txt") éléments, $(wc -l < "$W/icu-remove.txt") retirés"
-    "$W/host/bin/icupkg" -r "$W/icu-remove.txt" "$DAT" "$W/icudt-small.dat"
+    echo "ICU : $(wc -l < "$W/icu-items.txt") éléments, $(wc -l < "$W/icu-remove.txt") à retirer ; exemples :"
+    head -3 "$W/icu-items.txt" | sed 's/^/ICU :   /'
+    cp "$DAT" "$W/icudt-small.dat"
+    if ! "$PKG" -r "$W/icu-remove.txt" "$W/icudt-small.dat" 2>&1 | sed 's/^/ICU : icupkg : /'; then :; fi
+    # Repli : retrait par familles (une étoile par motif, comme le permet icupkg)
+    for pattern in 'coll/*' 'curr/*' 'lang/*' 'region/*' 'zone/*' 'unit/*' 'rbnf/*' 'translit/*' '*.cnv' 'brkitr/*.dict'; do
+      "$PKG" -r "$pattern" "$W/icudt-small.dat" 2>&1 | sed "s|^|ICU : $pattern : |" | head -3
+    done
+    ls -l "$W/icudt-small.dat" | sed 's/^/ICU : réduit : /'
+    "$PKG" -l "$W/icudt-small.dat" > /dev/null 2>&1 || exit 1
     mv "$W/icudt-small.dat" "$DAT"
   ) || echo "ICU : réduction impossible, données complètes gardées"
   ls -l "$DAT"
