@@ -7,6 +7,7 @@
 #include <string>
 #include "utils/PlatformUtilIOS.h"
 #include "Settings.h"
+#include "resources/ResourceManager.h"
 #include <cstdio>
 #include <execinfo.h>
 #include <exception>
@@ -62,20 +63,37 @@ extern "C" __attribute__((visibility("default"))) void retrova_esde_game_ended(i
     sGameRunning = false;
 }
 
+/// Appelé par Rétrova dès que son écran de jeu (ou un écran d'attente) s'affiche.
+extern "C" __attribute__((visibility("default"))) void retrova_esde_hide_window(void)
+{
+    if (sGameRunning && sWindow != nil)
+        sWindow.hidden = YES;
+}
+
 extern "C" int retrova_esde_launch_game(const char* path, const char* system)
 {
     if (sLauncher == nullptr || sWindow == nil)
         return 1;
     sGameResult = 0;
     sGameRunning = true;
-    sWindow.hidden = YES;
+    // La fenêtre d'ES-DE reste affichée (écran noir d'ES-DE au lancement) jusqu'à ce que Rétrova montre quelque
+    // chose : son écran de jeu, le téléchargement iCloud ou l'activation du JIT (retrova_esde_hide_window).
+    // Rien de Rétrova (accueil, écran de veille) n'apparaît entre les deux.
+    SDL_Window* glWindow = SDL_GL_GetCurrentWindow();
+    SDL_GLContext glContext = SDL_GL_GetCurrentContext();
+    // Mémoire : les images d'ES-DE sont libérées pendant le jeu (rechargées au retour), comme quand ES-DE
+    // se met en veille sur ordinateur.
+    ResourceManager::getInstance().unloadAll();
     sLauncher(path, system);
-    // Rétrova affiche son écran de jeu ; ES-DE attend sans dessiner, comme sur ordinateur.
     while (sGameRunning) {
         @autoreleasepool {
             CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, true);
         }
     }
+    // Les moteurs de Rétrova ont pu utiliser leur propre contexte OpenGL : on reprend celui d'ES-DE.
+    if (glWindow != nullptr && glContext != nullptr)
+        SDL_GL_MakeCurrent(glWindow, glContext);
+    ResourceManager::getInstance().reloadAll();
     sWindow.hidden = NO;
     [sWindow makeKeyAndVisible];
     // Les boutons appuyés pendant le jeu ne doivent pas agir dans ES-DE au retour.
@@ -87,6 +105,29 @@ extern "C" int retrova_esde_launch_game(const char* path, const char* system)
 // --- Dossier des jeux : construit par Rétrova (dossier local + dossiers liés iCloud) ----------------------
 
 static std::string sROMDirectory;
+static bool sFullscreen = false;
+static std::string sDevID, sDevPassword, sUser, sPassword;
+
+/// Réglage de Rétrova : ES-DE jusqu'aux bords de l'écran (sous l'île et les coins arrondis) au lieu de la zone sûre.
+extern "C" __attribute__((visibility("default"))) void retrova_esde_set_fullscreen(int fullscreen)
+{
+    sFullscreen = fullscreen != 0;
+}
+
+/// Clés ScreenScraper de Rétrova (fichier cles-scraper.txt). Gardées en mémoire seulement : le mot de passe n'est
+/// pas recopié dans es_settings.xml.
+extern "C" __attribute__((visibility("default"))) void retrova_esde_set_scraper(const char* devID,
+    const char* devPassword, const char* user, const char* password)
+{
+    sDevID = devID != nullptr ? devID : "";
+    sDevPassword = devPassword != nullptr ? devPassword : "";
+    sUser = user != nullptr ? user : "";
+    sPassword = password != nullptr ? password : "";
+}
+
+/// Identifiants développeur de Rétrova pour ScreenScraper (ceux d'ES-DE appartiennent à ES-DE).
+extern "C" const char* retrova_esde_ss_devid(void) { return sDevID.c_str(); }
+extern "C" const char* retrova_esde_ss_devpassword(void) { return sDevPassword.c_str(); }
 
 extern "C" __attribute__((visibility("default"))) void retrova_esde_set_rom_directory(const char* path)
 {
@@ -139,6 +180,19 @@ static void applySafeArea()
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
     if (!landscape)
         crashWrite("Attention : écran encore en portrait à l'ouverture d'ES-DE\n");
+
+    // Compte ScreenScraper de Rétrova, s'il y en a un.
+    if (!sUser.empty() && !sPassword.empty()) {
+        Settings::getInstance()->setString("ScraperUsernameScreenScraper", sUser);
+        Settings::getInstance()->setString("ScraperPasswordScreenScraper", sPassword);
+        Settings::getInstance()->setBool("ScraperUseAccountScreenScraper", true);
+    }
+
+    // Réglage de Rétrova « ES-DE sur tout l'écran » : pas de zone sûre.
+    if (sFullscreen) {
+        crashWrite("Zone sûre : désactivée (ES-DE sur tout l'écran)\n");
+        return;
+    }
 
     // ES-DE mesure l'écran en points sur iPhone (journal : « Display resolution: 956x440 »), comme UIKit.
     char note[256];

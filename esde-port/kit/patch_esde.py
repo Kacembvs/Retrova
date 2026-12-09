@@ -97,4 +97,44 @@ patch("es-core/src/renderers/Renderer.cpp", '#include "renderers/Renderer.h"\n',
 patch("es-core/src/renderers/Renderer.cpp",
       "#if defined(__IOS__)\n    SDL_GetWindowSizeInPixels(mSDLWindow, &width, nullptr);\n#else",
       "#if defined(__IOS__)\n    width = mWindowWidth * retrova_esde_screen_scale();\n#else")
+# 11. Le mot de passe ScreenScraper vient de Rétrova (cles-scraper.txt) à chaque ouverture : il n'est pas recopié
+#     en clair dans es_settings.xml.
+patch("es-core/src/Settings.cpp", '        "PortableMode",\n',
+      '        "PortableMode",\n        "ScraperPasswordScreenScraper", // Rétrova : donné à chaque ouverture\n')
+# 12. ScreenScraper : identifiants développeur de Rétrova et nom « Retrova » (ceux d'ES-DE appartiennent à ES-DE).
+patch("es-app/src/scrapers/ScreenScraper.cpp", '#include "scrapers/ScreenScraper.h"\n',
+      '#include "scrapers/ScreenScraper.h"\n\nextern "C" const char* retrova_esde_ss_devid(void);\n'
+      'extern "C" const char* retrova_esde_ss_devpassword(void);\n')
+patch("es-app/src/scrapers/ScreenScraper.cpp", "Utils::String::scramble(API_DEV_U, API_DEV_KEY)",
+      "HttpReq::urlEncode(retrova_esde_ss_devid())", count=2)
+patch("es-app/src/scrapers/ScreenScraper.cpp", "Utils::String::scramble(API_DEV_P, API_DEV_KEY)",
+      "HttpReq::urlEncode(retrova_esde_ss_devpassword())", count=2)
+patch("es-app/src/scrapers/ScreenScraper.cpp", "HttpReq::urlEncode(API_SOFT_NAME)",
+      'HttpReq::urlEncode(std::string("Retrova"))', count=2)
+# 13. Menu principal : « Retour à Rétrova » (l'interface de Rétrova reste toujours accessible).
+patch("es-app/src/guis/GuiMenu.cpp",
+      "    if (isFullUI)\n        addEntry(_(\"UTILITIES\"), mMenuColorPrimary, true, [this] { openUtilities(); });\n",
+      "    if (isFullUI)\n        addEntry(_(\"UTILITIES\"), mMenuColorPrimary, true, [this] { openUtilities(); });\n\n"
+      "#if defined(__IOS__)\n"
+      "    addEntry(\"RETOUR À RÉTROVA\", mMenuColorPrimary, false, [] {\n"
+      "        SDL_Event quit {};\n"
+      "        quit.type = SDL_QUIT;\n"
+      "        SDL_PushEvent(&quit);\n"
+      "    });\n"
+      "#endif\n")
+# 14. Jeu resté dans iCloud (lien vers un fichier pas encore téléchargé) : petit nuage après le nom dans la liste,
+#     comme les autres repères d'ES-DE (étoile des favoris, dossiers). Rétrova le télécharge au lancement.
+patch("es-app/src/views/GamelistBase.cpp",
+      "                if (isCollection && mSystemNameSuffix)\n"
+      "                    nameSuffixFunc(it, name);\n\n"
+      "                textListEntry.name = name;\n",
+      "                if (isCollection && mSystemNameSuffix)\n"
+      "                    nameSuffixFunc(it, name);\n\n"
+      "#if defined(__IOS__)\n"
+      "                if (indicators != \"none\" && (*it)->getType() == GAME &&\n"
+      "                    Utils::FileSystem::isSymlink((*it)->getPath()) &&\n"
+      "                    !Utils::FileSystem::exists((*it)->getPath()))\n"
+      "                    name.append(\"  \").append(\"\\uf0ed\");\n"
+      "#endif\n"
+      "                textListEntry.name = name;\n")
 print("patch_esde : ES-DE adapté pour Rétrova")

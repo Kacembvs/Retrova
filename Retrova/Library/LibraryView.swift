@@ -130,7 +130,14 @@ struct LibraryView: View {
         // Manette tactile des menus et partage du tactile, comme ES-DE (fenêtre au-dessus de l'appli)
         .onAppear { MenuTouchController.shared.install(gamepads: gamepads) }
         .onChange(of: router.playing?.id) { MenuTouchController.shared.playing = $0 != nil }
-        .onAppear { ESDEBridge.router = router }
+        .onAppear {
+            ESDEBridge.router = router
+            ESDEBridge.openAtStartupIfWanted()
+            if let notice = ESDEBridge.startupNotice {
+                ESDEBridge.startupNotice = nil
+                router.library.lastImportMessage = notice
+            }
+        }
         // Jeu touché dans l'app Fichiers (icône Rétrova ou « Ouvrir avec »)
         .onOpenURL { router.openExternal($0) }
         .confirmationDialog(router.externalFile.map { "Avec quelle console ouvrir « \($0.lastPathComponent) » ?" } ?? "",
@@ -289,7 +296,8 @@ private struct LinearOverlays: ViewModifier {
             .onAppear {
                 screensaver.canStart = { [weak router] in
                     guard let router else { return false }
-                    return router.playing == nil && !router.modalOpen
+                    // Pas d'écran de veille de Rétrova pendant qu'ES-DE est affiché (il a le sien).
+                    return router.playing == nil && !router.modalOpen && !ESDEBridge.running
                 }
                 screensaver.start()
             }

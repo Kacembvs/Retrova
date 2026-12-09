@@ -106,6 +106,8 @@ struct GeneralSettingsPage: View {
     @AppStorage(InterfacePreference.transition) private var transition = "slide"
     @AppStorage(InterfacePreference.screensaverDelay) private var screensaverDelay = "5"
     @AppStorage(InterfacePreference.screensaverType) private var screensaverType = "slideshow"
+    @AppStorage(ESDEBridge.startupKey) private var esdeStartup = true
+    @AppStorage(ESDEBridge.fullscreenKey) private var esdeFullscreen = false
 
     private static func percent(_ value: Double) -> String { "\(Int((value * 100).rounded())) %" }
 
@@ -125,7 +127,23 @@ struct GeneralSettingsPage: View {
             chdItems.append(SettingItem(id: "convertLinked", title: "Compresser les jeux de mes sources", icon: "icloud.and.arrow.up",
                                         enabled: !library.isImporting, kind: .run { library.compressLinked(); navigator.close() }))
         }
-        return [
+        var esde: [SettingSection] = []
+        if ESDEBridge.available {
+            esde = [SettingSection(id: "esde", title: "ES-DE",
+                                   footer: "ES-DE est l'interface d'origine (thèmes, menus, scraper) ; les jeux tournent dans les moteurs de Rétrova. Menu d'ES-DE › Retour à Rétrova pour revenir ici.",
+                                   items: [
+                SettingItem(id: "esdeOpen", title: "Ouvrir ES-DE", icon: "tv", kind: .run {
+                    navigator.close()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { ESDEBridge.open() }
+                }),
+                SettingItem(id: "esdeStartup", title: "Démarrer sur ES-DE", subtitle: "Rétrova s'ouvre directement sur ES-DE",
+                            icon: "power", kind: .toggle($esdeStartup)),
+                SettingItem(id: "esdeFullscreen", title: "ES-DE sur tout l'écran",
+                            subtitle: "Jusqu'aux bords, sous l'île et les coins arrondis (sinon : zone sûre, rien n'est coupé)",
+                            icon: "rectangle.expand.vertical", kind: .toggle($esdeFullscreen))
+            ])]
+        }
+        return esde + [
             SettingSection(id: "launch", title: "Lancement des jeux", items: [
                 SettingItem(id: "launchScreen", title: "Écran de lancement (disque, durées)", subtitle: LaunchSettings.summary,
                             icon: "opticaldisc", kind: .link(.launchScreen))

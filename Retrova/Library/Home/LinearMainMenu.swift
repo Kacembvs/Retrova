@@ -30,7 +30,7 @@ final class LinearMainMenuModel: ObservableObject {
         let library = router.library
         var list: [Item] = []
         if ESDEBridge.available {
-            list.append(Item(id: "esde", title: "Ouvrir ES-DE (moteur d'origine, essai)", symbol: "tv") {
+            list.append(Item(id: "esde", title: "Ouvrir ES-DE", symbol: "tv") {
                 ESDEBridge.open()
             })
         }

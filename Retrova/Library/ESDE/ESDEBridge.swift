@@ -10,6 +10,20 @@ enum ESDEBridge {
     private typealias SetLauncher = @convention(c) (Launcher) -> Void
     private typealias GameEnded = @convention(c) (Int32) -> Void
     private typealias SetText = @convention(c) (UnsafePointer<CChar>?) -> Void
+    private typealias SetFlag = @convention(c) (Int32) -> Void
+    private typealias SetScraper = @convention(c) (UnsafePointer<CChar>?, UnsafePointer<CChar>?,
+                                                  UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Void
+    private typealias Action = @convention(c) () -> Void
+
+    /// Réglages de Rétrova pour ES-DE
+    static let startupKey = "retrova.esde.startup"         // Rétrova s'ouvre sur ES-DE (oui par défaut)
+    static let fullscreenKey = "retrova.esde.fullscreen"   // ES-DE jusqu'aux bords de l'écran (non par défaut)
+    /// Ouverture d'ES-DE en cours : s'il se ferme brutalement dans les 15 s, Rétrova ne le rouvrira pas toute seule
+    private static let pendingKey = "retrova.esde.startupPending"
+    private static var hideWindow: Action?
+    private static var openedAtLaunch = false
+    /// Message pour l'accueil de Rétrova quand ES-DE n'a pas été rouvert automatiquement
+    static var startupNotice: String?
 
     /// Routeur de Rétrova (lancement des jeux), donné par la bibliothèque à son affichage
     static weak var router: AppRouter?
@@ -45,6 +59,24 @@ enum ESDEBridge {
             unsafeBitCast(setLauncher, to: SetLauncher.self)(esdeLauncher)
         }
         gameEnded = dlsym(handle, "retrova_esde_game_ended").map { unsafeBitCast($0, to: GameEnded.self) }
+        hideWindow = dlsym(handle, "retrova_esde_hide_window").map { unsafeBitCast($0, to: Action.self) }
+        if let setFullscreen = dlsym(handle, "retrova_esde_set_fullscreen") {
+            unsafeBitCast(setFullscreen, to: SetFlag.self)(UserDefaults.standard.bool(forKey: fullscreenKey) ? 1 : 0)
+        }
+        // Clés ScreenScraper de Rétrova (cles-scraper.txt) : le scraper d'ES-DE s'en sert.
+        if let setScraper = dlsym(handle, "retrova_esde_set_scraper") {
+            let user = ScraperSettings.string(ScraperSettings.screenScraperUser)
+            let password = Keychain.get(ScraperSettings.screenScraperPasswordAccount)
+            ScraperSettings.devID.withCString { devID in
+                ScraperSettings.devPassword.withCString { devPassword in
+                    user.withCString { userC in
+                        password.withCString { passwordC in
+                            unsafeBitCast(setScraper, to: SetScraper.self)(devID, devPassword, userC, passwordC)
+                        }
+                    }
+                }
+            }
+        }
         // Dossier des jeux d'ES-DE : construit à partir de la bibliothèque de Rétrova (dossier local + dossiers
         // liés iCloud), sans rien copier.
         let romRoot = buildROMRoot()
@@ -52,7 +84,14 @@ enum ESDEBridge {
             romRoot.path.withCString { unsafeBitCast(setROMs, to: SetText.self)($0) }
         }
         running = true
-        MainActor.assumeIsolated { MenuTouchController.shared.handOver(true) }
+        MainActor.assumeIsolated {
+            MenuTouchController.shared.handOver(true)
+            Screensaver.shared.wake()
+        }
+        // Garde-fou : si ES-DE se ferme brutalement dans les 15 premières secondes, Rétrova ne le rouvrira pas
+        // automatiquement au lancement suivant (on retrouve l'interface de Rétrova).
+        UserDefaults.standard.set(true, forKey: pendingKey)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) { UserDefaults.standard.set(false, forKey: pendingKey) }
         log("Ouverture d'ES-DE")
         // Lancé par la boucle principale elle-même (et non par la file principale de GCD) : pendant qu'ES-DE
         // tourne, Rétrova continue de recevoir ses tâches de fond. Le menu de Rétrova se referme d'abord.
@@ -63,7 +102,11 @@ enum ESDEBridge {
                 let result = run()
                 log("ES-DE refermé (code \(result))")
                 running = false
-                MainActor.assumeIsolated { MenuTouchController.shared.handOver(false) }
+                UserDefaults.standard.set(false, forKey: pendingKey)
+                MainActor.assumeIsolated {
+                    MenuTouchController.shared.handOver(false)
+                    Screensaver.shared.wake()
+                }
                 followDeviceOrientation()
             }
         }
@@ -75,6 +118,24 @@ enum ESDEBridge {
               let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
                 .first(where: { $0.activationState == .foregroundActive }) else { return }
         scene.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in }
+    }
+
+    /// Au lancement de Rétrova : ouvre ES-DE directement (réglage « Démarrer sur ES-DE », activé par défaut),
+    /// sauf si la dernière ouverture s'est mal terminée.
+    @MainActor
+    static func openAtStartupIfWanted() {
+        guard !openedAtLaunch, available else { return }
+        openedAtLaunch = true
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: pendingKey) {
+            defaults.set(false, forKey: pendingKey)
+            startupNotice = "ES-DE s'est fermé au dernier démarrage : Rétrova s'ouvre sur son interface. Menu › Ouvrir ES-DE pour réessayer."
+            log("Démarrage sur ES-DE annulé : la dernière ouverture s'est mal terminée")
+            return
+        }
+        guard defaults.object(forKey: startupKey) as? Bool ?? true else { return }
+        // Laisse Rétrova finir de s'afficher (bibliothèque, sources liées) avant d'ouvrir ES-DE.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { open() }
     }
 
     /// Fait pivoter l'écran en paysage (si besoin) et appelle `then` une fois la rotation finie.
@@ -120,9 +181,14 @@ enum ESDEBridge {
         watcher?.invalidate()
         // Vérification régulière (et non abonnement) : la boucle d'ES-DE fait tourner la boucle principale
         // en mode par défaut, où les minuteurs passent.
-        watcher = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { timer in
+        watcher = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { timer in
             MainActor.assumeIsolated {
                 guard let router = ESDEBridge.router else { timer.invalidate(); finish(2); return }
+                // Écran de jeu (cassette comprise), téléchargement iCloud ou JIT : ES-DE s'efface.
+                if router.playing != nil || router.library.preparing != nil || router.jitActivation != nil
+                    || router.showJITHelp {
+                    hideWindow?()
+                }
                 if router.playing != nil {
                     launchStarted = true
                     return
@@ -144,7 +210,7 @@ enum ESDEBridge {
                     finish(3)
                     return
                 }
-                launchIdle += 0.25
+                launchIdle += 0.1
                 if launchIdle > 10 {
                     log("Le jeu n'a pas démarré")
                     timer.invalidate()
@@ -200,6 +266,7 @@ enum ESDEBridge {
             for folder in folders {
                 let items = (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
                 files += items
+                importGamelist(from: folder, system: console.folderName)
             }
             guard !files.isEmpty else { continue }
             let dir = root.appendingPathComponent(console.folderName, isDirectory: true)
@@ -208,7 +275,8 @@ enum ESDEBridge {
                 // Fichier encore dans iCloud (« .Jeu.chd.icloud ») : lien sous son vrai nom.
                 let target = CloudFile.realURL(item)
                 let name = target.lastPathComponent
-                guard !name.hasPrefix("."), !LinkedFolders.isIgnoredFolder(name) else { continue }
+                guard !name.hasPrefix("."), !LinkedFolders.isIgnoredFolder(name),
+                      name.lowercased() != "gamelist.xml" else { continue }
                 let link = dir.appendingPathComponent(name)
                 guard !fm.fileExists(atPath: link.path),
                       (try? fm.destinationOfSymbolicLink(atPath: link.path)) == nil else { continue }
@@ -220,6 +288,21 @@ enum ESDEBridge {
         }
         log("Dossier des jeux pour ES-DE : \(linked) entrées (\(LinkedFolders.sources.count) source(s) liée(s))")
         return root
+    }
+
+    /// gamelist.xml rangé avec les jeux (dans un dossier iCloud, par exemple) : ES-DE ne lit que
+    /// Documents/gamelists/<console>/gamelist.xml. On le reprend s'il n'y en a pas encore (rien n'est écrasé ;
+    /// le fichier d'origine reste en place).
+    private static func importGamelist(from folder: URL, system: String) {
+        let fm = FileManager.default
+        let source = folder.appendingPathComponent("gamelist.xml")
+        let dir = Storage.documents.appendingPathComponent("gamelists/\(system)", isDirectory: true)
+        let target = dir.appendingPathComponent("gamelist.xml")
+        guard fm.fileExists(atPath: source.path), !fm.fileExists(atPath: target.path) else { return }
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        if (try? fm.copyItem(at: source, to: target)) != nil {
+            log("gamelist.xml repris pour \(system)")
+        }
     }
 
     /// Même chemin écrit avec ou sans « /private » au début

@@ -75,6 +75,24 @@ icu)
   tar xf "$W/i.tgz" -C "$W"
   mkdir -p "$W/host" "$W/ios"
   (cd "$W/host" && ../icu/source/runConfigureICU MacOSX --disable-tests --disable-samples && make -j "$J")
+  # Données réduites : ES-DE ne se sert d'ICU que pour les majuscules/minuscules (tables dans le code d'ICU) et
+  # le découpage en mots (brkitr, repli prévu par ES-DE si absent). On retire collation, langues, régions,
+  # fuseaux, monnaies, unités, translittération, convertisseurs, locales (sauf racine et anglais) et
+  # dictionnaires de mots. En cas d'échec, les données complètes sont gardées.
+  DAT="$W/icu/source/data/in/icudt76l.dat"
+  ls -l "$DAT"
+  ( export DYLD_LIBRARY_PATH="$W/host/lib"
+    "$W/host/bin/icupkg" -l "$DAT" | tr -d '\r' > "$W/icu-items.txt"
+    { grep -E '^(coll|curr|lang|region|zone|unit|rbnf|translit)/' "$W/icu-items.txt"
+      grep -E '^[a-z]{2,3}(_[A-Za-z0-9]+)*\.res$' "$W/icu-items.txt" | grep -Ev '^(en|en_US)\.res$'
+      grep -E '\.cnv$' "$W/icu-items.txt"
+      grep -E '^brkitr/.*\.dict$' "$W/icu-items.txt"
+    } > "$W/icu-remove.txt"
+    echo "ICU : $(wc -l < "$W/icu-items.txt") éléments, $(wc -l < "$W/icu-remove.txt") retirés"
+    "$W/host/bin/icupkg" -r "@$W/icu-remove.txt" "$DAT" "$W/icudt-small.dat"
+    mv "$W/icudt-small.dat" "$DAT"
+  ) || echo "ICU : réduction impossible, données complètes gardées"
+  ls -l "$DAT"
   (cd "$W/ios" && iosenv && ../icu/source/configure --host=aarch64-apple-darwin --with-cross-build="$W/host" \
      --enable-static --disable-shared --disable-tools --disable-tests --disable-samples --disable-extras \
      --with-data-packaging=static --prefix="$P" && make -j "$J" && make install) ;;
