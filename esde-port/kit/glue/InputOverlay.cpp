@@ -103,7 +103,8 @@ void InputOverlay::createButtons()
     const float u {std::min(W, H)};
     const float m {u * 0.04f};
     // d : diamètre d'un bouton rond. Ne dépasse jamais ce que l'écran peut contenir.
-    float d {u * 0.15f * k};
+    // En portrait, plus petite : la liste et la fiche du jeu restent visibles au-dessus.
+    float d {u * (H > W ? 0.12f : 0.15f) * k};
     d = std::min(d, (W - insL - insR - 3.0f * m) / 6.4f);
     const bool portrait {H > W};
     // En paysage, la croix et les boutons restent dans les bandes de gauche et de droite (22 % de la largeur

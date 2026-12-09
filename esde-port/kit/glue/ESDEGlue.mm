@@ -7,6 +7,7 @@
 #include <string>
 #include "utils/PlatformUtilIOS.h"
 #include "Settings.h"
+#include <cstdio>
 #include <execinfo.h>
 #include <exception>
 #include <fcntl.h>
@@ -116,6 +117,8 @@ extern "C" void retrova_esde_draw_area(float* out)
 
 static UIWindowScene* activeScene();
 
+static void crashWrite(const char* text);
+
 static void applySafeArea()
 {
     UIWindowScene* scene = activeScene();
@@ -129,22 +132,48 @@ static void applySafeArea()
     UIEdgeInsets insets = reference != nil ? reference.safeAreaInsets : UIEdgeInsetsZero;
     if (size.width <= 0 || size.height <= 0)
         return;
-    // Même marge à gauche et à droite (et en haut et en bas en portrait) : le thème reste centré.
+    const bool landscape {size.width > size.height};
+
+    // ES-DE reste dans l'orientation où il a été ouvert : sa mise en page est calculée à l'ouverture.
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, landscape ? "LandscapeLeft LandscapeRight" : "Portrait");
+
+    // Les réglages d'ES-DE (résolution, décalage) sont dans l'unité de l'écran vu par SDL : on la mesure au
+    // lieu de la supposer (points ou pixels), dans la même orientation.
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0)
+        return;
+    SDL_DisplayMode mode {};
+    const bool haveMode {SDL_GetDesktopDisplayMode(0, &mode) == 0 && mode.w > 0 && mode.h > 0};
+    char note[256];
+    snprintf(note, sizeof(note), "Zone sûre : scène %.0fx%.0f, écran SDL %dx%d, marges g%.0f h%.0f d%.0f b%.0f\n",
+             size.width, size.height, mode.w, mode.h, insets.left, insets.top, insets.right, insets.bottom);
+    crashWrite(note);
+    if (!haveMode || (mode.w > mode.h) != landscape) {
+        crashWrite("Zone sûre non appliquée (orientation de l'écran SDL différente)\n");
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
+        return;
+    }
+    const CGFloat scale {static_cast<CGFloat>(mode.w) / size.width};
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+
+    // Même marge à gauche et à droite : le thème reste centré.
     const CGFloat side = MAX(insets.left, insets.right);
     insets.left = insets.right = side;
-    const int width = static_cast<int>(size.width - insets.left - insets.right);
-    const int height = static_cast<int>(size.height - insets.top - insets.bottom);
-    if (width <= 0 || height <= 0)
+    const int width = static_cast<int>((size.width - insets.left - insets.right) * scale);
+    const int height = static_cast<int>((size.height - insets.top - insets.bottom) * scale);
+    if (width <= 0 || height <= 0 || width > mode.w || height > mode.h)
         return;
     Settings* settings = Settings::getInstance();
     settings->setBool("FullscreenPadding", true);
     settings->setInt("ScreenWidth", width);
     settings->setInt("ScreenHeight", height);
-    // Décalage par rapport au centre (vertical : vers le haut, comme OpenGL).
-    settings->setInt("ScreenOffsetX", static_cast<int>((insets.left - insets.right) / 2));
-    settings->setInt("ScreenOffsetY", static_cast<int>((insets.bottom - insets.top) / 2));
-    sDrawArea = CGRectMake(insets.left / size.width, insets.top / size.height, width / size.width,
-                           height / size.height);
+    // Décalage par rapport au centre. ES-DE compte la position verticale depuis le haut (vers le bas).
+    settings->setInt("ScreenOffsetX", static_cast<int>((insets.left - insets.right) / 2 * scale));
+    settings->setInt("ScreenOffsetY", static_cast<int>((insets.top - insets.bottom) / 2 * scale));
+    sDrawArea = CGRectMake(insets.left / size.width, insets.top / size.height,
+                           (size.width - insets.left - insets.right) / size.width,
+                           (size.height - insets.top - insets.bottom) / size.height);
+    snprintf(note, sizeof(note), "Zone sûre appliquée : %dx%d (échelle %.2f)\n", width, height, scale);
+    crashWrite(note);
 }
 
 static UIWindowScene* activeScene()

@@ -84,4 +84,10 @@ patch("es-app/src/views/ViewController.cpp",
       "        [this, gameImporterUpdateFunc] {\n"
       "            mWindow->pushGui(new GuiGameImporter(_(\"GAME IMPORTER\"), gameImporterUpdateFunc));\n"
       "        },\n#elif defined(RETRODECK)\n")
+# 9. Lancer un jeu : sur iPhone, pas d'émulateur à chercher (es_find_rules) : c'est toujours Rétrova qui joue.
+patch("es-app/src/FileData.cpp",
+      "#else\n    emulator = findEmulator(command, false);\n#endif\n",
+      "#elif defined(__IOS__)\n"
+      "    emulator = std::make_pair(std::string(\"Retrova\"), FileData::findEmulatorResult::FOUND_FILE);\n"
+      "#else\n    emulator = findEmulator(command, false);\n#endif\n")
 print("patch_esde : ES-DE adapté pour Rétrova")
