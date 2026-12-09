@@ -91,15 +91,13 @@ icu)
     } > "$W/icu-remove.txt"
     echo "ICU : $(wc -l < "$W/icu-items.txt") éléments, $(wc -l < "$W/icu-remove.txt") à retirer ; exemples :"
     head -3 "$W/icu-items.txt" | sed 's/^/ICU :   /'
-    cp "$DAT" "$W/icudt-small.dat"
-    if ! "$PKG" -r "$W/icu-remove.txt" "$W/icudt-small.dat" 2>&1 | sed 's/^/ICU : icupkg : /'; then :; fi
-    # Repli : retrait par familles (une étoile par motif, comme le permet icupkg)
-    for pattern in 'coll/*' 'curr/*' 'lang/*' 'region/*' 'zone/*' 'unit/*' 'rbnf/*' 'translit/*' '*.cnv' 'brkitr/*.dict'; do
-      "$PKG" -r "$pattern" "$W/icudt-small.dat" 2>&1 | sed "s|^|ICU : $pattern : |" | head -3
-    done
-    ls -l "$W/icudt-small.dat" | sed 's/^/ICU : réduit : /'
-    "$PKG" -l "$W/icudt-small.dat" > /dev/null 2>&1 || exit 1
-    mv "$W/icudt-small.dat" "$DAT"
+    # icupkg tire le nom du paquet du nom du fichier : la copie de travail garde le nom « icudt76l.dat ».
+    mkdir -p "$W/icutrim" && cp "$DAT" "$W/icutrim/icudt76l.dat"
+    "$PKG" -r "$W/icu-remove.txt" "$W/icutrim/icudt76l.dat" 2>&1 | sed 's/^/ICU : icupkg : /'
+    ls -l "$W/icutrim/icudt76l.dat" | sed 's/^/ICU : réduit : /'
+    "$PKG" -l "$W/icutrim/icudt76l.dat" > /dev/null 2>&1 || exit 1
+    [ "$(wc -c < "$W/icutrim/icudt76l.dat")" -lt "$(wc -c < "$DAT")" ] || exit 1
+    mv "$W/icutrim/icudt76l.dat" "$DAT"
   ) || echo "ICU : réduction impossible, données complètes gardées"
   ls -l "$DAT"
   (cd "$W/ios" && iosenv && ../icu/source/configure --host=aarch64-apple-darwin --with-cross-build="$W/host" \
