@@ -301,6 +301,8 @@ jobs:
           </plist>
           PL
           rm -rf Vendor/ESDEKit.framework/Headers Vendor/ESDEKit.framework/Modules
+          # Aucun dossier « Resources » (casse ignorée) à la racine : l'iPhone refuserait l'app.
+          if [ -e Vendor/ESDEKit.framework/resources ]; then echo "::error::ESDEKit contient encore resources/"; exit 1; fi
           plutil -lint "$P"
           plutil -p "$P"
 
@@ -392,7 +394,7 @@ jobs:
           ES="$APP/Frameworks/ESDEKit.framework"
           if [ -d "$ES" ]; then
             du -sh "$ES" "$APP/Frameworks/ESDELibs.framework"
-            for f in ESDEKit resources/systems/macos/es_systems.xml resources/themes/linear-es-de/theme.xml resources/locale/fr_FR/LC_MESSAGES/fr_FR.mo; do
+            for f in ESDEKit esde-data/systems/macos/es_systems.xml esde-data/themes/linear-es-de/theme.xml esde-data/locale/fr_FR/LC_MESSAGES/fr_FR.mo; do
               test -e "$ES/$f" && echo "ES-DE intégré : $f présent" || { echo "::error title=ES-DE intégré::$f absent du framework"; exit 1; }
             done
             test -f "$APP/Frameworks/ESDELibs.framework/ESDELibs" || { echo "::error title=ES-DE intégré::ESDELibs absent"; exit 1; }

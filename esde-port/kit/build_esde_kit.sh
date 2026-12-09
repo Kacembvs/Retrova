@@ -59,7 +59,8 @@ cp -R "$ROOT/work/kit/ESDEKit.framework" "$K2"
 
 # 3. Ressources d'ES-DE dans le framework : polices, images, sons, certificats, traductions (françaises
 #    comprises), systèmes de Rétrova et thème Linear (MIT) livré d'office.
-R=$K2/resources
+# Pas « resources » : l'iPhone (insensible à la casse) le prend pour un framework macOS et refuse l'app.
+R=$K2/esde-data
 mkdir -p "$R"
 cp -R esde/resources/. "$R"/
 rm -rf "$R/systems"/{android,haiku,linux,linuxarm,unix,windows}

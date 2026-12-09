@@ -22,7 +22,7 @@ static NSMutableArray<id>* sObservers = nil;
 std::string Utils::Platform::iOS::getPackagePath()
 {
     NSBundle* bundle = [NSBundle bundleForClass:[RetrovaESDEAnchor class]];
-    return std::string(bundle.bundlePath.UTF8String) + "/resources/";
+    return std::string(bundle.bundlePath.UTF8String) + "/esde-data/";
 }
 
 extern "C" int retrova_esde_paused(void) { return sPaused ? 1 : 0; }
