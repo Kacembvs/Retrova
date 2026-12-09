@@ -125,7 +125,9 @@ void InputOverlay::createButtons()
         button->y = y;
         button->w = w;
         button->h = h;
-        button->image = std::make_unique<ImageComponent>(true, false);
+        // Comme le reste d'ES-DE : image non dynamique, chargée tout de suite. (forceLoad + non dynamique
+        // laisse ES-DE sans données de texture et le fait planter.)
+        button->image = std::make_unique<ImageComponent>(false, false);
         button->image->setImage(std::string(":/graphics/overlay/") + svg);
         button->image->setOrigin(0.5f, 0.5f);
         button->image->setResize(w, h);
