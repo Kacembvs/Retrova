@@ -28,6 +28,7 @@ int esde_main(int argc, char* argv[]);
 static volatile bool sPaused = false;
 static bool sRunning = false;
 static UIWindow* sWindow = nil;
+static void crashWrite(const char* text);
 static NSMutableArray<id>* sObservers = nil;
 
 std::string Utils::Platform::iOS::getPackagePath()
@@ -86,6 +87,7 @@ extern "C" int retrova_esde_launch_game(const char* path, const char* system, co
     if (sLauncher == nullptr || sWindow == nil)
         return 1;
     sLaunchCore.clear();
+    sLaunchError.clear();
     if (command != nullptr) {
         const std::string text {command};
         const std::string key {"retrova-core:"};
@@ -119,6 +121,85 @@ extern "C" int retrova_esde_launch_game(const char* path, const char* system, co
     SDL_PumpEvents();
     SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
     return sGameResult;
+}
+
+// --- « Retour à Rétrova » : ES-DE mis en pause et caché, puis réveillé ------------------------------------
+// ES-DE ne peut démarrer qu'une fois par lancement de l'appli (ses écrans gardés en mémoire pointent vers
+// les consoles de la première fois). Comme pendant un jeu, il reste en mémoire, arrêté, et Rétrova reprend
+// l'écran ; « Ouvrir ES-DE » le réveille, avec l'actualisation de la liste des jeux d'ES-DE si besoin.
+
+typedef void (*RetrovaHome)(void);
+static RetrovaHome sHome = nullptr;
+static bool sAsleep = false;
+static bool sWake = false;
+static bool sRescan = false;
+
+extern "C" __attribute__((visibility("default"))) void retrova_esde_set_home(RetrovaHome home)
+{
+    sHome = home;
+}
+
+extern "C" __attribute__((visibility("default"))) int retrova_esde_asleep(void)
+{
+    return sAsleep ? 1 : 0;
+}
+
+/// Réveil demandé par Rétrova ; rescan = 1 : la bibliothèque a changé (ES-DE actualise sa liste de jeux).
+extern "C" __attribute__((visibility("default"))) void retrova_esde_wake(int rescan)
+{
+    if (!sAsleep)
+        return;
+    sRescan = rescan != 0;
+    sWake = true;
+}
+
+/// Appelé par le menu d'ES-DE. -1 : pas de Rétrova pour reprendre l'écran (ES-DE se ferme comme avant),
+/// 0 : réveillé, 1 : réveillé, liste de jeux à actualiser.
+extern "C" int retrova_esde_go_home(void)
+{
+    if (sHome == nullptr || sWindow == nil) {
+        SDL_Event quit {};
+        quit.type = SDL_QUIT;
+        SDL_PushEvent(&quit);
+        return -1;
+    }
+    SDL_Window* glWindow = SDL_GL_GetCurrentWindow();
+    SDL_GLContext glContext = SDL_GL_GetCurrentContext();
+    sAsleep = true;
+    sWake = false;
+    sRescan = false;
+    sWindow.hidden = YES;
+    crashWrite("ES-DE en pause (Retour à Rétrova)\n");
+    sHome();
+    while (!sWake) {
+        @autoreleasepool {
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, true);
+        }
+    }
+    sAsleep = false;
+    crashWrite(sRescan ? "ES-DE réveillé, liste des jeux actualisée\n" : "ES-DE réveillé\n");
+    // Les moteurs de Rétrova ont pu utiliser leur propre contexte OpenGL entre-temps.
+    if (glWindow != nullptr && glContext != nullptr)
+        SDL_GL_MakeCurrent(glWindow, glContext);
+    sWindow.hidden = NO;
+    [sWindow makeKeyAndVisible];
+    SDL_PumpEvents();
+    SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+    return sRescan ? 1 : 0;
+}
+
+// --- Message d'ES-DE quand Rétrova ne peut pas lancer le jeu (console sans moteur) -----------------------
+
+static std::string sLaunchError;
+
+extern "C" __attribute__((visibility("default"))) void retrova_esde_set_launch_error(const char* message)
+{
+    sLaunchError = message != nullptr ? message : "";
+}
+
+extern "C" const char* retrova_esde_launch_error(void)
+{
+    return sLaunchError.empty() ? nullptr : sLaunchError.c_str();
 }
 
 // --- Dossier des jeux : construit par Rétrova (dossier local + dossiers liés iCloud) ----------------------

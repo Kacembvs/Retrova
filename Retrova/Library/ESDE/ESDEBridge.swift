@@ -16,6 +16,9 @@ enum ESDEBridge {
                                                   UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Void
     private typealias Action = @convention(c) () -> Void
     private typealias GetText = @convention(c) () -> UnsafePointer<CChar>?
+    fileprivate typealias Home = @convention(c) () -> Void
+    private typealias SetHome = @convention(c) (Home) -> Void
+    private typealias Wake = @convention(c) (Int32) -> Void
 
     /// Réglages de Rétrova pour ES-DE
     static let startupKey = "retrova.esde.startup"         // Rétrova s'ouvre sur ES-DE (oui par défaut)
@@ -46,9 +49,22 @@ enum ESDEBridge {
     /// Moteur présent dans cette version de l'appli
     static var available: Bool { frameworkURL != nil }
     private(set) static var running = false
+    /// ES-DE en pause (« Retour à Rétrova ») : toujours en mémoire, caché ; « Ouvrir ES-DE » le réveille.
+    /// ES-DE ne peut démarrer qu'une fois par lancement de l'appli (un second démarrage plantait).
+    private(set) static var asleep = false
+    private static var wakeESDE: Wake?
+    private static var setCloudGames: SetText?
+    private static var setLaunchError: SetText?
+    /// Bibliothèque et fiches au moment de la pause : au réveil, ES-DE n'actualise sa liste que si elles ont changé.
+    private static var librarySignature = 0
+    private static var metadataRevision = 0
 
     static func open() {
         guard !running else { return }
+        if asleep {
+            wake()
+            return
+        }
         func fail(_ message: String) {
             log(message)
             MainActor.assumeIsolated { ESDEStartupCover.shared.hide() }
@@ -69,6 +85,11 @@ enum ESDEBridge {
         gameEnded = dlsym(handle, "retrova_esde_game_ended").map { unsafeBitCast($0, to: GameEnded.self) }
         hideWindow = dlsym(handle, "retrova_esde_hide_window").map { unsafeBitCast($0, to: Action.self) }
         launchCore = dlsym(handle, "retrova_esde_launch_core").map { unsafeBitCast($0, to: GetText.self) }
+        wakeESDE = dlsym(handle, "retrova_esde_wake").map { unsafeBitCast($0, to: Wake.self) }
+        setLaunchError = dlsym(handle, "retrova_esde_set_launch_error").map { unsafeBitCast($0, to: SetText.self) }
+        if let setHome = dlsym(handle, "retrova_esde_set_home"), wakeESDE != nil {
+            unsafeBitCast(setHome, to: SetHome.self)(esdeHome)
+        }
         if let setFullscreen = dlsym(handle, "retrova_esde_set_fullscreen") {
             unsafeBitCast(setFullscreen, to: SetFlag.self)(UserDefaults.standard.bool(forKey: fullscreenKey) ? 1 : 0)
         }
@@ -93,10 +114,8 @@ enum ESDEBridge {
             romRoot.path.withCString { unsafeBitCast(setROMs, to: SetText.self)($0) }
         }
         // Jeux restés dans iCloud : badge « cloud » dans ES-DE. Rétrova le sait déjà (sa bibliothèque).
-        if let setCloud = dlsym(handle, "retrova_esde_set_cloud_games") {
-            let list = MainActor.assumeIsolated { cloudLinkPaths() }.joined(separator: "\n")
-            list.withCString { unsafeBitCast(setCloud, to: SetText.self)($0) }
-        }
+        setCloudGames = dlsym(handle, "retrova_esde_set_cloud_games").map { unsafeBitCast($0, to: SetText.self) }
+        MainActor.assumeIsolated { sendCloudGames() }
         running = true
         MainActor.assumeIsolated {
             MenuTouchController.shared.handOver(true)
@@ -126,6 +145,59 @@ enum ESDEBridge {
                     if let games = router?.library.games { writeUnscrapedReport(games: games) }
                 }
                 followDeviceOrientation()
+            }
+        }
+    }
+
+    /// Jeux restés dans iCloud : badge « cloud » dans ES-DE. Rétrova le sait déjà (sa bibliothèque).
+    @MainActor
+    private static func sendCloudGames() {
+        guard let setCloudGames else { return }
+        cloudLinkPaths().joined(separator: "\n").withCString { setCloudGames($0) }
+    }
+
+    @MainActor
+    private static func currentLibrarySignature() -> Int {
+        Set(router?.library.games.map(\.key) ?? []).hashValue
+    }
+
+    /// « Retour à Rétrova » dans le menu d'ES-DE : ES-DE est en pause et caché, Rétrova reprend l'écran
+    /// (comme quand ES-DE se fermait).
+    @MainActor
+    fileprivate static func wentHome() {
+        asleep = true
+        running = false
+        UserDefaults.standard.set(false, forKey: pendingKey)
+        log("ES-DE en pause (Retour à Rétrova)")
+        MenuTouchController.shared.handOver(false)
+        Screensaver.shared.wake()
+        ESDEStartupCover.shared.hide()
+        // ES-DE a pu scraper ou modifier des fiches : Rétrova relit gamelist.xml et les médias.
+        GameMetadataStore.shared.reloadFromDisk()
+        if let games = router?.library.games { writeUnscrapedReport(games: games) }
+        librarySignature = currentLibrarySignature()
+        metadataRevision = GameMetadataStore.shared.revision
+        followDeviceOrientation()
+    }
+
+    /// « Ouvrir ES-DE » pendant la pause : ES-DE reprend tout de suite là où il était. Si des jeux ou des fiches
+    /// ont changé dans Rétrova (ou s'il y a des noms corrigés), le dossier des jeux est refait et ES-DE actualise
+    /// sa liste de jeux.
+    private static func wake() {
+        guard let wakeESDE else { return }
+        turnToLandscape {
+            MainActor.assumeIsolated {
+                let changed = currentLibrarySignature() != librarySignature
+                    || GameMetadataStore.shared.revision != metadataRevision
+                    || FileManager.default.fileExists(atPath: correctedNamesURL.path)
+                if changed { _ = buildROMRoot() }
+                sendCloudGames()
+                asleep = false
+                running = true
+                MenuTouchController.shared.handOver(true)
+                Screensaver.shared.wake()
+                log("Réveil d'ES-DE" + (changed ? " : bibliothèque changée, liste des jeux actualisée" : ""))
+                wakeESDE(changed ? 1 : 0)
             }
         }
     }
@@ -193,6 +265,9 @@ enum ESDEBridge {
         log("Jeu demandé par ES-DE : \(system) — \((path as NSString).lastPathComponent)")
         guard let router, let game = findGame(path: path, library: router.library) else {
             log("Jeu introuvable dans la bibliothèque de Rétrova")
+            if Console.forFolder(named: system) == nil {
+                "PAS ENCORE DE MOTEUR POUR CETTE CONSOLE DANS RÉTROVA".withCString { setLaunchError?($0) }
+            }
             finish(1)
             return
         }
@@ -309,6 +384,9 @@ enum ESDEBridge {
             }
             writeRetrovaNames(console: console, games: games)
         }
+        // Consoles sans moteur dans Rétrova (ngp, ngpc, lynx…) : leurs dossiers sont montrés tels quels à ES-DE.
+        let others = linkOtherConsoles(root: root)
+        writeIgnoredReport(others: others)
         if FileManager.default.fileExists(atPath: correctedNamesURL.path) {
             // Gardé sous un autre nom : appliqué une seule fois (un nom scrapé ensuite n'est pas remplacé).
             let done = Storage.documents.appendingPathComponent("noms_corriges_appliques.txt")
@@ -321,6 +399,137 @@ enum ESDEBridge {
         log("Dossier des jeux pour ES-DE : \(linked) jeux de la bibliothèque de Rétrova")
         writeUnscrapedReport(games: library.games)
         return root
+    }
+
+    // MARK: Consoles sans moteur dans Rétrova
+
+    /// Noms des consoles d'ES-DE (son es_systems.xml) : forme simplifiée (« sg1000 ») → nom d'ES-DE (« sg-1000 »)
+    private static func esdeSystemNames() -> [String: String] {
+        guard let binary = frameworkURL,
+              let text = try? String(contentsOf: binary.deletingLastPathComponent()
+                .appendingPathComponent("esde-data/systems/macos/es_systems.xml"), encoding: .utf8) else { return [:] }
+        var names: [String: String] = [:]
+        var rest = text[...]
+        while let start = rest.range(of: "<name>"), let end = rest.range(of: "</name>", range: start.upperBound..<rest.endIndex) {
+            let name = String(rest[start.upperBound..<end.lowerBound]).trimmingCharacters(in: .whitespaces)
+            names[name.lowercased().filter { $0.isLetter || $0.isNumber }] = name
+            rest = rest[end.upperBound...]
+        }
+        return names
+    }
+
+    /// Dossiers de console que Rétrova ne connaît pas mais ES-DE oui (même règle de noms qu'ES-DE : le nom du
+    /// dossier). Dans le dossier local ROMs et dans chaque dossier lié : le dossier lui-même, ses sous-dossiers
+    /// ou un niveau plus bas. Un lien vers le dossier entier : ES-DE y voit les jeux comme sur Android.
+    @MainActor
+    private static func linkOtherConsoles(root: URL) -> [(system: String, url: URL)] {
+        let systems = esdeSystemNames()
+        guard !systems.isEmpty else { return [] }
+        let fm = FileManager.default
+        var roots = [Storage.roms]
+        roots += LinkedFolders.sources.filter { !$0.isFile && $0.console == nil }.map(\.url)
+        func subfolders(_ dir: URL) -> [URL] {
+            ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? [])
+                .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true }
+        }
+        func system(of folder: URL) -> String? {
+            let name = folder.lastPathComponent
+            guard Console.forFolder(named: name) == nil, !LinkedFolders.isIgnoredFolder(name) else { return nil }
+            return systems[name.lowercased().filter { $0.isLetter || $0.isNumber }]
+        }
+        var linked: [(system: String, url: URL)] = []
+        func link(_ folder: URL, as name: String) {
+            let target = root.appendingPathComponent(name, isDirectory: true)
+            guard !fm.fileExists(atPath: target.path), (try? fm.destinationOfSymbolicLink(atPath: target.path)) == nil else {
+                log("Dossier \(folder.lastPathComponent) : la console \(name) a déjà un dossier pour ES-DE")
+                return
+            }
+            if (try? fm.createSymbolicLink(at: target, withDestinationURL: folder)) != nil {
+                linked.append((system: name, url: folder))
+            }
+        }
+        for base in roots {
+            if let name = system(of: base) { link(base, as: name); continue }
+            for child in subfolders(base) {
+                if let name = system(of: child) {
+                    link(child, as: name)
+                } else if Console.forFolder(named: child.lastPathComponent) == nil {
+                    for grandChild in subfolders(child) {
+                        if let name = system(of: grandChild) { link(grandChild, as: name) }
+                    }
+                }
+            }
+        }
+        if !linked.isEmpty {
+            log("Consoles sans moteur montrées à ES-DE : " + linked.map(\.system).joined(separator: ", "))
+        }
+        return linked
+    }
+
+    /// Fichiers › Rétrova › logs › dossiers_ignores.txt : ce que Rétrova ne montre pas comme jeux, pour ne rien
+    /// rater (dossier au nom de console inconnu, fichiers d'un format non reconnu), et les consoles sans moteur.
+    @MainActor
+    private static func writeIgnoredReport(others: [(system: String, url: URL)]) {
+        var consoleFolders: [(console: Console, url: URL, linked: Bool)] = []
+        var unknown: [URL] = []
+        let otherPaths = Set(others.map { $0.url.standardizedFileURL.path })
+        for source in LinkedFolders.sources where !source.isFile {
+            consoleFolders += LinkedFolders.consoleFolders(in: source).map { (console: $0.console, url: $0.url, linked: true) }
+            if source.console == nil {
+                unknown += LinkedFolders.unknownFolders(in: source.url).map { source.url.appendingPathComponent($0) }
+            }
+        }
+        consoleFolders += LinkedFolders.consoleFolders(in: Storage.roms).map { (console: $0.console, url: $0.url, linked: false) }
+        unknown += LinkedFolders.unknownFolders(in: Storage.roms).map { Storage.roms.appendingPathComponent($0) }
+        unknown.removeAll { otherPaths.contains($0.standardizedFileURL.path) || LinkedFolders.isIgnoredFolder($0.lastPathComponent) }
+        let url = Storage.documents.appendingPathComponent("logs", isDirectory: true)
+            .appendingPathComponent("dossiers_ignores.txt")
+        DispatchQueue.global(qos: .utility).async {
+            let fm = FileManager.default
+            /// Fichiers d'un dossier et de ses sous-dossiers (sans les dossiers ignorés : médias, BIOS…)
+            func files(in dir: URL) -> [URL] {
+                var result: [URL] = []
+                guard let walker = fm.enumerator(at: dir, includingPropertiesForKeys: [.isDirectoryKey],
+                                                 options: [.skipsHiddenFiles]) else { return result }
+                for case let item as URL in walker {
+                    if (try? item.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                        if LinkedFolders.isIgnoredFolder(item.lastPathComponent) { walker.skipDescendants() }
+                        continue
+                    }
+                    result.append(item)
+                }
+                return result
+            }
+            func byExtension(_ list: [URL]) -> String {
+                var counts: [String: Int] = [:]
+                for file in list { counts[file.pathExtension.isEmpty ? "(sans extension)" : "." + file.pathExtension.lowercased(), default: 0] += 1 }
+                return counts.sorted { $0.value > $1.value }.map { "\($0.value) \($0.key)" }.joined(separator: ", ")
+            }
+            var out = "# Rétrova — dossiers et fichiers que Rétrova ne montre pas comme jeux, le "
+                + DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .short) + "\n"
+            out += "\n## Consoles sans moteur dans Rétrova : visibles dans ES-DE (jeux scrapables, pas encore jouables)\n"
+            out += others.isEmpty ? "(aucune)\n" : others.map { "\($0.system) ← \($0.url.path) : \(files(in: $0.url).count) fichiers" }
+                .joined(separator: "\n") + "\n"
+            out += "\n## Dossiers ignorés : nom de console inconnu de Rétrova et d'ES-DE (renommez-les avec le nom d'ES-DE)\n"
+            out += unknown.isEmpty ? "(aucun)\n" : unknown.map { "\($0.path) : \(byExtension(files(in: $0)))" }
+                .joined(separator: "\n") + "\n"
+            out += "\n## Fichiers ignorés dans les dossiers de console (format non reconnu par Rétrova)\n"
+            var anyIgnored = false
+            for folder in consoleFolders {
+                var accepted = folder.console.extensions
+                if folder.linked && !folder.console.keepsArchives { accepted.formUnion(["zip", "7z"]) }
+                let skipped = files(in: folder.url).filter {
+                    let ext = CloudFile.realURL($0).pathExtension.lowercased()
+                    return !accepted.contains(ext) && !["xml", "txt", "nfo", "jpg", "jpeg", "png", "pdf", "md"].contains(ext)
+                }
+                guard !skipped.isEmpty else { continue }
+                anyIgnored = true
+                out += "\(folder.console.folderName) ← \(folder.url.path) : \(byExtension(skipped))\n"
+            }
+            if !anyIgnored { out += "(aucun)\n" }
+            try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? Data(out.utf8).write(to: url, options: .atomic)
+        }
     }
 
     // MARK: Jeux non scrapés et noms corrigés
@@ -396,6 +605,7 @@ enum ESDEBridge {
         DispatchQueue.global(qos: .utility).async {
             var body = ""
             var total = 0
+            var neverScraped: [String] = []
             for (console, games) in perConsole {
                 let list = Gamelist.read(ESDE.gamelistURL(console))
                 var lines: [String] = []
@@ -407,12 +617,21 @@ enum ESDEBridge {
                     lines.append("\(console.folderName)/\(game.relative) = \(name)")
                 }
                 guard !lines.isEmpty else { continue }
+                // Console pas encore scrapée (aucun jeu avec une fiche) : une ligne, pas le détail.
+                if lines.count == games.count {
+                    neverScraped.append("# \(console.folderName) — \(console.name) : \(games.count) jeux, pas encore scrapée")
+                    continue
+                }
                 total += lines.count
-                body += "\n## \(console.folderName) — \(console.name) (\(lines.count))\n" + lines.joined(separator: "\n") + "\n"
+                body += "\n## \(console.folderName) — \(console.name) : \(lines.count) jeux sans fiche sur \(games.count)\n"
+                    + lines.joined(separator: "\n") + "\n"
+            }
+            if !neverScraped.isEmpty {
+                body += "\n## Consoles pas encore scrapées (rien à corriger ici)\n" + neverScraped.joined(separator: "\n") + "\n"
             }
             let date = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .short)
             let head = """
-            # Rétrova — jeux sans fiche (sans description) : \(total) jeux, le \(date)
+            # Rétrova — jeux restés sans fiche dans les consoles déjà scrapées : \(total) jeux, le \(date)
             # Pour corriger un nom : remplacez ce qui suit « = » par le vrai titre du jeu. Gardez seulement les lignes
             # corrigées et enregistrez le fichier sous Fichiers › Rétrova › noms_corriges.txt. À la prochaine ouverture
             # d'ES-DE, les noms sont appliqués ; ensuite, dans ES-DE : scraper « sans métadonnées ».
@@ -560,6 +779,11 @@ private let esdeLauncher: ESDEBridge.Launcher = { path, system in
     let file = path.map { String(cString: $0) } ?? ""
     let name = system.map { String(cString: $0) } ?? ""
     MainActor.assumeIsolated { ESDEBridge.launch(path: file, system: name) }
+}
+
+/// Fonction C donnée à ES-DE : « Retour à Rétrova » (ES-DE vient de se mettre en pause).
+private let esdeHome: ESDEBridge.Home = {
+    MainActor.assumeIsolated { ESDEBridge.wentHome() }
 }
 
 /// Écran noir du démarrage sur ES-DE : Rétrova ne se montre pas avant ES-DE.

@@ -112,15 +112,35 @@ patch("es-app/src/scrapers/ScreenScraper.cpp", "Utils::String::scramble(API_DEV_
       "HttpReq::urlEncode(retrova_esde_ss_devpassword())", count=2)
 patch("es-app/src/scrapers/ScreenScraper.cpp", "HttpReq::urlEncode(API_SOFT_NAME)",
       'HttpReq::urlEncode(std::string("Retrova"))', count=2)
-# 13. Menu principal : « Retour à Rétrova » (l'interface de Rétrova reste toujours accessible).
+# 13. Menu principal : « Retour à Rétrova » (l'interface de Rétrova reste toujours accessible). ES-DE ne se ferme
+#     pas : il est mis en pause et caché, comme pendant un jeu (il ne peut démarrer qu'une fois par lancement de
+#     l'appli). « Ouvrir ES-DE » dans Rétrova le réveille ; si la bibliothèque a changé entre-temps, ES-DE
+#     actualise sa liste de jeux (même suite d'appels que son menu Utilitaires).
+patch("es-app/src/guis/GuiMenu.cpp", '#include "guis/GuiMenu.h"\n',
+      '#include "guis/GuiMenu.h"\n\n#include "AudioManager.h"\n\n'
+      'extern "C" int retrova_esde_go_home(void);\n')
 patch("es-app/src/guis/GuiMenu.cpp",
       "    if (isFullUI)\n        addEntry(_(\"UTILITIES\"), mMenuColorPrimary, true, [this] { openUtilities(); });\n",
       "    if (isFullUI)\n        addEntry(_(\"UTILITIES\"), mMenuColorPrimary, true, [this] { openUtilities(); });\n\n"
       "#if defined(__IOS__)\n"
-      "    addEntry(\"RETOUR À RÉTROVA\", mMenuColorPrimary, false, [] {\n"
-      "        SDL_Event quit {};\n"
-      "        quit.type = SDL_QUIT;\n"
-      "        SDL_PushEvent(&quit);\n"
+      "    addEntry(\"RETOUR À RÉTROVA\", mMenuColorPrimary, false, [this] {\n"
+      "        mWindow->stopInfoPopup();\n"
+      "        // Fiches écrites sur le disque : Rétrova les relit pendant la pause.\n"
+      "        if (Settings::getInstance()->getString(\"SaveGamelistsMode\") == \"on exit\") {\n"
+      "            for (auto it = SystemData::sSystemVector.cbegin(); it != SystemData::sSystemVector.cend(); ++it)\n"
+      "                (*it)->writeMetaData();\n"
+      "        }\n"
+      "        ViewController::getInstance()->pauseViewVideos();\n"
+      "        AudioManager::getInstance().deinit();\n"
+      "        const int woken {retrova_esde_go_home()};\n"
+      "        AudioManager::getInstance().init();\n"
+      "        if (woken < 0)\n"
+      "            return;\n"
+      "        GuiMenu::close(true);\n"
+      "        if (woken == 1)\n"
+      "            ViewController::getInstance()->rescanROMDirectory();\n"
+      "        else\n"
+      "            ViewController::getInstance()->startViewVideos();\n"
       "    });\n"
       "#endif\n")
 # 14. Jeu resté dans iCloud : badge « cloud », à côté des autres badges d'ES-DE (favori, manuel…), placé et coloré
@@ -271,4 +291,19 @@ patch("es-app/src/guis/GuiGamelistOptions.cpp",
       "            });\n"
       "            mMenu.addRow(row);\n"
       "        }\n")
+# 16. Jeu que Rétrova ne peut pas lancer (console sans moteur dans Rétrova) : le message de Rétrova remplace
+#     « erreur au lancement du jeu (code d'erreur …) ».
+patch("es-app/src/FileData.cpp",
+      "        window->queueInfoPopup(\n"
+      "            Utils::String::format(_(\"ERROR LAUNCHING GAME '%s' (ERROR CODE %i)\"),\n",
+      "#if defined(__IOS__)\n"
+      "        if (const char* retrovaError {retrova_esde_launch_error()})\n"
+      "            window->queueInfoPopup(retrovaError, 6000);\n"
+      "        else\n"
+      "#endif\n"
+      "        window->queueInfoPopup(\n"
+      "            Utils::String::format(_(\"ERROR LAUNCHING GAME '%s' (ERROR CODE %i)\"),\n")
+patch("es-app/src/FileData.cpp", 'extern "C" const char* retrova_esde_rom_directory(void);\n',
+      'extern "C" const char* retrova_esde_rom_directory(void);\n'
+      'extern "C" const char* retrova_esde_launch_error(void);\n')
 print("patch_esde : ES-DE adapté pour Rétrova")
