@@ -680,6 +680,15 @@ enum ESDEBridge {
                 perFolder[String(relative[..<slash]), default: []].append(relative)
             }
         }
+        // Fiche déjà là (ES-DE l'a créée) mais sans nom, ou avec le nom du fichier tel quel (« 021.Sonic ») : titre propre
+        for (relative, game) in byPath {
+            guard let position = list.index[relative], !game.title.isEmpty else { continue }
+            let stem = ((relative as NSString).lastPathComponent as NSString).deletingPathExtension
+            let current = list.entries[position].value("name")
+            guard game.title != stem, current == nil || current == stem else { continue }
+            list.entries[position].set("name", game.title)
+            changed = true
+        }
         for (relative, game) in byPath where list.index[relative] == nil {
             let stem = ((relative as NSString).lastPathComponent as NSString).deletingPathExtension
             guard !game.title.isEmpty, game.title != stem else { continue }
