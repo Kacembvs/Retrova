@@ -230,7 +230,27 @@ enum ESDEBridge {
         }
         // Laisse Rétrova finir de s'afficher (bibliothèque, sources liées) avant d'ouvrir ES-DE ; l'écran reste
         // noir en attendant.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { open() }
+        // Mise à jour qui ajoute une console (ex. Neo Geo Pocket) : la liste des jeux gardée en mémoire ne les connaît
+        // pas encore. On attend la fin du premier balayage (20 s au plus), sinon ES-DE démarrerait sans ces consoles.
+        let consolesNow = Console.allCases.filter(\.available).map(\.rawValue).sorted()
+        let consolesKey = "retrova.esde.consolesAtLastStart"
+        guard defaults.stringArray(forKey: consolesKey) != consolesNow else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { open() }
+            return
+        }
+        log("Nouvelles consoles depuis le dernier démarrage : ES-DE attend la fin du balayage de la bibliothèque")
+        let started = Date()
+        func waitForScan() {
+            let elapsed = Date().timeIntervalSince(started)
+            let scanning = router?.library.isScanning ?? true
+            if (elapsed > 1.0 && !scanning) || elapsed > 20 {
+                defaults.set(consolesNow, forKey: consolesKey)
+                open()
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: waitForScan)
+            }
+        }
+        waitForScan()
     }
 
     /// Fait pivoter l'écran en paysage (si besoin) et appelle `then` une fois la rotation finie.

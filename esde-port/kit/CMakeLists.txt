@@ -35,7 +35,7 @@ target_link_libraries(ESDEKit PRIVATE
     "-framework QuartzCore" "-framework OpenGLES" "-framework Metal" "-framework GameController"
     "-framework CoreHaptics" "-framework CoreMotion" "-framework AVFoundation" "-framework AudioToolbox"
     "-framework CoreAudio" "-framework CoreBluetooth" "-framework CoreVideo" "-framework CoreMedia"
-    "-framework Security" "-framework SystemConfiguration" "-framework Network" "-framework ImageIO" "-framework CoreText"
+    "-framework Security" "-framework SystemConfiguration" "-framework Network" "-framework CoreTelephony" "-framework ImageIO" "-framework CoreText"
     z iconv c++)
 
 set_target_properties(ESDEKit PROPERTIES

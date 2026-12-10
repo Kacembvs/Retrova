@@ -3,6 +3,7 @@
 // propre fenêtre par-dessus Rétrova ; « Quitter ES-DE » referme cette fenêtre et rend la main à Rétrova.
 #import <UIKit/UIKit.h>
 #import <Network/Network.h>
+#import <CoreTelephony/CTTelephonyNetworkInfo.h>
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_system.h>
 #include <atomic>
@@ -340,6 +341,13 @@ static void applySafeArea()
     if (width <= 0 || height <= 0)
         return;
     Settings* settings = Settings::getInstance();
+    // L'horloge du thème (en haut à gauche) est affichée par défaut ; un « non » enregistré plus tôt par ES-DE n'est
+    // remplacé qu'une fois (ensuite le réglage « Afficher l'horloge » d'ES-DE reste libre).
+    NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
+    if (![defaults boolForKey:@"retrova.esde.clockDefault1"]) {
+        [defaults setBool:YES forKey:@"retrova.esde.clockDefault1"];
+        settings->setBool("DisplayClock", true);
+    }
     settings->setBool("FullscreenPadding", true);
     settings->setInt("ScreenWidth", width);
     settings->setInt("ScreenHeight", height);
@@ -602,7 +610,11 @@ extern "C" int retrova_sys_wifi(void)
 extern "C" int retrova_sys_cellular(void)
 {
     startStatusWatch();
-    return sCellularUp.load();
+    // Comme la barre d'iPhone : le réseau mobile s'affiche dès qu'une ligne (SIM ou eSIM) existe, même en Wi-Fi.
+    // iOS ne donne pas la force du signal aux applis : l'icône indique seulement la présence.
+    static CTTelephonyNetworkInfo* info = [[CTTelephonyNetworkInfo alloc] init];
+    NSDictionary* radios = info.serviceCurrentRadioAccessTechnology;
+    return (radios.count > 0 || sCellularUp.load()) ? 1 : 0;
 }
 
 extern "C" int retrova_sys_battery(int* percent, int* charging)
