@@ -59,6 +59,7 @@ struct ConsoleSettingsPage: View {
         case .arcade: return "selon la borne"
         case .mastersystem: return "256 × 192"
         case .gamegear, .gbc, .gb: return "160 × 144"
+        case .ngp, .ngpc: return "160 × 152"
         case .n64: return "320 × 240"
         case .gamecube, .wii: return "640 × 480 (environ)"
         case .psp: return "480 × 272"

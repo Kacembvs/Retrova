@@ -528,6 +528,8 @@ extension Console {
         case .gba: return 12
         case .gbc: return 10
         case .gb: return 9
+        case .ngp: return 25
+        case .ngpc: return 82
         case .neogeo: return 142
         case .cps1: return 6
         case .cps2: return 7
@@ -563,6 +565,8 @@ extension Console {
         case .gba: return 5
         case .gbc: return 41
         case .gb: return 4
+        case .ngp: return 4922
+        case .ngpc: return 4923
         case .neogeo: return 24
         case .cps1, .cps2, .cps3, .naomi, .atomiswave, .arcade: return 23
         }
@@ -593,6 +597,7 @@ extension Console {
         case .gba: return 24
         case .gbc: return 22
         case .gb: return 33
+        case .ngp, .ngpc: return nil   // identifiant IGDB non vérifié : pas de recherche IGDB pour ces consoles
         case .neogeo: return 80
         case .cps1, .cps2, .cps3, .naomi, .atomiswave, .arcade: return 52
         }

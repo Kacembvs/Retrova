@@ -167,6 +167,32 @@ jobs:
         timeout-minutes: 30
         run: bash scripts/build_libretro_core.sh pce
 
+      - name: Cache Neo Geo Pocket core (RACE)
+        id: cache-race
+        uses: actions/cache@v4
+        with:
+          path: Vendor/RACE.framework
+          key: race-ios-${{ hashFiles('scripts/build_ngp_cores.sh') }}
+
+      - name: Build Neo Geo Pocket core (RACE)
+        if: steps.cache-race.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: bash scripts/build_ngp_cores.sh race
+
+      - name: Cache Neo Geo Pocket core (Beetle NeoPop)
+        id: cache-beetle-ngp
+        uses: actions/cache@v4
+        with:
+          path: Vendor/BeetleNGP.framework
+          key: beetle-ngp-ios-${{ hashFiles('scripts/build_ngp_cores.sh') }}
+
+      - name: Build Neo Geo Pocket core (Beetle NeoPop)
+        if: steps.cache-beetle-ngp.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: bash scripts/build_ngp_cores.sh beetle-ngp
+
       - name: Cache 32X core (PicoDrive)
         id: cache-picodrive
         uses: actions/cache@v4
@@ -408,7 +434,7 @@ jobs:
           # Logos des consoles livrés avec l'app (assets/logos/consoles)
           echo "Logos des consoles : $(ls "$APP/assets/logos/consoles" 2>/dev/null | grep -c -E '\.(svg|png)$' || true)"
           # Nouveaux cœurs libretro : présents et exportant retro_run (sinon la console est masquée)
-          for fw in FCEUmm BeetlePCEFast PicoDrive Mupen64Plus PPSSPP melonDS; do
+          for fw in FCEUmm BeetlePCEFast PicoDrive Mupen64Plus PPSSPP melonDS RACE BeetleNGP; do
             F="$APP/Frameworks/$fw.framework/$fw"
             if [ -f "$F" ]; then
               nm -gU "$F" | grep -q "_retro_run$" && echo "Cœur $fw : OK ($(du -h "$F" | cut -f1))" || { echo "::error title=Cœur $fw::retro_run absent"; exit 1; }

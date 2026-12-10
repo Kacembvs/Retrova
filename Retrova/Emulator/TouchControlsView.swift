@@ -29,12 +29,13 @@ struct TouchControlsView: View {
     private var showsDPad: Bool { !hasStick || TouchLayout.hasAnalogStick(console) }
     /// Boutons de tranche simples (L/R) plutôt que des gâchettes analogiques
     private var hasShoulders: Bool { [.snes, .gba, .psp, .nds].contains(console) }
-    private var hasSelect: Bool { ![.dreamcast, .megadrive, .segacd, .sega32x, .mastersystem, .gamegear, .gamecube, .n64].contains(console) }
+    private var hasSelect: Bool { ![.dreamcast, .megadrive, .segacd, .sega32x, .mastersystem, .gamegear, .gamecube, .n64, .ngp, .ngpc].contains(console) }
     private var selectLabel: String { console == .wii ? "−" : (console.keepsArchives ? "COIN" : "SELECT") }
     private var startLabel: String {
         switch console {
         case .wii: return "+"
         case .pcengine, .pcenginecd: return "RUN"
+        case .ngp, .ngpc: return "OPTION"
         default: return "START"
         }
     }
@@ -200,7 +201,7 @@ struct FaceButtons: View {
                     PadButton(label: "HK", button: .shoulderR, size: CGSize(width: 52, height: 52), color: .red)
                 }
             }
-        case .gba, .gbc, .gb, .nes:
+        case .gba, .gbc, .gb, .nes, .ngp, .ngpc:
             HStack(alignment: .bottom, spacing: 18) {
                 PadButton(label: "B", button: .faceBottom, size: CGSize(width: 66, height: 66), color: console == .nes ? .red : .white)
                 PadButton(label: "A", button: .faceRight, size: CGSize(width: 66, height: 66), color: console == .nes ? .red : .white).offset(y: -30)

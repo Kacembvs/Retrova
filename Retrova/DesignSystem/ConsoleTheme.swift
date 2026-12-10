@@ -17,6 +17,9 @@ extension Console {
         case .gbc: return [Color(red: 0.85, green: 0.20, blue: 0.45), Color(red: 0.25, green: 0.55, blue: 0.85)]
         case .gb: return [Color(red: 0.55, green: 0.65, blue: 0.25), Color(red: 0.25, green: 0.35, blue: 0.15)]
         case .neogeo: return [Color(red: 0.85, green: 0.70, blue: 0.20), Color(red: 0.15, green: 0.12, blue: 0.10)]
+        // Neo Geo Pocket : gris anthracite et rouge ; Pocket Color : bleu nuit et or
+        case .ngp: return [Color(white: 0.40), Color(red: 0.55, green: 0.10, blue: 0.12)]
+        case .ngpc: return [Color(red: 0.20, green: 0.35, blue: 0.70), Color(red: 0.55, green: 0.45, blue: 0.12)]
         case .cps1: return [Color(red: 0.20, green: 0.45, blue: 0.90), Color(red: 0.08, green: 0.12, blue: 0.35)]
         case .cps2: return [Color(red: 0.10, green: 0.65, blue: 0.55), Color(red: 0.05, green: 0.20, blue: 0.25)]
         case .cps3: return [Color(red: 0.90, green: 0.35, blue: 0.15), Color(red: 0.30, green: 0.08, blue: 0.08)]
@@ -60,7 +63,7 @@ extension Console {
         case .wii: return "wand.and.rays"
         case .snes, .sfc, .nes, .famicom, .megadrive, .genesis, .sega32x, .mastersystem, .pcengine, .tg16, .supergrafx, .n64:
             return "gamecontroller.fill"
-        case .gba, .gbc, .gb, .gamegear: return "rectangle.portrait.fill"
+        case .gba, .gbc, .gb, .gamegear, .ngp, .ngpc: return "rectangle.portrait.fill"
         case .neogeo, .cps1, .cps2, .cps3, .naomi, .atomiswave, .arcade: return "arcade.stick"
         }
     }

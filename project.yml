@@ -78,6 +78,14 @@ targets:
         embed: true
         link: false
         codeSign: false
+      - framework: Vendor/RACE.framework
+        embed: true
+        link: false
+        codeSign: false
+      - framework: Vendor/BeetleNGP.framework
+        embed: true
+        link: false
+        codeSign: false
       - framework: Vendor/PicoDrive.framework
         embed: true
         link: false

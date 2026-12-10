@@ -6,7 +6,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     // Ordre d'affichage dans le sélecteur
     case dreamcast, ps1, ps2, psp, gamecube, wii, n64, nds, snes, sfc, nes, famicom, fds
     case megadrive, genesis, segacd, megacd, sega32x, mastersystem, gamegear
-    case pcengine, tg16, supergrafx, pcenginecd, tgcd, gba, gbc, gb
+    case pcengine, tg16, supergrafx, pcenginecd, tgcd, gba, gbc, gb, ngp, ngpc
     case neogeo, cps1, cps2, cps3, naomi, atomiswave, arcade
 
     var id: String { rawValue }
@@ -42,6 +42,8 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .gbc: return "Game Boy Color"
         case .gb: return "Game Boy"
         case .neogeo: return "Neo Geo"
+        case .ngp: return "Neo Geo Pocket"
+        case .ngpc: return "Neo Geo Pocket Color"
         case .cps1: return "CPS-1"
         case .cps2: return "CPS-2"
         case .cps3: return "CPS-3"
@@ -94,6 +96,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .segacd: return [.genesisPlusGX, .picodrive]
         case .sega32x: return [.picodrive]
         case .pcengine, .pcenginecd: return [.beetlePCE]
+        case .ngp, .ngpc: return [.race, .beetleNGP]
         default: return []   // consoles sœurs : moteurs de leur machine (voir hardware)
         }
     }
@@ -165,6 +168,8 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .gba: return ["gba", "gameboyadvance", "nintendogameboyadvance"]
         case .gbc: return ["gbc", "gameboycolor", "nintendogameboycolor"]
         case .gb: return ["gb", "gameboy", "nintendogameboy"]
+        case .ngp: return ["ngp", "neogeopocket", "snkneogeopocket"]
+        case .ngpc: return ["ngpc", "neogeopocketcolor", "snkneogeopocketcolor"]
         case .neogeo: return ["neogeo", "snkneogeo", "mvs", "aes"]
         case .cps1: return ["cps1", "cps"]
         case .cps2: return ["cps2"]
@@ -210,6 +215,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .gba: return ["gba"]
         case .gbc: return ["gbc"]
         case .gb: return ["gb", "sgb"]
+        case .ngp, .ngpc: return ["ngp", "ngc", "ngpc", "npc"]
         case .neogeo, .cps1, .cps2, .cps3, .arcade: return ["zip", "7z"]
         case .naomi, .atomiswave: return ["zip", "7z", "lst"]
         case .n64: return ["n64", "z64", "v64"]
@@ -227,7 +233,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
 
     /// Jeux sur cartouche : un fichier ROM, pas de .cue/.bin ni de conversion CHD
     var isCartridge: Bool {
-        [.snes, .nes, .megadrive, .sega32x, .mastersystem, .gamegear, .pcengine, .gba, .gbc, .gb, .n64, .nds].contains(hardware)
+        [.snes, .nes, .megadrive, .sega32x, .mastersystem, .gamegear, .pcengine, .gba, .gbc, .gb, .ngp, .ngpc, .n64, .nds].contains(hardware)
     }
 
     /// Jeux d'arcade (FBNeo) : l'archive EST le jeu, on la garde telle quelle
@@ -287,6 +293,8 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .gba: return "Nintendo_-_Game_Boy_Advance"
         case .gbc: return "Nintendo_-_Game_Boy_Color"
         case .gb: return "Nintendo_-_Game_Boy"
+        case .ngp: return "SNK_-_Neo_Geo_Pocket"
+        case .ngpc: return "SNK_-_Neo_Geo_Pocket_Color"
         case .neogeo, .cps1, .cps2, .cps3, .arcade: return "FBNeo_-_Arcade_Games"
         case .naomi: return "Sega_-_Naomi"
         case .atomiswave: return "Sammy_-_Atomiswave"
@@ -309,6 +317,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .dreamcast: return "dc_boot.bin (facultatif)"
         case .ps1: return core == .beetlePSX ? "scph5501.bin… (obligatoire avec Beetle)" : "scph5501.bin… (facultatif)"
         case .gba: return "gba_bios.bin (facultatif)"
+        case .ngp, .ngpc: return "aucun (les deux moteurs ont un BIOS de remplacement intégré, pas de vrai BIOS ni de logo de démarrage)"
         case .neogeo: return "neogeo.zip (obligatoire)"
         case .naomi: return "naomi.zip (naomi2.zip, naomigd.zip selon les jeux) (obligatoire)"
         case .atomiswave: return "awbios.zip (obligatoire)"
@@ -350,7 +359,7 @@ enum CompressedFormat: String {
 /// Moteurs d'émulation (cœurs libretro) intégrés à Rétrova
 enum EmulatorCore: String, CaseIterable, Identifiable {
     case flycast, beetlePSX, pcsxRearmed, play, armsx2, dolphin, snes9x, genesisPlusGX, mgba, fbneo
-    case fceumm, beetlePCE, picodrive, mupen64, ppsspp, melonds
+    case fceumm, beetlePCE, picodrive, mupen64, ppsspp, melonds, race, beetleNGP
 
     var id: String { rawValue }
 
@@ -372,6 +381,8 @@ enum EmulatorCore: String, CaseIterable, Identifiable {
         case .mupen64: return "Mupen64Plus"
         case .ppsspp: return "PPSSPP"
         case .melonds: return "melonDS"
+        case .race: return "RACE"
+        case .beetleNGP: return "BeetleNGP"
         }
     }
 
@@ -393,6 +404,8 @@ enum EmulatorCore: String, CaseIterable, Identifiable {
         case .mupen64: return "Mupen64Plus-Next"
         case .ppsspp: return "PPSSPP"
         case .melonds: return "melonDS"
+        case .race: return "RACE"
+        case .beetleNGP: return "Beetle NeoPop"
         }
     }
 
@@ -409,6 +422,8 @@ enum EmulatorCore: String, CaseIterable, Identifiable {
         case .picodrive: return "Rapide, seul à faire tourner le 32X ; lit aussi le Mega-CD."
         case .mupen64: return "Mupen64Plus-Next avec le rendu GLideN64 en OpenGL ES 3, définition réglable."
         case .ppsspp: return "PPSSPP, la référence PSP, rendu OpenGL ES 3 en haute définition."
+        case .race: return "Léger et rapide, celui de RetroArch pour la Neo Geo Pocket et la Pocket Color. BIOS de remplacement intégré."
+        case .beetleNGP: return "Beetle NeoPop (Mednafen), l'autre moteur de RetroArch pour la Neo Geo Pocket et la Pocket Color. BIOS de remplacement intégré."
         case .melonds: return "melonDS, émulateur DS fidèle ; l'écran tactile se pilote au doigt sur l'écran du bas."
         case .dolphin: return "Dolphin pour iPhone (DolphiniOS), la référence GameCube et Wii, intégré à Rétrova. Sans BIOS ; demande le JIT."
         default: return ""

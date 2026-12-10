@@ -287,7 +287,7 @@ enum Storage {
         // DS : melonDS démarre aussi sans BIOS (BIOS libres intégrés), mais les vrais sont conseillés
         // Famicom Disk System : FCEUmm a besoin de disksys.rom, contrairement aux cartouches Famicom / NES
         if console == .fds { return false }
-        return [.snes, .nes, .megadrive, .sega32x, .mastersystem, .gamegear, .pcengine, .gb, .gbc, .n64, .psp,
+        return [.snes, .nes, .megadrive, .sega32x, .mastersystem, .gamegear, .pcengine, .gb, .gbc, .ngp, .ngpc, .n64, .psp,
                 .cps1, .cps2, .cps3, .arcade].contains(console.hardware)
     }
 

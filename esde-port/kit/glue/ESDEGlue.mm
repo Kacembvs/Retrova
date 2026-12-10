@@ -2,8 +2,10 @@
 // Point d'entrée : retrova_esde_run(), appelé par Rétrova (dlopen) sur le fil principal. ES-DE ouvre sa
 // propre fenêtre par-dessus Rétrova ; « Quitter ES-DE » referme cette fenêtre et rend la main à Rétrova.
 #import <UIKit/UIKit.h>
+#import <Network/Network.h>
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_system.h>
+#include <atomic>
 #include <cctype>
 #include <string>
 #include <unordered_set>
@@ -563,4 +565,55 @@ extern "C" __attribute__((visibility("default"))) int retrova_esde_run(void)
     }
     sRunning = false;
     return result;
+}
+
+
+// ---- Barre d'état d'ES-DE (batterie, Wi-Fi, réseau mobile) : lectures fournies à SystemStatus.cpp ----
+// Appelées depuis le fil de suivi d'ES-DE : jamais d'attente sur le fil principal (il peut attendre ce fil).
+static std::atomic<int> sWifiUp{0};
+static std::atomic<int> sCellularUp{0};
+static std::atomic<bool> sStatusStarted{false};
+
+static void startStatusWatch()
+{
+    if (sStatusStarted.exchange(true))
+        return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIDevice.currentDevice.batteryMonitoringEnabled = YES;
+    });
+    nw_path_monitor_t monitor = nw_path_monitor_create();
+    nw_path_monitor_set_queue(monitor, dispatch_queue_create("retrova.esde.network", DISPATCH_QUEUE_SERIAL));
+    nw_path_monitor_set_update_handler(monitor, ^(nw_path_t path) {
+        const bool up = nw_path_get_status(path) == nw_path_status_satisfied;
+        sWifiUp = up && nw_path_uses_interface_type(path, nw_interface_type_wifi);
+        sCellularUp = up && nw_path_uses_interface_type(path, nw_interface_type_cellular);
+    });
+    nw_path_monitor_start(monitor);
+    static nw_path_monitor_t keep;
+    keep = monitor;
+}
+
+extern "C" int retrova_sys_wifi(void)
+{
+    startStatusWatch();
+    return sWifiUp.load();
+}
+
+extern "C" int retrova_sys_cellular(void)
+{
+    startStatusWatch();
+    return sCellularUp.load();
+}
+
+extern "C" int retrova_sys_battery(int* percent, int* charging)
+{
+    startStatusWatch();
+    UIDevice* device = UIDevice.currentDevice;
+    const float level = device.batteryLevel;
+    if (level < 0.0f)
+        return 0;   // pas encore lue (suivi en cours de démarrage) ou iPad sans batterie : rien à afficher
+    *percent = static_cast<int>(level * 100.0f + 0.5f);
+    const UIDeviceBatteryState state = device.batteryState;
+    *charging = (state == UIDeviceBatteryStateCharging || state == UIDeviceBatteryStateFull) ? 1 : 0;
+    return 1;
 }

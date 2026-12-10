@@ -306,4 +306,32 @@ patch("es-app/src/FileData.cpp",
 patch("es-app/src/FileData.cpp", 'extern "C" const char* retrova_esde_rom_directory(void);\n',
       'extern "C" const char* retrova_esde_rom_directory(void);\n'
       'extern "C" const char* retrova_esde_launch_error(void);\n')
+# 17. Barre d'état (batterie, Wi-Fi, réseau mobile) : ES-DE sait l'afficher via le thème (élément « systemstatus »,
+#     Linear en a un), mais n'a aucune lecture pour iPhone. Rétrova la fournit ; le thème décide de l'aspect.
+patch("es-core/src/SystemStatus.cpp", "#define DEBUG_SYSTEM_STATUS false\n",
+      "#define DEBUG_SYSTEM_STATUS false\n\n"
+      "#if defined(__IOS__)\n"
+      'extern "C" int retrova_sys_wifi(void);\n'
+      'extern "C" int retrova_sys_cellular(void);\n'
+      'extern "C" int retrova_sys_battery(int* percent, int* charging);\n'
+      "#endif\n")
+patch("es-core/src/SystemStatus.cpp", "#endif\n\n    mHasWifi = hasWifi;",
+      "#endif\n#if defined(__IOS__)\n    hasWifi = retrova_sys_wifi() != 0;\n#endif\n\n    mHasWifi = hasWifi;")
+patch("es-core/src/SystemStatus.cpp", "#endif\n\n    mHasCellular = hasCellular;",
+      "#endif\n#if defined(__IOS__)\n    hasCellular = retrova_sys_cellular() != 0;\n#endif\n\n    mHasCellular = hasCellular;")
+patch("es-core/src/SystemStatus.cpp", "#endif\n\n    if (batteryCapacity < 0)",
+      "#endif\n#if defined(__IOS__)\n"
+      "    {\n"
+      "        int percent {0};\n"
+      "        int charging {0};\n"
+      "        if (retrova_sys_battery(&percent, &charging) != 0) {\n"
+      "            hasBattery = true;\n"
+      "            batteryCharging = charging != 0;\n"
+      "            batteryCapacity = percent;\n"
+      "        }\n"
+      "    }\n"
+      "#endif\n\n    if (batteryCapacity < 0)")
+# 18. L'horloge du thème (en haut, à côté de la barre d'état) est affichée par défaut ; le réglage « AFFICHER
+#     L'HORLOGE » d'ES-DE la retire si on le souhaite.
+patch("es-core/src/Settings.cpp", 'mBoolMap["DisplayClock"] = {false, false};', 'mBoolMap["DisplayClock"] = {true, true};')
 print("patch_esde : ES-DE adapté pour Rétrova")

@@ -8,7 +8,7 @@ import sys, re, pathlib
 src, dst = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 # Consoles que Rétrova sait lancer (pour information dans le journal de construction)
 WANTED = set("""dreamcast psx ps2 psp gc wii n64 nds snes sfc nes famicom fds megadrive genesis segacd megacd
-sega32x mastersystem gamegear pcengine tg16 supergrafx pcenginecd tg-cd gba gbc gb neogeo cps1 cps2 cps3
+sega32x mastersystem gamegear pcengine tg16 supergrafx pcenginecd tg-cd gba gbc gb ngp ngpc neogeo cps1 cps2 cps3
 naomi atomiswave arcade""".split())
 # Consoles où Rétrova a plusieurs moteurs : ES-DE les propose dans « émulateurs alternatifs » (par console) et
 # dans la fiche du jeu. Première ligne = choix par défaut d'ES-DE = le moteur réglé dans Rétrova. Le jeton
@@ -18,6 +18,8 @@ ENGINES = {
     "ps2": [("ARMSX2", "armsx2"), ("Play!", "play")],
     "segacd": [("Genesis Plus GX", "genesisPlusGX"), ("PicoDrive", "picodrive")],
     "megacd": [("Genesis Plus GX", "genesisPlusGX"), ("PicoDrive", "picodrive")],
+    "ngp": [("RACE", "race"), ("Beetle NeoPop", "beetleNGP")],
+    "ngpc": [("RACE", "race"), ("Beetle NeoPop", "beetleNGP")],
 }
 
 def commands(name):
