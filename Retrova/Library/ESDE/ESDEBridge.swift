@@ -362,6 +362,25 @@ enum ESDEBridge {
     /// Lien créé pour ES-DE → vrai fichier de jeu (dans Rétrova ou dans iCloud)
     private static var linkTargets: [String: URL] = [:]
 
+    /// Console sous laquelle ES-DE voit un jeu. Neo Geo Pocket et Pocket Color partagent l'extension : l'octet 0x23
+    /// de l'en-tête dit si le jeu est en couleur (0x10) ou monochrome (0x00). ScreenScraper les classe séparément,
+    /// donc un jeu couleur rangé dans « ngp » n'était pas trouvé. Les fichiers de l'utilisateur ne bougent pas :
+    /// seul le lien montré à ES-DE change. Fichier absent, dans iCloud, archive ou octet inconnu : sa console d'origine.
+    private static func esdeConsole(for game: Game) -> Console {
+        guard game.console == .ngp || game.console == .ngpc, !game.inCloud,
+              ["ngp", "ngc", "ngpc", "npc"].contains(game.url.pathExtension.lowercased()),
+              let handle = try? FileHandle(forReadingFrom: CloudFile.realURL(game.url)) else { return game.console }
+        defer { try? handle.close() }
+        guard (try? handle.seek(toOffset: 0x23)) != nil, let byte = (try? handle.read(upToCount: 1))?.first else {
+            return game.console
+        }
+        switch byte {
+        case 0x10: return .ngpc
+        case 0x00: return .ngp
+        default: return game.console
+        }
+    }
+
     /// ES-DE ne lit qu'un seul dossier de jeux, avec un sous-dossier par console (psx, snes…). Il est construit
     /// à partir de la BIBLIOTHÈQUE de Rétrova (Application Support/ESDE-ROMs, invisible dans Fichiers) : un lien par
     /// jeu reconnu par Rétrova, au même chemin que dans ses gamelist.xml (« Sous-dossier/Jeu.chd »). ES-DE ne voit
@@ -387,7 +406,7 @@ enum ESDEBridge {
         let corrections = readCorrectedNames()
         var corrected = 0
         var linked = 0
-        for (console, games) in Dictionary(grouping: library.games, by: \.console) {
+        for (console, games) in Dictionary(grouping: library.games, by: { esdeConsole(for: $0) }) {
             if let names = corrections[console.folderName] {
                 corrected += applyCorrectedNames(names, console: console, known: Set(games.map(ESDE.relativePath)))
             }
