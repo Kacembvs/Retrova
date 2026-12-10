@@ -212,6 +212,7 @@ final class GameIdentifier: ObservableObject {
     @Published private(set) var currentTitle = ""
     @Published private(set) var summary: String?
     private var task: Task<Void, Never>?
+    private var cancellation = CloudFile.Cancellation()
 
     var fraction: Double { total == 0 ? 0 : Double(done) / Double(total) }
 
@@ -220,7 +221,7 @@ final class GameIdentifier: ObservableObject {
         games.filter { !IdentifyDatabase.datKeys(for: $0.console).isEmpty }
     }
 
-    func cancel() { task?.cancel() }
+    func cancel() { task?.cancel(); cancellation.cancel() }
 
     func run(_ games: [Game], redo: Bool) {
         guard !running else { return }
@@ -236,12 +237,14 @@ final class GameIdentifier: ObservableObject {
         }
         running = true
         let jobs = list
+        cancellation = CloudFile.Cancellation()
+        let cancellation = self.cancellation
         task = Task.detached(priority: .utility) { [weak self] in
             var found = 0, notFound = 0, ignored = 0
             var report: [String] = []
             for (index, game) in jobs.enumerated() {
                 if Task.isCancelled { break }
-                switch Self.identify(game) {
+                switch Self.identify(game, cancellation: cancellation) {
                 case .found(let record):
                     store.set(record, forKey: game.key)
                     found += 1
@@ -252,7 +255,7 @@ final class GameIdentifier: ObservableObject {
                     ignored += 1
                     report.append("\(reason) : \(game.console.rawValue)/\(game.fileName)")
                 }
-                if index % 4 == 0 || index == jobs.count - 1 {
+                do {
                     let title = game.fileName
                     let counts = (index + 1, found, notFound, ignored)
                     await MainActor.run {
@@ -291,11 +294,17 @@ final class GameIdentifier: ObservableObject {
 
     private nonisolated static let sizeLimit: Int64 = 96 * 1024 * 1024
 
-    private nonisolated static func identify(_ game: Game) -> Outcome {
-        if game.inCloud { return .skipped("Dans iCloud, à télécharger") }
+    private nonisolated static func identify(_ game: Game, cancellation: CloudFile.Cancellation) -> Outcome {
         let keys = IdentifyDatabase.datKeys(for: game.console)
         let url = CloudFile.realURL(game.url)
-        guard !CloudFile.isPlaceholder(url) else { return .skipped("Dans iCloud, à télécharger") }
+        // On regarde l'état réel du fichier (pas la note gardée par la bibliothèque, qui peut être périmée)
+        // et, s'il est resté dans iCloud, on le télécharge nous-mêmes (sauf s'il est trop gros)
+        if CloudFile.isInCloud(url) {
+            if CloudFile.size(url) > sizeLimit { return .skipped("Trop gros, dans iCloud") }
+            do { try CloudFile.download(url, cancellation: cancellation) }
+            catch { return .skipped("Téléchargement iCloud impossible") }
+        }
+        guard FileManager.default.fileExists(atPath: url.path) else { return .skipped("Introuvable") }
         let database = IdentifyDatabase.shared
         func record(_ hit: (name: String, key: String), crc: UInt32) -> Outcome {
             .found(IdentifiedGame(name: hit.name,
