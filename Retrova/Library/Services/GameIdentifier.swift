@@ -62,6 +62,66 @@ final class IdentifyDatabase: @unchecked Sendable {
         return result
     }
 
+    // MARK: Second essai : même taille et nom très proche (anciens dumps dont l'empreinte diffère)
+
+    struct Entry { let name: String; let size: Int64; let tokens: Set<String> }
+    private var entryTables: [String: [Entry]] = [:]
+
+    private func entries(_ key: String) -> [Entry] {
+        lock.lock()
+        if let cached = entryTables[key] { lock.unlock(); return cached }
+        lock.unlock()
+        var result: [Entry] = []
+        if let url = Bundle.main.resourceURL?.appendingPathComponent("assets/identify/\(key).tsv"),
+           let text = try? String(contentsOf: url, encoding: .utf8) {
+            text.enumerateLines { line, _ in
+                let parts = line.split(separator: "\t", maxSplits: 2, omittingEmptySubsequences: false)
+                guard parts.count == 3, let size = Int64(parts[1]) else { return }
+                let name = String(parts[2])
+                result.append(Entry(name: name, size: size, tokens: Set(Self.tokens(name))))
+            }
+        }
+        lock.lock()
+        entryTables[key] = result
+        lock.unlock()
+        return result
+    }
+
+    /// Mots d'un nom de jeu : sans numéro de tête, sans (régions) ni [tags], en minuscules
+    static func tokens(_ text: String) -> [String] {
+        var t = text.replacingOccurrences(of: "\\([^)]*\\)|\\[[^\\]]*\\]", with: " ", options: .regularExpression)
+        t = t.replacingOccurrences(of: "^\\s*\\d{2,3}(?!\\d)[.\\-_)]?\\s*", with: "", options: .regularExpression)
+        let cleaned = t.lowercased().map { $0.isLetter || $0.isNumber ? $0 : " " }
+        return String(cleaned).split(separator: " ").map(String.init)
+    }
+
+    enum NameMatch { case sure(name: String, key: String), probable(name: String) }
+
+    /// `sure` : même taille et mêmes mots (appliqué) ; `probable` : même taille et nom contenu dans un nom de la base (seulement signalé)
+    func nameMatch(fileStem: String, size: Int64, keys: [String]) -> NameMatch? {
+        let file = Set(Self.tokens(fileStem))
+        guard file.count >= 2, size > 0 else { return nil }
+        var same: [(name: String, key: String)] = []
+        var best: (score: Double, name: String)?
+        var tie = false
+        for key in keys {
+            for entry in entries(key) where entry.size == size {
+                if entry.tokens == file { same.append((entry.name, key)); continue }
+                guard file.isSubset(of: entry.tokens) else { continue }
+                let score = Double(file.count) / Double(entry.tokens.count)
+                guard score >= 0.5 else { continue }
+                if let current = best {
+                    if score > current.score { best = (score, entry.name); tie = false }
+                    else if score == current.score, entry.name != current.name { tie = true }
+                } else { best = (score, entry.name) }
+            }
+        }
+        if same.count == 1 { return .sure(name: same[0].name, key: same[0].key) }
+        if let first = same.first { return .probable(name: first.name) }
+        if let best, !tie { return .probable(name: best.name) }
+        return nil
+    }
+
     /// Nom et base où le CRC est connu
     func lookup(_ crc: UInt32, keys: [String]) -> (name: String, key: String)? {
         for key in keys {
@@ -227,6 +287,7 @@ final class GameIdentifier: ObservableObject {
         guard !running else { return }
         let store = IdentificationStore.shared
         var list = Self.eligible(games)
+        let all = list
         if !redo { list = list.filter { store.record(forKey: $0.key) == nil } }
         done = 0; identified = 0; unknown = 0; skipped = 0
         total = list.count
@@ -248,9 +309,12 @@ final class GameIdentifier: ObservableObject {
                 case .found(let record):
                     store.set(record, forKey: game.key)
                     found += 1
-                case .unknown:
+                case .unknown(let detail):
                     notFound += 1
-                    report.append("Inconnu : \(game.console.rawValue)/\(game.fileName)")
+                    report.append("Inconnu : \(game.console.rawValue)/\(game.fileName) [\(detail)]")
+                case .probable(let detail):
+                    notFound += 1
+                    report.append("Probable, non appliqué : \(game.console.rawValue)/\(game.fileName) → \(detail)")
                 case .skipped(let reason):
                     ignored += 1
                     report.append("\(reason) : \(game.console.rawValue)/\(game.fileName)")
@@ -266,6 +330,16 @@ final class GameIdentifier: ObservableObject {
                 }
             }
             store.save()
+            // Doublons : même jeu reconnu dans plusieurs fichiers (rien n'est supprimé)
+            var byName: [String: [String]] = [:]
+            for game in all {
+                if let record = store.record(forKey: game.key) {
+                    byName[record.name.lowercased(), default: []].append("\(game.console.rawValue)/\(game.fileName)")
+                }
+            }
+            for (name, files) in byName.sorted(by: { $0.key < $1.key }) where files.count > 1 {
+                report.append("Doublon : \(name) → " + files.sorted().joined(separator: " | "))
+            }
             let cancelled = Task.isCancelled
             let reportText = report.joined(separator: "\n")
             await MainActor.run { self?.finish(found: found, unknown: notFound, skipped: ignored, cancelled: cancelled, report: reportText) }
@@ -288,7 +362,8 @@ final class GameIdentifier: ObservableObject {
 
     private enum Outcome: Sendable {
         case found(IdentifiedGame)
-        case unknown
+        case unknown(String)
+        case probable(String)
         case skipped(String)
     }
 
@@ -312,9 +387,9 @@ final class GameIdentifier: ObservableObject {
                                   crc: String(format: "%08X", crc)))
         }
         if url.pathExtension.lowercased() == "zip" {
-            guard let crc = CRC32.zipSingleEntry(url) else { return .unknown }
+            guard let crc = CRC32.zipSingleEntry(url) else { return .unknown("zip illisible ou à plusieurs fichiers") }
             if let hit = database.lookup(crc, keys: keys) { return record(hit, crc: crc) }
-            return .unknown
+            return .unknown("empreinte \(String(format: "%08X", crc))")
         }
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
         guard size > 0 else { return .skipped("Illisible") }
@@ -330,6 +405,14 @@ final class GameIdentifier: ObservableObject {
             let trimmed = CRC32.checksum(data, dropping: header)
             if let hit = database.lookup(trimmed, keys: keys) { return record(hit, crc: trimmed) }
         }
-        return .unknown
+        let detail = "empreinte \(String(format: "%08X", crc)), taille \(data.count)"
+        switch database.nameMatch(fileStem: url.deletingPathExtension().lastPathComponent, size: Int64(data.count), keys: keys) {
+        case .sure(let name, let key):
+            return .found(IdentifiedGame(name: name,
+                                         console: IdentifyDatabase.console(forDat: key, original: game.console).rawValue,
+                                         crc: String(format: "%08X", crc)))
+        case .probable(let name): return .probable("\(name) [\(detail)]")
+        case nil: return .unknown(detail)
+        }
     }
 }
