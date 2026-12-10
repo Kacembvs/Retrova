@@ -60,7 +60,8 @@ struct Game: Identifiable, Hashable, Codable {
         missingTracks = try c.decodeIfPresent([String].self, forKey: .missingTracks) ?? []
         launchURL = try c.decodeIfPresent(URL.self, forKey: .launchURL)
         size = try c.decodeIfPresent(Int64.self, forKey: .size) ?? 0
-        title = try c.decodeIfPresent(String.self, forKey: .title) ?? Self.makeTitle(url: url, console: console)
+        // Toujours recalculé : un titre enregistré par une ancienne version pouvait garder un numéro (« 021.Sonic »)
+        title = Self.makeTitle(url: url, console: console)
         key = Self.makeKey(url: url, console: console, root: root)
     }
 
@@ -84,10 +85,10 @@ struct Game: Identifiable, Hashable, Codable {
     private static let nkitSuffix = ".nkit"
 
     /// Titre sans numéro de rangement : « 0001 Sonic kid 3 » → « Sonic kid 3 »,
-    /// « 349 RPG Final Fantasy 5 » → « Final Fantasy 5 », « 001 - Super Mario Bros. 3 » → « Super Mario Bros. 3 »
+    /// « 349 RPG Final Fantasy 5 » → « Final Fantasy 5 », « 001 - Super Mario Bros. 3 » → « Super Mario Bros. 3 », « 021.Sonic » → « Sonic »
     static func stripNumbering(_ raw: String) -> String {
         var name = raw
-        if let range = name.range(of: "^\\s*(0\\d{1,3}|[1-9]\\d{2}|\\d{1,3}\\s*[-–.)])\\s*[-–._)]*\\s+", options: .regularExpression) {
+        if let range = name.range(of: "^\\s*(0\\d{1,3}|[1-9]\\d{2}|\\d{1,3}\\s*[-–.)])(\\s*[-–._)]+\\s*|\\s+)", options: .regularExpression) {
             let rest = String(name[range.upperBound...])
             if !rest.isEmpty { name = rest }
             // Catégorie de la compilation après le numéro (« RPG », « ACT », « STG »…)
