@@ -9,3 +9,5 @@ Famicom Disk System, Genesis, SuperGrafx, TurboGrafx-16, TurboGrafx-CD : thème 
 Famicom, Super Famicom, Mega-CD, Atomiswave : thème « Art Book Next » (voir plus haut).
 
 Neo Geo Pocket, Neo Geo Pocket Color : thème « carbon » (voir plus haut), parties grises ou presque noires éclaircies.
+
+Identification des jeux : noms et empreintes tirés de libretro-database (CC BY-SA 4.0, github.com/libretro/libretro-database), eux-mêmes issus des DAT de No-Intro (no-intro.org). Fichiers assets/identify/*.tsv générés par scripts/make_identify_db.py.

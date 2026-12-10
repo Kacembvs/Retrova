@@ -58,6 +58,7 @@ struct SettingsSheet: View {
                     case .jit: JITSettingsPage()
                     case .launchScreen: LaunchScreenSettingsPage()
                     case .scraper: ScraperSettingsPage()
+                    case .identify: IdentifySettingsPage()
                     case .gameMedia: GameMediaSettingsPage()
                     case .esdeThemes: ThemesSettingsPage()
                     case .esdeTheme(let folder): ThemeDetailPage(folder: folder)
@@ -155,6 +156,9 @@ struct GeneralSettingsPage: View {
             SettingSection(id: "library", title: "Bibliothèque", items: [
                 SettingItem(id: "scraper", title: "Scraper (fiches et images des jeux)", subtitle: "ScreenScraper, IGDB, libretro",
                             icon: "square.and.arrow.down.on.square", kind: .link(.scraper)),
+                SettingItem(id: "identify", title: "Identifier les jeux (noms propres)",
+                            subtitle: "À la demande : retrouve le vrai nom et la bonne console de chaque jeu", icon: "checkmark.seal",
+                            kind: .link(.identify)),
                 SettingItem(id: "sources", title: "Mes sources de jeux",
                             subtitle: sourceCount == 0 ? "Aucune pour l'instant" : "\(sourceCount) source\(sourceCount > 1 ? "s" : "") liée\(sourceCount > 1 ? "s" : "")",
                             icon: "externaldrive.connected.to.line.below", kind: .link(.sources)),

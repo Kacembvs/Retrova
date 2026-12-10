@@ -367,6 +367,11 @@ enum ESDEBridge {
     /// donc un jeu couleur rangé dans « ngp » n'était pas trouvé. Les fichiers de l'utilisateur ne bougent pas :
     /// seul le lien montré à ES-DE change. Fichier absent, dans iCloud, archive ou octet inconnu : sa console d'origine.
     private static func esdeConsole(for game: Game) -> Console {
+        // Console trouvée par « Identifier les jeux » (jumelles seulement : mêmes moteurs, le lancement ne change pas)
+        if let record = IdentificationStore.shared.record(forKey: game.key), let found = Console(rawValue: record.console),
+           found != game.console, found.available {
+            return found
+        }
         guard game.console == .ngp || game.console == .ngpc, !game.inCloud,
               ["ngp", "ngc", "ngpc", "npc"].contains(game.url.pathExtension.lowercased()),
               let handle = try? FileHandle(forReadingFrom: CloudFile.realURL(game.url)) else { return game.console }
@@ -704,6 +709,14 @@ enum ESDEBridge {
             guard let position = list.index[relative], !game.title.isEmpty else { continue }
             let stem = ((relative as NSString).lastPathComponent as NSString).deletingPathExtension
             let current = list.entries[position].value("name")
+            // Nom venant seulement du fichier (ou d'une ancienne version de Rétrova) : remplacé par le titre identifié
+            if let current, game.title != current, IdentificationStore.shared.record(forKey: game.key) != nil,
+               current == stem || current == Game.fileTitle(url: game.url, console: game.console)
+                || Game.stripNumbering(current) != current {
+                list.entries[position].set("name", game.title)
+                changed = true
+                continue
+            }
             // Aussi un nom resté numéroté (« 021.Sonic… ») : seul le numéro est retiré, le reste du nom est gardé
             if let current, current != stem, Game.stripNumbering(current) != current {
                 list.entries[position].set("name", Game.stripNumbering(current))

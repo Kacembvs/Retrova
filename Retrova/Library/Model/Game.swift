@@ -33,8 +33,9 @@ struct Game: Identifiable, Hashable, Codable {
         self.console = console
         let root = consoleRoot ?? console.gamesDir
         self.consoleRoot = root
-        self.title = Self.makeTitle(url: url, console: console)
-        self.key = Self.makeKey(url: url, console: console, root: root)
+        let key = Self.makeKey(url: url, console: console, root: root)
+        self.title = Self.identifiedTitle(key: key) ?? Self.makeTitle(url: url, console: console)
+        self.key = key
     }
 
     private static func makeKey(url: URL, console: Console, root rootURL: URL) -> String {
@@ -61,8 +62,9 @@ struct Game: Identifiable, Hashable, Codable {
         launchURL = try c.decodeIfPresent(URL.self, forKey: .launchURL)
         size = try c.decodeIfPresent(Int64.self, forKey: .size) ?? 0
         // Toujours recalculé : un titre enregistré par une ancienne version pouvait garder un numéro (« 021.Sonic »)
-        title = Self.makeTitle(url: url, console: console)
-        key = Self.makeKey(url: url, console: console, root: root)
+        let computedKey = Self.makeKey(url: url, console: console, root: root)
+        title = Self.identifiedTitle(key: computedKey) ?? Self.makeTitle(url: url, console: console)
+        key = computedKey
     }
 
     var id: String { url.path }
@@ -83,6 +85,14 @@ struct Game: Identifiable, Hashable, Codable {
     }
 
     private static let nkitSuffix = ".nkit"
+
+    /// Titre propre trouvé par « Identifier les jeux » (Réglages › Bibliothèque), sinon nil
+    private static func identifiedTitle(key: String) -> String? {
+        IdentificationStore.shared.record(forKey: key).map { clean($0.name) }
+    }
+
+    /// Titre tiré du nom du fichier seul (avant toute identification)
+    static func fileTitle(url: URL, console: Console) -> String { makeTitle(url: url, console: console) }
 
     /// Titre sans numéro de rangement : « 0001 Sonic kid 3 » → « Sonic kid 3 »,
     /// « 349 RPG Final Fantasy 5 » → « Final Fantasy 5 », « 001 - Super Mario Bros. 3 » → « Super Mario Bros. 3 », « 021.Sonic » → « Sonic »

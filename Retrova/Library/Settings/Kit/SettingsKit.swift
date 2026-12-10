@@ -40,6 +40,8 @@ struct SettingItem: Identifiable {
     /// Aperçu (capture d'un thème…) à la place de l'icône
     var preview: URL?
     var enabled = true
+    /// Barre de progression sous le titre (0…1), pour un travail en cours
+    var progress: Double?
     let kind: SettingKind
 
     /// Une ligne d'information n'est pas ciblable
@@ -67,6 +69,7 @@ enum SettingsDestination: Hashable {
     case jit
     case launchScreen
     case scraper
+    case identify
     case gameMedia
     case esdeThemes
     case esdeTheme(String)
@@ -304,6 +307,11 @@ struct SettingRow: View {
                 if let subtitle = item.subtitle {
                     Text(subtitle).font(.caption).foregroundStyle(DS.Palette.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+                if let progress = item.progress {
+                    ProgressView(value: min(1, max(0, progress)))
+                        .tint(DS.Palette.accent)
+                        .padding(.top, 2)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
