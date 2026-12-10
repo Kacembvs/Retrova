@@ -685,6 +685,12 @@ enum ESDEBridge {
             guard let position = list.index[relative], !game.title.isEmpty else { continue }
             let stem = ((relative as NSString).lastPathComponent as NSString).deletingPathExtension
             let current = list.entries[position].value("name")
+            // Aussi un nom resté numéroté (« 021.Sonic… ») : seul le numéro est retiré, le reste du nom est gardé
+            if let current, current != stem, Game.stripNumbering(current) != current {
+                list.entries[position].set("name", Game.stripNumbering(current))
+                changed = true
+                continue
+            }
             guard game.title != stem, current == nil || current == stem else { continue }
             list.entries[position].set("name", game.title)
             changed = true
@@ -704,6 +710,7 @@ enum ESDEBridge {
                 .init(name: "folderlink", value: String(paths[0].dropFirst(folder.count + 1)))]))
             changed = true
         }
+        log("Noms ES-DE \(console.folderName) : \(changed ? "gamelist.xml mis à jour" : "rien à changer") (\(games.count) jeux, \(list.entries.count) fiches)")
         if changed {
             list.reindex()
             list.write(to: url)
