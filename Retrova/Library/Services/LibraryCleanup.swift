@@ -38,6 +38,29 @@ enum LibraryCleanup {
         return String(fileName[r])
     }
 
+    /// La console du fichier convient-elle à la région du jeu reconnu ? Seules les consoles sœurs sont concernées
+    /// (SNES / Super Famicom, NES / Famicom, Mega Drive / Genesis, PC Engine / TurboGrafx-16) ; les autres vont toujours.
+    /// Un jeu japonais va en Super Famicom, Famicom, PC Engine ; un jeu américain en SNES, NES, Genesis, TurboGrafx-16 ;
+    /// les autres régions (Europe, Monde…) en SNES, NES, Mega Drive, PC Engine ; une sortie japonaise ET étrangère va dans les deux.
+    nonisolated static func regionFits(_ console: Console, name: String) -> Bool {
+        let tags = name.lowercased()
+        let japan = tags.contains("japan")
+        let usa = tags.contains("usa") || tags.contains("brazil") || tags.contains("canada")
+        let other = !japan && !usa
+        let europeLike = tags.contains("europe") || tags.contains("world") || tags.contains("australia") || tags.contains("asia")
+            || tags.contains("korea") || tags.contains("france") || tags.contains("germany") || tags.contains("spain")
+            || tags.contains("italy") || tags.contains("sweden") || other
+        switch console {
+        case .snes, .nes: return usa || europeLike
+        case .sfc, .famicom: return japan
+        case .genesis: return usa
+        case .megadrive: return europeLike || japan
+        case .tg16: return usa
+        case .pcengine: return japan || europeLike
+        default: return true
+        }
+    }
+
     private static func hasNumberPrefix(_ name: String) -> Bool {
         name.range(of: "^\\s*\\d{2,3}(?!\\d)", options: .regularExpression) != nil
     }
@@ -57,10 +80,13 @@ enum LibraryCleanup {
             let ranked = items.sorted { a, b in
                 func score(_ x: (game: Game, record: IdentifiedGame)) -> [Int] {
                     let stem = x.game.url.deletingPathExtension().lastPathComponent.lowercased()
+                    // Même identité : on garde d'abord l'exemplaire rangé dans la console de sa région (USA / Europe → SNES,
+                    // Japon → Super Famicom…), au nom propre, puis le plus petit (un zip plutôt que le fichier brut)
                     return [x.record.byName == true ? 1 : 0,
-                            x.game.console.rawValue == x.record.console ? 0 : 1,
-                            stem == x.record.name.lowercased() ? 0 : 1,
+                            regionFits(x.game.console, name: x.record.name) ? 0 : 1,
                             hasNumberPrefix(x.game.fileName) ? 1 : 0,
+                            Int(x.game.size),
+                            stem == x.record.name.lowercased() ? 0 : 1,
                             x.game.fileName.count]
                 }
                 let (sa, sb) = (score(a), score(b))
@@ -85,8 +111,8 @@ enum LibraryCleanup {
         }
         for (key, items) in byHash where items.count > 1 {
             let ranked = items.sorted { a, b in
-                let sa = [hasNumberPrefix(a.fileName) ? 1 : 0, hackTag(a.fileName) == nil ? 0 : 1, a.fileName.count]
-                let sb = [hasNumberPrefix(b.fileName) ? 1 : 0, hackTag(b.fileName) == nil ? 0 : 1, b.fileName.count]
+                let sa = [hasNumberPrefix(a.fileName) ? 1 : 0, hackTag(a.fileName) == nil ? 0 : 1, Int(a.size), a.fileName.count]
+                let sb = [hasNumberPrefix(b.fileName) ? 1 : 0, hackTag(b.fileName) == nil ? 0 : 1, Int(b.size), b.fileName.count]
                 if sa != sb { return sa.lexicographicallyPrecedes(sb) }
                 return a.fileName < b.fileName
             }

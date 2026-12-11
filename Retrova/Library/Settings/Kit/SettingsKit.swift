@@ -289,8 +289,8 @@ struct SettingRow: View {
                 RemoteImage(url: preview, fill: true)
                 .frame(width: 96, height: 54)
                 .clipShape(RoundedRectangle(cornerRadius: 4))
-            } else if let console = item.art, DS.Theme.isLinear {
-                // Petite vue à part : seule elle se redessine quand l'image arrive, pas toute la ligne
+            } else if let console = item.art {
+                // Illustration d'ES-DE dans tous les thèmes (Linear et classique). Petite vue à part : seule elle se redessine quand l'image arrive, pas toute la ligne
                 SettingConsoleArt(console: console, fallbackIcon: item.icon, tint: item.tint)
             } else if let icon = item.icon {
                 Image(systemName: icon)
@@ -429,7 +429,7 @@ struct SettingRow: View {
     }
 }
 
-/// Illustration d'une console dans une ligne de réglages (thème Linear), chargée à l'affichage
+/// Illustration d'une console dans une ligne de réglages (tous les thèmes), chargée à l'affichage
 private struct SettingConsoleArt: View {
     let console: Console
     let fallbackIcon: String?
