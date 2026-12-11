@@ -2,13 +2,21 @@ import SwiftUI
 
 /// Réglages › Bibliothèque › Doublons et hacks : repère les jeux en double (même identité reconnue par « Identifier les jeux »)
 /// et les versions modifiées (hacks, traductions, mauvais dumps), puis supprime ce que l'utilisateur a coché, après confirmation.
+/// La liste est affichée par console et par pages : une bibliothèque de milliers de jeux ne peut pas être dessinée d'un coup.
 struct CleanupSettingsPage: View {
     @EnvironmentObject private var library: GameLibrary
     @State private var plan: CleanupPlan?
     @State private var selected = Set<String>()
     @State private var confirming = false
-    @State private var working = false
+    @State private var analysing = false
+    @State private var deleting = false
+    @State private var deleted = 0
+    @State private var deleteTotal = 0
     @State private var result: String?
+    @State private var browseConsole = "all"
+    @State private var page = 0
+    private static let pageSize = 25
+    private static let hackLimit = 60
 
     var body: some View {
         SettingsPage(title: "Doublons et hacks", sections: sections)
@@ -20,8 +28,6 @@ struct CleanupSettingsPage: View {
             }
     }
 
-    private var everyGame: [Game] { library.games }
-
     private func toggle(_ game: Game, title: String, subtitle: String?) -> SettingItem {
         SettingItem(id: game.key, title: title, subtitle: subtitle, icon: "trash",
                     kind: .toggle(Binding(get: { selected.contains(game.key) },
@@ -32,31 +38,31 @@ struct CleanupSettingsPage: View {
 
     private var selectedGames: [Game] {
         guard let plan else { return [] }
-        var all: [Game] = plan.groups.flatMap { $0.removals } + plan.hacks.map { $0.game }
-        all = all.filter { selected.contains($0.key) }
-        return all
+        let all: [Game] = plan.groups.flatMap { $0.removals } + plan.hacks.map { $0.game }
+        return all.filter { selected.contains($0.key) }
     }
+
+    private func visible(_ group: CleanupGroup) -> Bool { browseConsole == "all" || group.kept.console.rawValue == browseConsole }
 
     private var sections: [SettingSection] {
         var out: [SettingSection] = []
         var head: [SettingItem] = []
-        if working {
-            head.append(SettingItem(id: "working", title: "Suppression en cours…", icon: "hourglass", kind: .info("")))
+        if deleting {
+            head.append(SettingItem(id: "working", title: "Suppression en cours : \(deleted) / \(deleteTotal)", icon: "hourglass",
+                                    progress: deleteTotal == 0 ? 0 : Double(deleted) / Double(deleteTotal), kind: .info("")))
+        } else if analysing {
+            head.append(SettingItem(id: "analysing", title: "Analyse en cours…", icon: "hourglass", kind: .info("")))
         } else {
             head.append(SettingItem(id: "analyse", title: plan == nil ? "Analyser la bibliothèque" : "Analyser de nouveau",
                                     subtitle: "Ne supprime rien : tu vois la liste et tu coches", icon: "magnifyingglass",
-                                    kind: .run {
-                let found = LibraryCleanup.analyse(everyGame)
-                plan = found
-                selected = found.preselected
-                result = nil
-            }))
+                                    kind: .run { analyse() }))
         }
         if let result { head.append(SettingItem(id: "result", title: "Dernier nettoyage", subtitle: result, icon: "checkmark.circle", kind: .info(""))) }
         out.append(SettingSection(id: "head", title: nil,
                                   footer: "Lance d'abord « Identifier les jeux » sur Toutes les consoles : seuls les jeux identifiés peuvent être repérés en double. Un doublon a la même identité qu'un autre fichier ; Rétrova garde l'exemplaire vérifié par son empreinte, au nom propre. Les hacks sont repérés par les étiquettes du nom de fichier ((Hack), [h], [T+], [b]…).",
                                   items: head))
-        guard let plan, !working else { return out }
+        guard let plan, !deleting, !analysing else { return out }
+
         let chosen = selectedGames
         let total = ByteCountFormatter.string(fromByteCount: chosen.reduce(0) { $0 + $1.size }, countStyle: .file)
         out.append(SettingSection(id: "summary", title: "Résultat",
@@ -66,9 +72,36 @@ struct CleanupSettingsPage: View {
                         subtitle: "\(plan.groups.count) groupe\(plan.groups.count > 1 ? "s" : "") de doublons, \(plan.hacks.count) hack\(plan.hacks.count > 1 ? "s" : "")",
                         icon: "doc.text.magnifyingglass", kind: .info("")),
             SettingItem(id: "delete", title: "Supprimer la sélection (\(chosen.count))", subtitle: "Libère \(total)", icon: "trash",
-                        enabled: !chosen.isEmpty, kind: .destructive { confirming = true })
+                        enabled: !chosen.isEmpty, kind: .destructive { confirming = true }),
+            SettingItem(id: "none", title: "Tout décocher", icon: "square", enabled: !selected.isEmpty, kind: .run { selected = [] }),
+            SettingItem(id: "safe", title: "Recocher les suggestions", subtitle: "Doublons vérifiés par empreinte et hacks marqués", icon: "checkmark.square",
+                        kind: .run { selected = plan.preselected })
         ]))
-        for group in plan.groups {
+
+        // Navigation : une console à la fois, par pages
+        let consoleCounts = Dictionary(grouping: plan.groups, by: { $0.kept.console.rawValue }).mapValues { $0.count }
+        var options = [SettingOption(value: "all", label: "Toutes les consoles (\(plan.groups.count))")]
+        for (raw, count) in consoleCounts.sorted(by: { $0.key < $1.key }) {
+            options.append(SettingOption(value: raw, label: "\(Console(rawValue: raw)?.name ?? raw) (\(count))"))
+        }
+        let shown = plan.groups.filter(visible)
+        let pageCount = max(1, (shown.count + Self.pageSize - 1) / Self.pageSize)
+        let current = min(page, pageCount - 1)
+        let slice = shown.dropFirst(current * Self.pageSize).prefix(Self.pageSize)
+        var nav: [SettingItem] = [
+            SettingItem(id: "console", title: "Voir les doublons de", icon: "gamecontroller",
+                        kind: .choice(options, Binding(get: { browseConsole }, set: { browseConsole = $0; page = 0 })))
+        ]
+        if pageCount > 1 {
+            nav.append(SettingItem(id: "prev", title: "Page précédente", icon: "chevron.left", enabled: current > 0, kind: .run { page = current - 1 }))
+            nav.append(SettingItem(id: "next", title: "Page suivante", subtitle: "Page \(current + 1) sur \(pageCount)", icon: "chevron.right",
+                                   enabled: current < pageCount - 1, kind: .run { page = current + 1 }))
+        }
+        out.append(SettingSection(id: "nav", title: "Doublons",
+                                  footer: "\(shown.count) groupe\(shown.count > 1 ? "s" : "") à cette console. Ce que tu coches ou décoches ici compte pour toute la sélection.",
+                                  items: nav))
+
+        for group in slice {
             var items = [SettingItem(id: group.id + ".keep", title: "Garde : \(group.kept.fileName)",
                                      subtitle: group.keptVerified ? "Empreinte vérifiée" : "Reconnu par le nom seulement",
                                      icon: "checkmark.circle", kind: .info(size(group.kept)))]
@@ -79,22 +112,46 @@ struct CleanupSettingsPage: View {
                                       footer: group.keptVerified ? nil : "Aucun exemplaire n'est vérifié par empreinte : rien n'est coché d'avance.",
                                       items: items))
         }
-        if !plan.hacks.isEmpty {
+
+        let hacks = plan.hacks.filter { browseConsole == "all" || $0.game.console.rawValue == browseConsole }
+        if !hacks.isEmpty {
             out.append(SettingSection(id: "hacks", title: "Hacks et versions modifiées",
-                                      footer: "Repérés par le nom du fichier. Un jeu inconnu sans étiquette n'est jamais proposé.",
-                                      items: plan.hacks.map { toggle($0.game, title: $0.game.fileName, subtitle: "\($0.tag) · \(size($0.game)) · \($0.game.console.name)") }))
+                                      footer: hacks.count > Self.hackLimit
+                                        ? "\(Self.hackLimit) affichés sur \(hacks.count) : choisis une console pour voir les autres. Repérés par le nom du fichier ; un jeu inconnu sans étiquette n'est jamais proposé."
+                                        : "Repérés par le nom du fichier. Un jeu inconnu sans étiquette n'est jamais proposé.",
+                                      items: hacks.prefix(Self.hackLimit).map {
+                toggle($0.game, title: $0.game.fileName, subtitle: "\($0.tag) · \(size($0.game)) · \($0.game.console.name)")
+            }))
         }
         return out
+    }
+
+    private func analyse() {
+        analysing = true
+        result = nil
+        let games = library.games
+        Task.detached(priority: .userInitiated) {
+            let found = LibraryCleanup.analyse(games)
+            await MainActor.run {
+                plan = found
+                selected = found.preselected
+                browseConsole = "all"
+                page = 0
+                analysing = false
+            }
+        }
     }
 
     private func deleteSelection() {
         let games = selectedGames
         guard !games.isEmpty else { return }
-        working = true
+        deleting = true
+        deleted = 0
+        deleteTotal = games.count
         Task.detached(priority: .userInitiated) {
-            let freed = LibraryCleanup.delete(games)
+            let freed = LibraryCleanup.delete(games) { done in Task { @MainActor in deleted = done } }
             await MainActor.run {
-                working = false
+                deleting = false
                 plan = nil
                 selected = []
                 result = "\(games.count) fichier\(games.count > 1 ? "s" : "") supprimé\(games.count > 1 ? "s" : ""), \(freed) libérés. Liste : nettoyage_rapport.txt"

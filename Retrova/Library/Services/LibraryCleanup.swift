@@ -38,8 +38,7 @@ enum LibraryCleanup {
         name.range(of: "^\\s*\\d{2,3}(?!\\d)", options: .regularExpression) != nil
     }
 
-    @MainActor
-    static func analyse(_ games: [Game]) -> CleanupPlan {
+    nonisolated static func analyse(_ games: [Game]) -> CleanupPlan {
         var plan = CleanupPlan()
         let store = IdentificationStore.shared
         plan.examined = games.count
@@ -88,10 +87,11 @@ enum LibraryCleanup {
     }
 
     /// Supprime les fichiers (iCloud les garde 30 jours dans « Supprimés récemment ») et note la liste dans un rapport
-    nonisolated static func delete(_ games: [Game]) -> String {
+    nonisolated static func delete(_ games: [Game], progress: @Sendable (Int) -> Void = { _ in }) -> String {
         var lines: [String] = []
         var bytes: Int64 = 0
-        for game in games {
+        for (index, game) in games.enumerated() {
+            if index % 10 == 0 { progress(index) }
             for file in GameLibrary.deletableFiles(for: CloudFile.realURL(game.url)) { CloudFile.coordinatedDelete(file) }
             bytes += game.size
             lines.append("\(game.console.rawValue)/\(game.fileName)")
