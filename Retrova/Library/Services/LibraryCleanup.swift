@@ -1,0 +1,105 @@
+import Foundation
+
+/// Analyse « Doublons et hacks » : repère les jeux présents en double (même identité reconnue par « Identifier les jeux »)
+/// et les versions modifiées (hacks, traductions, mauvais dumps) d'après les étiquettes du nom de fichier.
+/// L'analyse ne touche à rien : l'utilisateur voit la liste, coche ce qu'il veut, puis confirme.
+struct CleanupGroup: Identifiable {
+    let id: String
+    let title: String
+    let kept: Game
+    let keptVerified: Bool
+    let removals: [Game]
+}
+
+struct CleanupPlan {
+    var groups: [CleanupGroup] = []
+    var hacks: [(game: Game, tag: String)] = []
+    var examined = 0
+    var identified = 0
+    var notLinked = 0
+    /// Cochés au départ : doublons dont l'exemplaire gardé est vérifié par empreinte, et hacks marqués par leur nom
+    var preselected: Set<String> = []
+}
+
+enum LibraryCleanup {
+    private static let hackPattern = try? NSRegularExpression(
+        pattern: "\\(\\s*(hack|pirate|translated|traducido|trad)[^)]*\\)|\\[(h\\d*[a-z0-9 ]*|t[+-][^\\]]*|b\\d*)\\]",
+        options: [.caseInsensitive])
+
+    /// Étiquette de version modifiée trouvée dans le nom du fichier, ou nil
+    static func hackTag(_ fileName: String) -> String? {
+        guard let regex = hackPattern else { return nil }
+        let range = NSRange(fileName.startIndex..., in: fileName)
+        guard let match = regex.firstMatch(in: fileName, range: range), let r = Range(match.range, in: fileName) else { return nil }
+        return String(fileName[r])
+    }
+
+    private static func hasNumberPrefix(_ name: String) -> Bool {
+        name.range(of: "^\\s*\\d{2,3}(?!\\d)", options: .regularExpression) != nil
+    }
+
+    @MainActor
+    static func analyse(_ games: [Game]) -> CleanupPlan {
+        var plan = CleanupPlan()
+        let store = IdentificationStore.shared
+        plan.examined = games.count
+        var byIdentity: [String: [(game: Game, record: IdentifiedGame)]] = [:]
+        for game in games {
+            guard let record = store.record(forKey: game.key) else { continue }
+            plan.identified += 1
+            byIdentity["\(game.console.hardware.rawValue)|\(record.name.lowercased())", default: []].append((game, record))
+        }
+        var inGroup = Set<String>()
+        for (key, items) in byIdentity where items.count > 1 {
+            let ranked = items.sorted { a, b in
+                func score(_ x: (game: Game, record: IdentifiedGame)) -> [Int] {
+                    let stem = x.game.url.deletingPathExtension().lastPathComponent.lowercased()
+                    return [x.record.byName == true ? 1 : 0,
+                            x.game.console.rawValue == x.record.console ? 0 : 1,
+                            stem == x.record.name.lowercased() ? 0 : 1,
+                            hasNumberPrefix(x.game.fileName) ? 1 : 0,
+                            x.game.fileName.count]
+                }
+                let (sa, sb) = (score(a), score(b))
+                if sa != sb { return sa.lexicographicallyPrecedes(sb) }
+                return a.game.fileName < b.game.fileName
+            }
+            let kept = ranked[0]
+            let removable = ranked.dropFirst().map { $0.game }.filter { $0.isLinked }
+            plan.notLinked += ranked.dropFirst().filter { !$0.game.isLinked }.count
+            guard !removable.isEmpty else { continue }
+            let verified = kept.record.byName != true
+            plan.groups.append(CleanupGroup(id: key, title: kept.record.name, kept: kept.game, keptVerified: verified, removals: removable))
+            if verified { removable.forEach { plan.preselected.insert($0.key) } }
+            removable.forEach { inGroup.insert($0.key) }
+            inGroup.insert(kept.game.key)
+        }
+        plan.groups.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+        for game in games where !inGroup.contains(game.key) {
+            guard let tag = hackTag(game.fileName) else { continue }
+            // Un jeu dont l'empreinte est exactement celle de la base est un original, quoi que dise son nom
+            if let record = store.record(forKey: game.key), record.byName != true { continue }
+            guard game.isLinked else { plan.notLinked += 1; continue }
+            plan.hacks.append((game, tag))
+            plan.preselected.insert(game.key)
+        }
+        plan.hacks.sort { $0.game.fileName.localizedCaseInsensitiveCompare($1.game.fileName) == .orderedAscending }
+        return plan
+    }
+
+    /// Supprime les fichiers (iCloud les garde 30 jours dans « Supprimés récemment ») et note la liste dans un rapport
+    nonisolated static func delete(_ games: [Game]) -> String {
+        var lines: [String] = []
+        var bytes: Int64 = 0
+        for game in games {
+            for file in GameLibrary.deletableFiles(for: CloudFile.realURL(game.url)) { CloudFile.coordinatedDelete(file) }
+            bytes += game.size
+            lines.append("\(game.console.rawValue)/\(game.fileName)")
+        }
+        let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .short)
+        let body = "# Rétrova — nettoyage des doublons et hacks, \(stamp)\n# \(games.count) fichier\(games.count > 1 ? "s" : "") supprimé\(games.count > 1 ? "s" : ""). Récupérables 30 jours dans Fichiers › iCloud Drive › Supprimés récemment.\n\n"
+            + lines.joined(separator: "\n") + "\n"
+        try? body.write(to: Storage.documents.appendingPathComponent("nettoyage_rapport.txt"), atomically: true, encoding: .utf8)
+        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+}

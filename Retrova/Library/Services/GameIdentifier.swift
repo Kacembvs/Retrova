@@ -92,34 +92,44 @@ final class IdentifyDatabase: @unchecked Sendable {
         var t = text.replacingOccurrences(of: "\\([^)]*\\)|\\[[^\\]]*\\]", with: " ", options: .regularExpression)
         t = t.replacingOccurrences(of: "^\\s*\\d{2,3}(?!\\d)[.\\-_)]?\\s*", with: "", options: .regularExpression)
         let cleaned = t.lowercased().map { $0.isLetter || $0.isNumber ? $0 : " " }
-        return String(cleaned).split(separator: " ").map(String.init)
+        let synonyms = ["championship": "champ"]
+        let ignored: Set<String> = ["puzzle"]
+        return String(cleaned).split(separator: " ").map(String.init).compactMap { word in
+            let word = synonyms[word] ?? word
+            return ignored.contains(word) ? nil : word
+        }
+    }
+
+    /// Titre sans (régions) ni [tags] : deux noms de la base qui ne diffèrent que par la région s'affichent pareil
+    static func plainTitle(_ name: String) -> String {
+        name.replacingOccurrences(of: "\\([^)]*\\)|\\[[^\\]]*\\]", with: " ", options: .regularExpression)
+            .split(separator: " ").joined(separator: " ").lowercased()
     }
 
     enum NameMatch { case sure(name: String, key: String), probable(name: String) }
 
-    /// `sure` : même taille et mêmes mots (appliqué) ; `probable` : même taille et nom contenu dans un nom de la base (seulement signalé)
+    /// `sure` : même taille et nom identique ou contenu dans un nom de la base, tous les candidats s'affichant pareil
+    /// (seule la région diffère) ; `probable` : plusieurs titres différents possibles (seulement signalé)
     func nameMatch(fileStem: String, size: Int64, keys: [String]) -> NameMatch? {
         let file = Set(Self.tokens(fileStem))
         guard file.count >= 2, size > 0 else { return nil }
-        var same: [(name: String, key: String)] = []
-        var best: (score: Double, name: String)?
-        var tie = false
+        var exact: [(name: String, key: String)] = []
+        var partial: [(score: Double, name: String, key: String)] = []
         for key in keys {
             for entry in entries(key) where entry.size == size {
-                if entry.tokens == file { same.append((entry.name, key)); continue }
+                if entry.tokens == file { exact.append((entry.name, key)); continue }
                 guard file.isSubset(of: entry.tokens) else { continue }
                 let score = Double(file.count) / Double(entry.tokens.count)
-                guard score >= 0.5 else { continue }
-                if let current = best {
-                    if score > current.score { best = (score, entry.name); tie = false }
-                    else if score == current.score, entry.name != current.name { tie = true }
-                } else { best = (score, entry.name) }
+                if score >= 0.5 { partial.append((score, entry.name, key)) }
             }
         }
-        if same.count == 1 { return .sure(name: same[0].name, key: same[0].key) }
-        if let first = same.first { return .probable(name: first.name) }
-        if let best, !tie { return .probable(name: best.name) }
-        return nil
+        var candidates = exact
+        if candidates.isEmpty, let top = partial.map({ $0.score }).max() {
+            candidates = partial.filter { $0.score == top }.map { ($0.name, $0.key) }
+        }
+        guard let first = candidates.first else { return nil }
+        let titles = Set(candidates.map { Self.plainTitle($0.name) })
+        return titles.count == 1 ? .sure(name: first.name, key: first.key) : .probable(name: first.name)
     }
 
     /// Nom et base où le CRC est connu
@@ -138,6 +148,8 @@ struct IdentifiedGame: Codable, Sendable {
     var name: String
     var console: String
     var crc: String
+    /// Reconnu par le nom et la taille seulement (l'empreinte diffère de la base : ancien dump, ou version modifiée)
+    var byName: Bool?
 }
 
 /// Résultats gardés dans Application Support/identification.json
@@ -410,7 +422,7 @@ final class GameIdentifier: ObservableObject {
         case .sure(let name, let key):
             return .found(IdentifiedGame(name: name,
                                          console: IdentifyDatabase.console(forDat: key, original: game.console).rawValue,
-                                         crc: String(format: "%08X", crc)))
+                                         crc: String(format: "%08X", crc), byName: true))
         case .probable(let name): return .probable("\(name) [\(detail)]")
         case nil: return .unknown(detail)
         }
