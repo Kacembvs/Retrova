@@ -578,7 +578,7 @@ struct BareCover: View {
                     .aspectRatio(DS.Size.coverAspect, contentMode: .fit)
                     .overlay {
                         VStack(spacing: DS.Spacing.xs) {
-                            Image(systemName: game.console.symbol).font(.title).foregroundStyle(.white.opacity(0.35))
+                            ConsoleArtIcon(console: game.console, size: 56, opacity: 0.9)
                             Text(game.title).font(.callout.weight(.semibold)).multilineTextAlignment(.center)
                                 .foregroundStyle(.white.opacity(0.8)).padding(.horizontal, DS.Spacing.sm).lineLimit(3)
                         }

@@ -149,20 +149,31 @@ enum LibraryCleanup {
     }
 
     /// Supprime les fichiers (iCloud les garde 30 jours dans « Supprimés récemment ») et note la liste dans un rapport
-    nonisolated static func delete(_ games: [Game], progress: @Sendable (Int) -> Void = { _ in }) -> String {
+    nonisolated static func delete(_ games: [Game], progress: @Sendable (Int) -> Void = { _ in }) -> (freed: String, failed: Int) {
         var lines: [String] = []
+        var failed: [String] = []
         var bytes: Int64 = 0
         for (index, game) in games.enumerated() {
             if index % 10 == 0 { progress(index) }
-            for file in GameLibrary.deletableFiles(for: CloudFile.realURL(game.url)) { CloudFile.coordinatedDelete(file) }
-            bytes += game.size
-            lines.append("\(game.console.rawValue)/\(game.fileName)")
+            var removed = true
+            for file in GameLibrary.deletableFiles(for: CloudFile.realURL(game.url)) where !CloudFile.coordinatedDelete(file) { removed = false }
+            if removed { bytes += game.size; lines.append("\(game.console.rawValue)/\(game.fileName)") }
+            else { failed.append("\(game.console.rawValue)/\(game.fileName)") }
         }
         let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .short)
-        let body = "# Rétrova — nettoyage des doublons et hacks, \(stamp)\n# \(games.count) fichier\(games.count > 1 ? "s" : "") supprimé\(games.count > 1 ? "s" : ""). Récupérables 30 jours dans Fichiers › iCloud Drive › Supprimés récemment.\n\n"
+        var body = "# Rétrova — nettoyage des doublons et hacks, \(stamp)\n# \(lines.count) fichier\(lines.count > 1 ? "s" : "") supprimé\(lines.count > 1 ? "s" : ""). Récupérables 30 jours dans Fichiers › iCloud Drive › Supprimés récemment.\n\n"
             + lines.joined(separator: "\n") + "\n"
-        try? body.write(to: Storage.documents.appendingPathComponent("nettoyage_rapport.txt"), atomically: true, encoding: .utf8)
-        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        if !failed.isEmpty { body += "\n# Non supprimés (toujours en place) :\n" + failed.joined(separator: "\n") + "\n" }
+        appendReport(body)
+        return (ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file), failed.count)
+    }
+
+    /// Ajoute ce nettoyage à la suite de nettoyage_rapport.txt (l'historique n'est plus écrasé à chaque fois)
+    nonisolated private static func appendReport(_ body: String) {
+        let url = Storage.documents.appendingPathComponent("nettoyage_rapport.txt")
+        let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        let kept = old.count > 400_000 ? String(old.suffix(200_000)) : old
+        try? (kept.isEmpty ? body : kept + "\n" + body).write(to: url, atomically: true, encoding: .utf8)
     }
 
     /// Dossier où « Déplacer » et « Copier » rangent les jeux : Fichiers › Rétrova › Doublons et hacks › <console> › <catégorie>
@@ -184,6 +195,7 @@ enum LibraryCleanup {
                 .appendingPathComponent(categories[game.key] ?? "Divers", isDirectory: true)
             try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
             var ok = true
+            var leftBehind = false
             for source in GameLibrary.deletableFiles(for: CloudFile.realURL(game.url)) {
                 do {
                     try CloudFile.download(source, cancellation: cancellation)
@@ -197,20 +209,22 @@ enum LibraryCleanup {
                     try CloudFile.coordinatedCopy(from: source, to: target)
                     let copied = (try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
                     guard copied > 0 else { throw CocoaError(.fileWriteUnknown) }
-                    if !copy { CloudFile.coordinatedDelete(source) }
+                    if !copy, !CloudFile.coordinatedDelete(source) { ok = false; leftBehind = true }
                 } catch { ok = false }
             }
             if ok {
                 done += 1
                 bytes += game.size
                 lines.append("\(game.console.rawValue)/\(categories[game.key] ?? "Divers")/\(game.fileName)")
-            } else { failed.append("\(game.console.rawValue)/\(game.fileName)") }
+            } else {
+                failed.append("\(game.console.rawValue)/\(game.fileName)" + (leftBehind ? " (copié, mais l'original n'a pas pu être supprimé)" : ""))
+            }
         }
         let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .short)
         var body = "# Rétrova — \(copy ? "copie" : "déplacement") des doublons et hacks, \(stamp)\n# \(done) jeu\(done > 1 ? "x" : "") rangé\(done > 1 ? "s" : "") dans Fichiers › Rétrova › Doublons et hacks\n\n"
             + lines.joined(separator: "\n") + "\n"
         if !failed.isEmpty { body += "\n# Échecs (laissés à leur place) :\n" + failed.joined(separator: "\n") + "\n" }
-        try? body.write(to: Storage.documents.appendingPathComponent("nettoyage_rapport.txt"), atomically: true, encoding: .utf8)
+        appendReport(body)
         return (done, failed, ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
     }
 }

@@ -121,7 +121,7 @@ struct CoverArtwork: View {
                     Image(uiImage: cover).resizable().scaledToFit()
                 } else {
                     VStack(spacing: DS.Spacing.xs) {
-                        Image(systemName: game.console.symbol).font(.title).foregroundStyle(.white.opacity(0.35))
+                        ConsoleArtIcon(console: game.console, size: 56, opacity: 0.9)
                         Text(game.title).font(.caption.weight(.semibold)).multilineTextAlignment(.center)
                             .foregroundStyle(.white.opacity(0.75)).padding(.horizontal, DS.Spacing.xs).lineLimit(3)
                     }

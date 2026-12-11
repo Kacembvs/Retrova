@@ -159,7 +159,10 @@ struct HomeView: View {
                     ForEach(model.consoles) { console in
                         let selected = console == model.current
                         Button { model.select(console) } label: {
-                            Text(console.shortName)
+                            HStack(spacing: DS.Spacing.xs - 2) {
+                                ConsoleArtIcon(console: console, size: 24, opacity: selected ? 1 : 0.8)
+                                Text(console.shortName)
+                            }
                                 .font(.caption.weight(selected ? .bold : .medium))
                                 .padding(.horizontal, DS.Spacing.sm)
                                 .padding(.vertical, DS.Spacing.xs - 2)
@@ -280,9 +283,7 @@ struct SystemCard: View {
             }
             .overlay(alignment: .topTrailing) {
                 if art.logos[console] == nil {
-                    Image(systemName: console.symbol)
-                        .font(.system(size: Self.watermarkSize, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.07))
+                    ConsoleArtIcon(console: console, size: Self.watermarkSize * 1.6, opacity: 0.18)
                         .rotationEffect(.degrees(Self.watermarkAngle))
                         .offset(x: DS.Spacing.xxl + DS.Spacing.xs, y: -DS.Spacing.sm)
                         .accessibilityHidden(true)

@@ -200,8 +200,7 @@ struct ConsoleEmblem: View {
                 Image(uiImage: image).resizable().scaledToFit().frame(height: height)
             } else {
                 HStack(spacing: height * 0.22) {
-                    Image(systemName: console.symbol)
-                        .font(.system(size: height * 0.62, weight: .bold))
+                    ConsoleArtIcon(console: console, size: height * 0.95)
                     Text(console.shortName)
                         .font(.system(size: height * 0.68, weight: .black, design: .rounded))
                         .tracking(height * 0.02)

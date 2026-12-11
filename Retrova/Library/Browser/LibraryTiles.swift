@@ -125,7 +125,7 @@ struct GameRow: View {
                 if let cover {
                     Image(uiImage: cover).resizable().scaledToFill()
                 } else {
-                    Image(systemName: game.console.symbol).font(.caption).foregroundStyle(.white.opacity(0.3))
+                    ConsoleArtIcon(console: game.console, size: 24, opacity: 0.9)
                 }
             }
         } details: {

@@ -184,8 +184,11 @@ struct CleanupSettingsPage: View {
             var message: String
             switch chosen {
             case .delete:
-                let freed = LibraryCleanup.delete(games) { done in Task { @MainActor in deleted = done } }
-                message = "\(games.count) fichier\(games.count > 1 ? "s" : "") supprimé\(games.count > 1 ? "s" : ""), \(freed) libérés. Liste : nettoyage_rapport.txt"
+                let outcome = LibraryCleanup.delete(games) { done in Task { @MainActor in deleted = done } }
+                let removed = games.count - outcome.failed
+                message = "\(removed) fichier\(removed > 1 ? "s" : "") supprimé\(removed > 1 ? "s" : ""), \(outcome.freed) libérés."
+                if outcome.failed > 0 { message += " \(outcome.failed) n'ont pas pu être supprimés." }
+                message += " Liste : nettoyage_rapport.txt"
             case .move, .copy:
                 let outcome = LibraryCleanup.relocate(games, categories: categories, copy: chosen == .copy) { done in Task { @MainActor in deleted = done } }
                 message = "\(outcome.done) jeu\(outcome.done > 1 ? "x" : "") \(chosen == .copy ? "copié" : "déplacé")\(outcome.done > 1 ? "s" : "") (\(outcome.size)) dans Fichiers › Rétrova › Doublons et hacks."

@@ -287,13 +287,20 @@ enum CloudFile {
         if let e = coordError ?? copyError { throw e }
     }
 
-    static func coordinatedDelete(_ url: URL) {
-        var coordError: NSError?
-        NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &coordError) { target in
-            try? FileManager.default.removeItem(at: target)
+    /// Supprime le fichier et rend `true` seulement s'il a bien disparu (sinon une seconde tentative, puis `false`)
+    @discardableResult
+    static func coordinatedDelete(_ url: URL) -> Bool {
+        let fm = FileManager.default
+        for _ in 0..<2 {
+            var coordError: NSError?
+            NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &coordError) { target in
+                try? fm.removeItem(at: target)
+            }
+            if fm.fileExists(atPath: placeholderURL(for: url).path) {
+                try? fm.removeItem(at: placeholderURL(for: url))
+            }
+            if !fm.fileExists(atPath: url.path) && !fm.fileExists(atPath: placeholderURL(for: url).path) { return true }
         }
-        if FileManager.default.fileExists(atPath: placeholderURL(for: url).path) {
-            try? FileManager.default.removeItem(at: placeholderURL(for: url))
-        }
+        return false
     }
 }

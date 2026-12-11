@@ -297,3 +297,28 @@ enum WhiteBackgroundRemover {
         return UIImage(cgImage: output, scale: image.scale, orientation: image.imageOrientation)
     }
 }
+
+// MARK: - Icône d'une console (illustration d'ES-DE)
+
+/// Petite illustration de la console, reprise du thème Linear d'ES-DE (licence MIT), à la place d'un symbole générique.
+/// Sans image disponible (ou le temps qu'elle charge), le symbole de la console reste affiché.
+struct ConsoleArtIcon: View {
+    let console: Console
+    var size: CGFloat = 28
+    var opacity: Double = 1
+    @ObservedObject private var art = ConsoleArt.shared
+
+    var body: some View {
+        Group {
+            if let image = art.systemArt[console] {
+                Image(uiImage: image).resizable().interpolation(.high).scaledToFit()
+            } else {
+                Image(systemName: console.symbol).resizable().scaledToFit().padding(size * 0.2)
+            }
+        }
+        .frame(width: size, height: size)
+        .opacity(opacity)
+        .accessibilityHidden(true)
+        .onAppear { art.loadSystemArt(console) }
+    }
+}
