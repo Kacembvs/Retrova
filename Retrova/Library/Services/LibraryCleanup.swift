@@ -14,6 +14,8 @@ struct CleanupGroup: Identifiable {
 struct CleanupPlan {
     var groups: [CleanupGroup] = []
     var hacks: [(game: Game, tag: String)] = []
+    /// Jeux inconnus à nom numéroté (« 0257 Action 4 in 1 ») : probables hacks, jamais cochés d'avance
+    var suspects: [Game] = []
     var examined = 0
     var identified = 0
     var notLinked = 0
@@ -73,8 +75,36 @@ enum LibraryCleanup {
             removable.forEach { inGroup.insert($0.key) }
             inGroup.insert(kept.game.key)
         }
+        // Jeux non reconnus au contenu strictement identique (même empreinte) : un seul exemplaire suffit
+        var byHash: [String: [Game]] = [:]
+        for game in games where !inGroup.contains(game.key) && store.record(forKey: game.key) == nil {
+            guard let hash = store.hash(forKey: game.key), !hash.isEmpty else { continue }
+            byHash["\(game.console.hardware.rawValue)|\(hash)", default: []].append(game)
+        }
+        for (key, items) in byHash where items.count > 1 {
+            let ranked = items.sorted { a, b in
+                let sa = [hasNumberPrefix(a.fileName) ? 1 : 0, hackTag(a.fileName) == nil ? 0 : 1, a.fileName.count]
+                let sb = [hasNumberPrefix(b.fileName) ? 1 : 0, hackTag(b.fileName) == nil ? 0 : 1, b.fileName.count]
+                if sa != sb { return sa.lexicographicallyPrecedes(sb) }
+                return a.fileName < b.fileName
+            }
+            let removable = ranked.dropFirst().filter { $0.isLinked }
+            plan.notLinked += ranked.dropFirst().filter { !$0.isLinked }.count
+            guard !removable.isEmpty else { continue }
+            let kept = ranked[0]
+            plan.groups.append(CleanupGroup(id: "hash|" + key, title: "Même contenu : " + kept.title, kept: kept, keptVerified: true, removals: Array(removable)))
+            removable.forEach { plan.preselected.insert($0.key); inGroup.insert($0.key) }
+            inGroup.insert(kept.key)
+        }
         plan.groups.sort { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
         for game in games where !inGroup.contains(game.key) {
+            // Inconnu au nom numéroté, sans étiquette : probable pack de hacks (à examiner, jamais coché)
+            if game.isLinked, store.record(forKey: game.key) == nil, hackTag(game.fileName) == nil,
+               !IdentifyDatabase.datKeys(for: game.console).isEmpty, hasNumberPrefix(game.fileName),
+               store.hash(forKey: game.key) != nil {
+                plan.suspects.append(game)
+                continue
+            }
             guard let tag = hackTag(game.fileName) else { continue }
             // Un jeu dont l'empreinte est exactement celle de la base est un original, quoi que dise son nom
             if let record = store.record(forKey: game.key), record.byName != true { continue }
@@ -82,6 +112,7 @@ enum LibraryCleanup {
             plan.hacks.append((game, tag))
             plan.preselected.insert(game.key)
         }
+        plan.suspects.sort { $0.fileName.localizedCaseInsensitiveCompare($1.fileName) == .orderedAscending }
         plan.hacks.sort { $0.game.fileName.localizedCaseInsensitiveCompare($1.game.fileName) == .orderedAscending }
         return plan
     }

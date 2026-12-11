@@ -38,7 +38,7 @@ struct CleanupSettingsPage: View {
 
     private var selectedGames: [Game] {
         guard let plan else { return [] }
-        let all: [Game] = plan.groups.flatMap { $0.removals } + plan.hacks.map { $0.game }
+        let all: [Game] = plan.groups.flatMap { $0.removals } + plan.hacks.map { $0.game } + plan.suspects
         return all.filter { selected.contains($0.key) }
     }
 
@@ -69,7 +69,7 @@ struct CleanupSettingsPage: View {
                                   footer: plan.notLinked > 0 ? "\(plan.notLinked) fichier(s) hors des dossiers liés ne sont pas proposés (Rétrova ne les supprime pas d'ici)." : nil,
                                   items: [
             SettingItem(id: "counts", title: "\(plan.identified) jeux identifiés sur \(plan.examined)",
-                        subtitle: "\(plan.groups.count) groupe\(plan.groups.count > 1 ? "s" : "") de doublons, \(plan.hacks.count) hack\(plan.hacks.count > 1 ? "s" : "")",
+                        subtitle: "\(plan.groups.count) groupe\(plan.groups.count > 1 ? "s" : "") de doublons, \(plan.hacks.count) hack\(plan.hacks.count > 1 ? "s" : ""), \(plan.suspects.count) inconnu\(plan.suspects.count > 1 ? "s" : "") numéroté\(plan.suspects.count > 1 ? "s" : "") (probables hacks)",
                         icon: "doc.text.magnifyingglass", kind: .info("")),
             SettingItem(id: "delete", title: "Supprimer la sélection (\(chosen.count))", subtitle: "Libère \(total)", icon: "trash",
                         enabled: !chosen.isEmpty, kind: .destructive { confirming = true }),
@@ -121,6 +121,14 @@ struct CleanupSettingsPage: View {
                                         : "Repérés par le nom du fichier. Un jeu inconnu sans étiquette n'est jamais proposé.",
                                       items: hacks.prefix(Self.hackLimit).map {
                 toggle($0.game, title: $0.game.fileName, subtitle: "\($0.tag) · \(size($0.game)) · \($0.game.console.name)")
+            }))
+        }
+        let suspects = plan.suspects.filter { browseConsole == "all" || $0.console.rawValue == browseConsole }
+        if !suspects.isEmpty {
+            out.append(SettingSection(id: "suspects", title: "Inconnus numérotés (probables hacks)",
+                                      footer: "Jeux que la base ne connaît pas et dont le nom commence par un numéro, comme les packs de hacks ou de traductions. Rien n'est coché d'avance : coche seulement ce que tu veux retirer. \(suspects.count > Self.hackLimit ? "\(Self.hackLimit) affichés sur \(suspects.count) : choisis une console pour voir les autres." : "")",
+                                      items: suspects.prefix(Self.hackLimit).map {
+                toggle($0, title: $0.fileName, subtitle: "Inconnu · \(size($0)) · \($0.console.name)")
             }))
         }
         return out

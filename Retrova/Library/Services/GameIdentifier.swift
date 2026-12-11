@@ -1,3 +1,4 @@
+import Compression
 import Foundation
 import SwiftUI
 
@@ -156,7 +157,30 @@ struct IdentifiedGame: Codable, Sendable {
 final class IdentificationStore: @unchecked Sendable {
     static let shared = IdentificationStore()
     private var records: [String: IdentifiedGame]?
+    private var hashes: [String: String]?
     private let lock = NSLock()
+
+    private var hashesURL: URL { fileURL.deletingLastPathComponent().appendingPathComponent("identification-empreintes.json") }
+
+    private func loadedHashes() -> [String: String] {
+        if let hashes { return hashes }
+        let read = (try? Data(contentsOf: hashesURL)).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
+        hashes = read
+        return read
+    }
+
+    /// Empreinte (CRC32 hex) d'un jeu non reconnu : sert à repérer deux fichiers au contenu identique
+    func hash(forKey key: String) -> String? {
+        lock.lock(); defer { lock.unlock() }
+        return loadedHashes()[key]
+    }
+
+    func setHash(_ hash: String, forKey key: String) {
+        lock.lock(); defer { lock.unlock() }
+        var all = loadedHashes()
+        all[key] = hash
+        hashes = all
+    }
 
     private var fileURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -191,13 +215,16 @@ final class IdentificationStore: @unchecked Sendable {
     func save() {
         lock.lock()
         let snapshot = loaded()
+        let hashSnapshot = loadedHashes()
         lock.unlock()
         if let data = try? JSONEncoder().encode(snapshot) { try? data.write(to: fileURL, options: .atomic) }
+        if let data = try? JSONEncoder().encode(hashSnapshot) { try? data.write(to: hashesURL, options: .atomic) }
     }
 
     func removeAll() {
         lock.lock()
         records = [:]
+        hashes = [:]
         lock.unlock()
         save()
     }
@@ -227,19 +254,28 @@ enum CRC32 {
         }
     }
 
-    /// CRC32 de l'unique fichier d'une archive .zip, lu dans son répertoire central (rien n'est décompressé)
-    static func zipSingleEntry(_ url: URL) -> UInt32? {
+    struct ZipEntry {
+        var crc: UInt32
+        var method: Int
+        var compressedSize: Int
+        var uncompressedSize: Int
+        var localOffset: UInt64
+    }
+
+    private static func u16(_ data: Data, _ at: Int) -> Int { Int(data[data.startIndex + at]) | Int(data[data.startIndex + at + 1]) << 8 }
+    private static func u32(_ data: Data, _ at: Int) -> UInt32 {
+        UInt32(data[data.startIndex + at]) | UInt32(data[data.startIndex + at + 1]) << 8
+            | UInt32(data[data.startIndex + at + 2]) << 16 | UInt32(data[data.startIndex + at + 3]) << 24
+    }
+
+    /// L'unique fichier d'une archive .zip, lu dans son répertoire central (rien n'est décompressé)
+    static func zipSingleEntryInfo(_ url: URL) -> ZipEntry? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         guard let end = try? handle.seekToEnd(), end >= 22 else { return nil }
         let tailLength = min(end, 65_557)
         guard (try? handle.seek(toOffset: end - tailLength)) != nil,
               let tail = try? handle.read(upToCount: Int(tailLength)), tail.count >= 22 else { return nil }
-        func u16(_ data: Data, _ at: Int) -> Int { Int(data[data.startIndex + at]) | Int(data[data.startIndex + at + 1]) << 8 }
-        func u32(_ data: Data, _ at: Int) -> UInt32 {
-            UInt32(data[data.startIndex + at]) | UInt32(data[data.startIndex + at + 1]) << 8
-                | UInt32(data[data.startIndex + at + 2]) << 16 | UInt32(data[data.startIndex + at + 3]) << 24
-        }
         var position = tail.count - 22
         while position >= 0, u32(tail, position) != 0x06054b50 { position -= 1 }
         guard position >= 0 else { return nil }
@@ -250,19 +286,73 @@ enum CRC32 {
               (try? handle.seek(toOffset: directoryOffset)) != nil,
               let directory = try? handle.read(upToCount: directorySize), directory.count == directorySize else { return nil }
         var offset = 0
-        var files: [UInt32] = []
+        var files: [ZipEntry] = []
         for _ in 0..<entryCount {
             guard offset + 46 <= directory.count, u32(directory, offset) == 0x02014b50 else { break }
-            let crc = u32(directory, offset + 16)
             let nameLength = u16(directory, offset + 28)
             let extraLength = u16(directory, offset + 30)
             let commentLength = u16(directory, offset + 32)
             let isFolder = offset + 46 + nameLength <= directory.count && nameLength > 0
                 && directory[directory.startIndex + offset + 46 + nameLength - 1] == 0x2F
-            if !isFolder { files.append(crc) }
+            if !isFolder {
+                files.append(ZipEntry(crc: u32(directory, offset + 16), method: u16(directory, offset + 10),
+                                      compressedSize: Int(u32(directory, offset + 20)), uncompressedSize: Int(u32(directory, offset + 24)),
+                                      localOffset: UInt64(u32(directory, offset + 42))))
+            }
             offset += 46 + nameLength + extraLength + commentLength
         }
         return files.count == 1 ? files[0] : nil
+    }
+
+    /// CRC32 de l'unique fichier d'une archive .zip (lu dans son répertoire central, sans rien décompresser)
+    static func zipSingleEntry(_ url: URL) -> UInt32? { zipSingleEntryInfo(url)?.crc }
+
+    /// Contenu de l'unique fichier du zip (stocké ou compressé), vérifié par son CRC ; nil si trop gros ou illisible
+    static func zipEntryData(_ url: URL, entry: ZipEntry, limit: Int) -> Data? {
+        guard entry.uncompressedSize > 0, entry.uncompressedSize <= limit, entry.compressedSize > 0, entry.compressedSize <= limit,
+              entry.method == 0 || entry.method == 8,
+              let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard (try? handle.seek(toOffset: entry.localOffset)) != nil,
+              let local = try? handle.read(upToCount: 30), local.count == 30, u32(local, 0) == 0x04034b50 else { return nil }
+        let skip = UInt64(30 + u16(local, 26) + u16(local, 28))
+        guard (try? handle.seek(toOffset: entry.localOffset + skip)) != nil,
+              let packed = try? handle.read(upToCount: entry.compressedSize), packed.count == entry.compressedSize else { return nil }
+        var result: Data
+        if entry.method == 0 {
+            result = packed
+        } else {
+            let capacity = entry.uncompressedSize
+            result = Data(count: capacity)
+            let written = result.withUnsafeMutableBytes { destination in
+                packed.withUnsafeBytes { source in
+                    compression_decode_buffer(destination.bindMemory(to: UInt8.self).baseAddress!, capacity,
+                                              source.bindMemory(to: UInt8.self).baseAddress!, packed.count, nil, COMPRESSION_ZLIB)
+                }
+            }
+            guard written == capacity else { return nil }
+        }
+        return checksum(result) == entry.crc ? result : nil
+    }
+
+    /// Mega Drive : fichier .smd (en-tête de 512 octets, blocs de 16 Ko entrelacés) remis dans l'ordre normal
+    static func deinterleavedSMD(_ data: Data) -> Data? {
+        guard data.count > 512, (data.count - 512) % 16384 == 0,
+              data[data.startIndex + 8] == 0xAA, data[data.startIndex + 9] == 0xBB else { return nil }
+        let blocks = (data.count - 512) / 16384
+        var out = Data(count: blocks * 16384)
+        data.withUnsafeBytes { source in
+            out.withUnsafeMutableBytes { destination in
+                for block in 0..<blocks {
+                    let base = 512 + block * 16384
+                    for i in 0..<8192 {
+                        destination[block * 16384 + 2 * i + 1] = source[base + i]
+                        destination[block * 16384 + 2 * i] = source[base + 8192 + i]
+                    }
+                }
+            }
+        }
+        return out
     }
 }
 
@@ -321,10 +411,12 @@ final class GameIdentifier: ObservableObject {
                 case .found(let record):
                     store.set(record, forKey: game.key)
                     found += 1
-                case .unknown(let detail):
+                case .unknown(let detail, let hash):
+                    store.setHash(hash, forKey: game.key)
                     notFound += 1
                     report.append("Inconnu : \(game.console.rawValue)/\(game.fileName) [\(detail)]")
-                case .probable(let detail):
+                case .probable(let detail, let hash):
+                    store.setHash(hash, forKey: game.key)
                     notFound += 1
                     report.append("Probable, non appliqué : \(game.console.rawValue)/\(game.fileName) → \(detail)")
                 case .skipped(let reason):
@@ -374,8 +466,8 @@ final class GameIdentifier: ObservableObject {
 
     private enum Outcome: Sendable {
         case found(IdentifiedGame)
-        case unknown(String)
-        case probable(String)
+        case unknown(String, String)
+        case probable(String, String)
         case skipped(String)
     }
 
@@ -398,10 +490,15 @@ final class GameIdentifier: ObservableObject {
                                   console: IdentifyDatabase.console(forDat: hit.key, original: game.console).rawValue,
                                   crc: String(format: "%08X", crc)))
         }
+        let stem = url.deletingPathExtension().lastPathComponent
         if url.pathExtension.lowercased() == "zip" {
-            guard let crc = CRC32.zipSingleEntry(url) else { return .unknown("zip illisible ou à plusieurs fichiers") }
-            if let hit = database.lookup(crc, keys: keys) { return record(hit, crc: crc) }
-            return .unknown("empreinte \(String(format: "%08X", crc))")
+            guard let entry = CRC32.zipSingleEntryInfo(url) else { return .unknown("zip illisible ou à plusieurs fichiers", "") }
+            if let hit = database.lookup(entry.crc, keys: keys) { return record(hit, crc: entry.crc) }
+            // Empreinte inconnue : on lit l'intérieur du zip pour essayer sans l'en-tête (iNES, copieur, .smd) et par le nom
+            guard let data = CRC32.zipEntryData(url, entry: entry, limit: Int(sizeLimit)) else {
+                return .unknown("empreinte \(String(format: "%08X", entry.crc)), contenu non lu", String(format: "%08X", entry.crc))
+            }
+            return classify(data, crc: entry.crc, stem: stem, keys: keys, game: game, database: database)
         }
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
         guard size > 0 else { return .skipped("Illisible") }
@@ -409,22 +506,42 @@ final class GameIdentifier: ObservableObject {
         guard let data = try? Data(contentsOf: url, options: .alwaysMapped) else { return .skipped("Illisible") }
         let crc = CRC32.checksum(data)
         if let hit = database.lookup(crc, keys: keys) { return record(hit, crc: crc) }
-        // En-têtes ajoutés par les anciens outils : iNES (16 octets), copieur SNES / PC Engine (512 octets)
+        return classify(data, crc: crc, stem: stem, keys: keys, game: game, database: database)
+    }
+
+    /// Essais quand l'empreinte du fichier entier est inconnue : sans l'en-tête ajouté par d'anciens outils
+    /// (iNES 16 octets, copieur SNES / PC Engine 512 octets, Mega Drive .smd), puis par la taille et le nom
+    private nonisolated static func classify(_ data: Data, crc: UInt32, stem: String, keys: [String], game: Game,
+                                             database: IdentifyDatabase) -> Outcome {
+        func found(_ name: String, _ key: String, _ crc: UInt32, byName: Bool = false) -> Outcome {
+            .found(IdentifiedGame(name: name,
+                                  console: IdentifyDatabase.console(forDat: key, original: game.console).rawValue,
+                                  crc: String(format: "%08X", crc), byName: byName ? true : nil))
+        }
         var headerless: [Int] = []
         if data.count > 16, data.prefix(4) == Data([0x4E, 0x45, 0x53, 0x1A]) { headerless.append(16) }
         if data.count > 512, data.count % 1024 == 512 { headerless.append(512) }
         for header in headerless {
             let trimmed = CRC32.checksum(data, dropping: header)
-            if let hit = database.lookup(trimmed, keys: keys) { return record(hit, crc: trimmed) }
+            if let hit = database.lookup(trimmed, keys: keys) { return found(hit.name, hit.key, trimmed) }
         }
-        let detail = "empreinte \(String(format: "%08X", crc)), taille \(data.count)"
-        switch database.nameMatch(fileStem: url.deletingPathExtension().lastPathComponent, size: Int64(data.count), keys: keys) {
-        case .sure(let name, let key):
-            return .found(IdentifiedGame(name: name,
-                                         console: IdentifyDatabase.console(forDat: key, original: game.console).rawValue,
-                                         crc: String(format: "%08X", crc), byName: true))
-        case .probable(let name): return .probable("\(name) [\(detail)]")
-        case nil: return .unknown(detail)
+        if let plain = CRC32.deinterleavedSMD(data) {
+            let smd = CRC32.checksum(plain)
+            if let hit = database.lookup(smd, keys: keys) { return found(hit.name, hit.key, smd) }
+        }
+        let hex = String(format: "%08X", crc)
+        let detail = "empreinte \(hex), taille \(data.count)"
+        switch database.nameMatch(fileStem: stem, size: Int64(data.count), keys: keys) {
+        case .sure(let name, let key): return found(name, key, crc, byName: true)
+        case .probable(let name): return .probable("\(name) [\(detail)]", hex)
+        case nil:
+            // Taille de la base sans en-tête : le nom peut quand même correspondre
+            for header in headerless {
+                if case .sure(let name, let key)? = database.nameMatch(fileStem: stem, size: Int64(data.count - header), keys: keys) {
+                    return found(name, key, crc, byName: true)
+                }
+            }
+            return .unknown(detail, hex)
         }
     }
 }
