@@ -7,7 +7,8 @@ struct CleanupSettingsPage: View {
     @EnvironmentObject private var library: GameLibrary
     @State private var plan: CleanupPlan?
     @State private var selected = Set<String>()
-    @State private var confirming = false
+    enum Action { case delete, move, copy }
+    @State private var action: Action?
     @State private var analysing = false
     @State private var deleting = false
     @State private var deleted = 0
@@ -20,12 +21,28 @@ struct CleanupSettingsPage: View {
 
     var body: some View {
         SettingsPage(title: "Doublons et hacks", sections: sections)
-            .confirmationDialog("Supprimer \(selected.count) fichier\(selected.count > 1 ? "s" : "") ?", isPresented: $confirming, titleVisibility: .visible) {
-                Button("Supprimer", role: .destructive) { deleteSelection() }
+            .confirmationDialog(dialogTitle, isPresented: Binding(get: { action != nil }, set: { if !$0 { action = nil } }), titleVisibility: .visible) {
+                if let chosen = action {
+                    Button(chosen == .delete ? "Supprimer" : chosen == .move ? "Déplacer" : "Copier",
+                           role: chosen == .delete ? .destructive : nil) { perform(chosen) }
+                }
                 Button("Annuler", role: .cancel) {}
             } message: {
-                Text("iCloud les garde 30 jours dans « Supprimés récemment » (Fichiers › iCloud Drive). La liste est notée dans nettoyage_rapport.txt.")
+                Text(action == .delete
+                     ? "iCloud les garde 30 jours dans « Supprimés récemment » (Fichiers › iCloud Drive). La liste est notée dans nettoyage_rapport.txt."
+                     : "Rangés dans Fichiers › Rétrova › Doublons et hacks, par console puis par catégorie (Doublons, Hacks, Inconnus numérotés). La liste est notée dans nettoyage_rapport.txt.")
             }
+    }
+
+    private var dialogTitle: String {
+        let n = selected.count
+        let files = "\(n) fichier\(n > 1 ? "s" : "")"
+        switch action {
+        case .delete: return "Supprimer \(files) ?"
+        case .move: return "Déplacer \(files) dans Rétrova ?"
+        case .copy: return "Copier \(files) dans Rétrova ?"
+        case nil: return ""
+        }
     }
 
     private func toggle(_ game: Game, title: String, subtitle: String?) -> SettingItem {
@@ -48,7 +65,7 @@ struct CleanupSettingsPage: View {
         var out: [SettingSection] = []
         var head: [SettingItem] = []
         if deleting {
-            head.append(SettingItem(id: "working", title: "Suppression en cours : \(deleted) / \(deleteTotal)", icon: "hourglass",
+            head.append(SettingItem(id: "working", title: "En cours : \(deleted) / \(deleteTotal)", icon: "hourglass",
                                     progress: deleteTotal == 0 ? 0 : Double(deleted) / Double(deleteTotal), kind: .info("")))
         } else if analysing {
             head.append(SettingItem(id: "analysing", title: "Analyse en cours…", icon: "hourglass", kind: .info("")))
@@ -71,8 +88,14 @@ struct CleanupSettingsPage: View {
             SettingItem(id: "counts", title: "\(plan.identified) jeux identifiés sur \(plan.examined)",
                         subtitle: "\(plan.groups.count) groupe\(plan.groups.count > 1 ? "s" : "") de doublons, \(plan.hacks.count) hack\(plan.hacks.count > 1 ? "s" : ""), \(plan.suspects.count) inconnu\(plan.suspects.count > 1 ? "s" : "") numéroté\(plan.suspects.count > 1 ? "s" : "") (probables hacks)",
                         icon: "doc.text.magnifyingglass", kind: .info("")),
+            SettingItem(id: "move", title: "Déplacer la sélection dans Rétrova (\(chosen.count))",
+                        subtitle: "\(total) rangés dans Fichiers › Rétrova › Doublons et hacks, par console", icon: "folder.badge.gearshape",
+                        enabled: !chosen.isEmpty, kind: .run { action = .move }),
+            SettingItem(id: "copy", title: "Copier la sélection dans Rétrova (\(chosen.count))",
+                        subtitle: "Les originaux restent en place", icon: "doc.on.doc",
+                        enabled: !chosen.isEmpty, kind: .run { action = .copy }),
             SettingItem(id: "delete", title: "Supprimer la sélection (\(chosen.count))", subtitle: "Libère \(total)", icon: "trash",
-                        enabled: !chosen.isEmpty, kind: .destructive { confirming = true }),
+                        enabled: !chosen.isEmpty, kind: .destructive { action = .delete }),
             SettingItem(id: "none", title: "Tout décocher", icon: "square", enabled: !selected.isEmpty, kind: .run { selected = [] }),
             SettingItem(id: "safe", title: "Recocher les suggestions", subtitle: "Doublons vérifiés par empreinte et hacks marqués", icon: "checkmark.square",
                         kind: .run { selected = plan.preselected })
@@ -150,19 +173,30 @@ struct CleanupSettingsPage: View {
         }
     }
 
-    private func deleteSelection() {
+    private func perform(_ chosen: Action) {
         let games = selectedGames
         guard !games.isEmpty else { return }
+        let categories = plan?.categories ?? [:]
         deleting = true
         deleted = 0
         deleteTotal = games.count
         Task.detached(priority: .userInitiated) {
-            let freed = LibraryCleanup.delete(games) { done in Task { @MainActor in deleted = done } }
+            var message: String
+            switch chosen {
+            case .delete:
+                let freed = LibraryCleanup.delete(games) { done in Task { @MainActor in deleted = done } }
+                message = "\(games.count) fichier\(games.count > 1 ? "s" : "") supprimé\(games.count > 1 ? "s" : ""), \(freed) libérés. Liste : nettoyage_rapport.txt"
+            case .move, .copy:
+                let outcome = LibraryCleanup.relocate(games, categories: categories, copy: chosen == .copy) { done in Task { @MainActor in deleted = done } }
+                message = "\(outcome.done) jeu\(outcome.done > 1 ? "x" : "") \(chosen == .copy ? "copié" : "déplacé")\(outcome.done > 1 ? "s" : "") (\(outcome.size)) dans Fichiers › Rétrova › Doublons et hacks."
+                if !outcome.failed.isEmpty { message += " \(outcome.failed.count) échec\(outcome.failed.count > 1 ? "s" : "") laissé\(outcome.failed.count > 1 ? "s" : "") en place." }
+                message += " Liste : nettoyage_rapport.txt"
+            }
             await MainActor.run {
                 deleting = false
                 plan = nil
                 selected = []
-                result = "\(games.count) fichier\(games.count > 1 ? "s" : "") supprimé\(games.count > 1 ? "s" : ""), \(freed) libérés. Liste : nettoyage_rapport.txt"
+                result = message
                 library.refresh(full: true)
             }
         }

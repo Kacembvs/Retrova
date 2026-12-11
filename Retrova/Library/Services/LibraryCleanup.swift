@@ -19,6 +19,8 @@ struct CleanupPlan {
     var examined = 0
     var identified = 0
     var notLinked = 0
+    /// Dossier de rangement de chaque jeu proposé (Doublons, Hacks, Inconnus numérotés)
+    var categories: [String: String] = [:]
     /// Cochés au départ : doublons dont l'exemplaire gardé est vérifié par empreinte, et hacks marqués par leur nom
     var preselected: Set<String> = []
 }
@@ -112,6 +114,9 @@ enum LibraryCleanup {
             plan.hacks.append((game, tag))
             plan.preselected.insert(game.key)
         }
+        for group in plan.groups { group.removals.forEach { plan.categories[$0.key] = "Doublons" } }
+        for item in plan.hacks { plan.categories[item.game.key] = "Hacks" }
+        for game in plan.suspects { plan.categories[game.key] = "Inconnus numérotés" }
         plan.suspects.sort { $0.fileName.localizedCaseInsensitiveCompare($1.fileName) == .orderedAscending }
         plan.hacks.sort { $0.game.fileName.localizedCaseInsensitiveCompare($1.game.fileName) == .orderedAscending }
         return plan
@@ -132,5 +137,54 @@ enum LibraryCleanup {
             + lines.joined(separator: "\n") + "\n"
         try? body.write(to: Storage.documents.appendingPathComponent("nettoyage_rapport.txt"), atomically: true, encoding: .utf8)
         return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    /// Dossier où « Déplacer » et « Copier » rangent les jeux : Fichiers › Rétrova › Doublons et hacks › <console> › <catégorie>
+    nonisolated static var holdingFolder: URL { Storage.documents.appendingPathComponent("Doublons et hacks", isDirectory: true) }
+
+    /// Déplace (ou copie) les jeux dans Rétrova, rangés par console puis par catégorie. Un fichier n'est retiré de sa
+    /// source qu'après une copie réussie. Rend le nombre de jeux traités et la liste des échecs.
+    nonisolated static func relocate(_ games: [Game], categories: [String: String], copy: Bool,
+                                     progress: @Sendable (Int) -> Void = { _ in }) -> (done: Int, failed: [String], size: String) {
+        var done = 0
+        var failed: [String] = []
+        var lines: [String] = []
+        var bytes: Int64 = 0
+        let fm = FileManager.default
+        let cancellation = CloudFile.Cancellation()
+        for (index, game) in games.enumerated() {
+            if index % 5 == 0 { progress(index) }
+            let folder = holdingFolder.appendingPathComponent(game.console.rawValue, isDirectory: true)
+                .appendingPathComponent(categories[game.key] ?? "Divers", isDirectory: true)
+            try? fm.createDirectory(at: folder, withIntermediateDirectories: true)
+            var ok = true
+            for source in GameLibrary.deletableFiles(for: CloudFile.realURL(game.url)) {
+                do {
+                    try CloudFile.download(source, cancellation: cancellation)
+                    var target = folder.appendingPathComponent(source.lastPathComponent)
+                    var counter = 2
+                    while fm.fileExists(atPath: target.path) {
+                        let base = source.deletingPathExtension().lastPathComponent
+                        target = folder.appendingPathComponent("\(base) (\(counter))." + source.pathExtension)
+                        counter += 1
+                    }
+                    try CloudFile.coordinatedCopy(from: source, to: target)
+                    let copied = (try? target.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                    guard copied > 0 else { throw CocoaError(.fileWriteUnknown) }
+                    if !copy { CloudFile.coordinatedDelete(source) }
+                } catch { ok = false }
+            }
+            if ok {
+                done += 1
+                bytes += game.size
+                lines.append("\(game.console.rawValue)/\(categories[game.key] ?? "Divers")/\(game.fileName)")
+            } else { failed.append("\(game.console.rawValue)/\(game.fileName)") }
+        }
+        let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .short)
+        var body = "# Rétrova — \(copy ? "copie" : "déplacement") des doublons et hacks, \(stamp)\n# \(done) jeu\(done > 1 ? "x" : "") rangé\(done > 1 ? "s" : "") dans Fichiers › Rétrova › Doublons et hacks\n\n"
+            + lines.joined(separator: "\n") + "\n"
+        if !failed.isEmpty { body += "\n# Échecs (laissés à leur place) :\n" + failed.joined(separator: "\n") + "\n" }
+        try? body.write(to: Storage.documents.appendingPathComponent("nettoyage_rapport.txt"), atomically: true, encoding: .utf8)
+        return (done, failed, ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file))
     }
 }
