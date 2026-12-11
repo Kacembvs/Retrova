@@ -340,18 +340,17 @@ enum CRC32 {
         guard data.count > 512, (data.count - 512) % 16384 == 0,
               data[data.startIndex + 8] == 0xAA, data[data.startIndex + 9] == 0xBB else { return nil }
         let blocks = (data.count - 512) / 16384
-        var out = Data(count: blocks * 16384)
-        data.withUnsafeBytes { source in
-            out.withUnsafeMutableBytes { destination in
-                for block in 0..<blocks {
-                    let base = 512 + block * 16384
-                    for i in 0..<8192 {
-                        destination[block * 16384 + 2 * i + 1] = source[base + i]
-                        destination[block * 16384 + 2 * i] = source[base + 8192 + i]
-                    }
-                }
+        let bytes = [UInt8](data)
+        var plain = [UInt8](repeating: 0, count: blocks * 16384)
+        for block in 0..<blocks {
+            let base = 512 + block * 16384
+            let target = block * 16384
+            for i in 0..<8192 {
+                plain[target + 2 * i + 1] = bytes[base + i]
+                plain[target + 2 * i] = bytes[base + 8192 + i]
             }
         }
+        let out = Data(plain)
         return out
     }
 }
