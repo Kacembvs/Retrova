@@ -144,7 +144,7 @@ struct GeneralSettingsPage: View {
                 destination = target
                 subtitle = section.items[0].subtitle
             }
-            return SettingItem(id: "group-" + section.id, title: section.title, subtitle: subtitle,
+            return SettingItem(id: "group-" + section.id, title: section.title ?? "", subtitle: subtitle,
                                icon: icons[section.id] ?? "gearshape", kind: .link(destination))
         }
         return SettingSection(id: "themes", title: nil, items: items)
