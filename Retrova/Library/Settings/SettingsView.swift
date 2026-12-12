@@ -63,6 +63,7 @@ struct SettingsSheet: View {
                     case .gameMedia: GameMediaSettingsPage()
                     case .esdeThemes: ThemesSettingsPage()
                     case .esdeTheme(let folder): ThemeDetailPage(folder: folder)
+                    case .group(let id): GeneralSettingsPage(group: id)
                     }
                 }
         }
@@ -87,6 +88,8 @@ struct SettingsSheet: View {
 // MARK: - Réglages généraux
 
 struct GeneralSettingsPage: View {
+    /// Sans valeur : le menu des thèmes (une ligne par thème). Avec l'identifiant d'une section : les réglages de ce thème.
+    var group: String?
     @EnvironmentObject private var library: GameLibrary
     @EnvironmentObject private var navigator: SettingsNavigator
     @AppStorage(SettingKey.controlsOpacity) private var opacity = 0.85
@@ -114,7 +117,37 @@ struct GeneralSettingsPage: View {
     private static func percent(_ value: Double) -> String { "\(Int((value * 100).rounded())) %" }
 
     var body: some View {
-        SettingsPage(title: "Réglages", sections: sections)
+        let all = sections
+        if let group, let section = all.first(where: { $0.id == group }) {
+            SettingsPage(title: section.title ?? "Réglages", sections: [section])
+        } else {
+            SettingsPage(title: "Réglages", sections: [Self.menu(of: all)])
+        }
+    }
+
+    /// Menu principal façon ES-DE : une ligne par thème, qui ouvre ses réglages. Un thème qui ne contient qu'une page
+    /// (écran de lancement, liste des jeux, JIT) ouvre directement cette page.
+    private static func menu(of sections: [SettingSection]) -> SettingSection {
+        let icons = ["esde": "tv", "launch": "opticaldisc", "gameMedia": "play.rectangle", "library": "books.vertical",
+                     "jit": "bolt.fill", "consoles": "gamecontroller", "chd": "arrow.down.right.and.arrow.up.left",
+                     "interface": "paintbrush", "display": "speedometer", "touch": "hand.tap",
+                     "menuTouch": "hand.point.up.left", "navigation": "arrow.left.arrow.right", "about": "info.circle"]
+        let subtitles = ["esde": "Ouvrir ES-DE, démarrer dessus", "library": "Scraper, identification, doublons, sources, BIOS",
+                         "consoles": "Image, définition, BIOS et moteur de chaque console", "chd": "Conversion en CHD et RVZ",
+                         "interface": "Thème, couleurs, transitions, écran de veille", "display": "Statistiques pendant le jeu",
+                         "touch": "Opacité, taille, vibrations", "menuTouch": "Manette tactile des menus",
+                         "navigation": "Son et vibration au déplacement", "about": "Version"]
+        let items = sections.map { section -> SettingItem in
+            var destination = SettingsDestination.group(section.id)
+            var subtitle = subtitles[section.id]
+            if section.items.count == 1, case .link(let target) = section.items[0].kind {
+                destination = target
+                subtitle = section.items[0].subtitle
+            }
+            return SettingItem(id: "group-" + section.id, title: section.title, subtitle: subtitle,
+                               icon: icons[section.id] ?? "gearshape", kind: .link(destination))
+        }
+        return SettingSection(id: "themes", title: nil, items: items)
     }
 
     private var sections: [SettingSection] {

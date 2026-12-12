@@ -74,6 +74,8 @@ enum SettingsDestination: Hashable {
     case gameMedia
     case esdeThemes
     case esdeTheme(String)
+    /// Un thème de la page principale des réglages (identifiant de sa section)
+    case group(String)
 }
 
 // MARK: - Navigation (pile d'écrans + aiguillage de la manette)

@@ -159,10 +159,7 @@ struct HomeView: View {
                     ForEach(model.consoles) { console in
                         let selected = console == model.current
                         Button { model.select(console) } label: {
-                            HStack(spacing: DS.Spacing.xs - 2) {
-                                ConsoleArtIcon(console: console, size: 24, opacity: selected ? 1 : 0.8)
-                                Text(console.shortName)
-                            }
+                            ConsolePillLabel(console: console, selected: selected)
                                 .font(.caption.weight(selected ? .bold : .medium))
                                 .padding(.horizontal, DS.Spacing.sm)
                                 .padding(.vertical, DS.Spacing.xs - 2)
@@ -270,7 +267,15 @@ struct SystemCard: View {
         RoundedRectangle(cornerRadius: DS.Radius.hero)
             .fill(LinearGradient(colors: console.cardColors + [Color.black.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing))
             .overlay {
-                if let logo = art.logos[console] {
+                if let image = art.systemArt[console] {
+                    // Illustration de la console (ES-DE) en grand, dans la moitié haute de la carte
+                    GeometryReader { geo in
+                        Image(uiImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                            .frame(width: geo.size.width * 0.78, height: geo.size.height * 0.56)
+                            .position(x: geo.size.width / 2, y: geo.size.height * 0.34)
+                    }
+                    .accessibilityHidden(true)
+                } else if let logo = art.logos[console] {
                     // Filigrane entièrement dans la carte : centré dans sa moitié haute, avec une marge tout autour
                     GeometryReader { geo in
                         Image(uiImage: logo).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
@@ -282,7 +287,7 @@ struct SystemCard: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                if art.logos[console] == nil {
+                if art.logos[console] == nil && art.systemArt[console] == nil {
                     ConsoleArtIcon(console: console, size: Self.watermarkSize * 1.6, opacity: 0.18)
                         .rotationEffect(.degrees(Self.watermarkAngle))
                         .offset(x: DS.Spacing.xxl + DS.Spacing.xs, y: -DS.Spacing.sm)
@@ -291,7 +296,10 @@ struct SystemCard: View {
             }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: DS.Spacing.sm - 2) {
-                    ConsoleEmblem(console: console, height: DS.Size.emblemLarge)
+                    // L'illustration d'ES-DE porte déjà le logo et l'année : le logo en couleur est sur la rangée de consoles
+                    if art.systemArt[console] == nil || !art.systemArtLabeled.contains(console) {
+                        ConsoleEmblem(console: console, height: DS.Size.emblemLarge)
+                    }
                     Text("\(console.maker) · \(console.year)")
                         .font(.headline)
                         .foregroundStyle(.white.opacity(0.8))
@@ -305,9 +313,31 @@ struct SystemCard: View {
                 }
                 .padding(DS.Spacing.xl + 2)
             }
-            .onAppear { art.load(console) }
+            .onAppear { art.load(console); art.loadSystemArt(console) }
             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.hero))
             .overlay(RoundedRectangle(cornerRadius: DS.Radius.hero).stroke(DS.Palette.stroke, lineWidth: 1))
             .shadow(color: console.cardColors[0].opacity(DS.Elevation.glowOpacity), radius: DS.Elevation.glowRadius, y: DS.Elevation.glowOffset)
+    }
+}
+
+
+/// Intérieur d'une pastille de la rangée de consoles : le logo de la console (le nom en texte seulement s'il n'y a pas de logo)
+struct ConsolePillLabel: View {
+    let console: Console
+    let selected: Bool
+    @ObservedObject private var art = ConsoleArt.shared
+    private static let logoHeight: CGFloat = 24
+
+    var body: some View {
+        Group {
+            if let logo = art.logos[console] {
+                Image(uiImage: logo).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
+                    .frame(maxWidth: Self.logoHeight * 4, maxHeight: Self.logoHeight)
+                    .opacity(selected ? 1 : 0.7)
+            } else {
+                Text(console.shortName)
+            }
+        }
+        .onAppear { art.load(console) }
     }
 }
