@@ -108,6 +108,8 @@ struct CoverArtwork: View {
     let game: Game
     var cornerRadius: CGFloat = DS.Radius.medium
     var size: CoverLoader.Size = .large
+    /// Appelé avec les dimensions de la jaquette une fois chargée (mesure des proportions d'une console)
+    var onLoad: ((CGSize) -> Void)?
     @State private var cover: UIImage?
 
     var body: some View {
@@ -129,7 +131,10 @@ struct CoverArtwork: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
             .accessibilityHidden(true)
-            .task(id: game.key) { cover = await CoverLoader.shared.cover(for: game, size: size) }
+            .task(id: game.key) {
+                cover = await CoverLoader.shared.cover(for: game, size: size)
+                if let cover { onLoad?(cover.size) }
+            }
     }
 }
 
@@ -219,14 +224,17 @@ struct MessageCard<Icon: View, Actions: View>: View {
 struct PrimaryButton: View {
     let title: String
     let icon: String
+    /// Version basse (fiche compacte) : texte plus petit, la hauteur reste celle d'une cible tactile (44 pt)
+    var compact = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Label(title, systemImage: icon)
-                .font(.headline)
-                .padding(.horizontal, DS.Spacing.xl - 2)
-                .padding(.vertical, DS.Spacing.sm - 1)
+                .font(compact ? .subheadline.weight(.bold) : .headline)
+                .padding(.horizontal, compact ? DS.Spacing.lg : DS.Spacing.xl - 2)
+                .padding(.vertical, compact ? 0 : DS.Spacing.sm - 1)
+                .frame(minHeight: compact ? DS.Size.touchTarget : nil)
                 .background(DS.Palette.accent, in: Capsule())
                 .foregroundStyle(DS.Palette.onAccent)
         }

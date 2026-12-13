@@ -8,20 +8,25 @@ import SwiftUI
 /// Cadre commun d'une tuile : visuel aux proportions d'une jaquette, puis titre sur deux lignes
 private struct TileShell<Visual: View, Badges: View>: View {
     let title: String
+    /// Proportion (largeur / hauteur) du visuel : celle des jaquettes de la console, pour que rien ne soit rogné
+    var aspect: CGFloat = DS.Size.coverAspect
+    /// Lignes réservées au titre (2 par défaut, comme sur l'accueil ; 1 dans la grille de la bibliothèque)
+    var titleLines = 2
     @ViewBuilder let visual: Visual
     @ViewBuilder let badges: Badges
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Spacing.xs - 2) {
             Color.clear
-                .aspectRatio(DS.Size.coverAspect, contentMode: .fit)
+                .aspectRatio(aspect, contentMode: .fit)
                 .overlay { visual }
                 .overlay(alignment: .bottomLeading) {
                     HStack(spacing: DS.Spacing.xxs) { badges }.padding(DS.Spacing.xs - 2)
                 }
             Text(title)
                 .font(.caption.weight(.semibold))
-                .lineLimit(2, reservesSpace: true)
+                .lineLimit(titleLines, reservesSpace: true)
+                .minimumScaleFactor(titleLines == 1 ? 0.85 : 1)
                 .foregroundStyle(DS.Palette.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -33,12 +38,15 @@ struct GameTile: View {
     let game: Game
     var stat = GameStat()
     var showConsole = false
+    /// Proportion des jaquettes de la console (voir `CoverAspect`)
+    var aspect: CGFloat = DS.Size.coverAspect
+    var titleLines = 2
     /// Mode sélection : nil = hors sélection, sinon coché ou non
     var checked: Bool?
 
     var body: some View {
-        TileShell(title: game.title) {
-            CoverArtwork(game: game, size: .medium)
+        TileShell(title: game.title, aspect: aspect, titleLines: titleLines) {
+            CoverArtwork(game: game, size: .medium) { CoverAspect.note($0, for: game.console) }
         } badges: {
             if showConsole { CoverBadge(text: game.console.shortName) }
             if !game.missingTracks.isEmpty { CoverBadge(text: "PISTES", background: DS.Palette.warning) }
@@ -57,9 +65,11 @@ struct GameTile: View {
 struct FolderTile: View {
     let node: FolderNode
     let console: Console
+    var aspect: CGFloat = DS.Size.coverAspect
+    var titleLines = 2
 
     var body: some View {
-        TileShell(title: node.displayName) {
+        TileShell(title: node.displayName, aspect: aspect, titleLines: titleLines) {
             RoundedRectangle(cornerRadius: DS.Radius.medium)
                 .fill(console.gradient.opacity(DS.Effect.folderTintOpacity))
                 .overlay {
@@ -85,31 +95,35 @@ private struct RowShell<Thumbnail: View, Details: View, Accessory: View>: View {
     @ViewBuilder let thumbnail: Thumbnail
     @ViewBuilder let details: Details
     @ViewBuilder let accessory: Accessory
+    /// La vignette suit la taille du texte (Dynamic Type) ; les titres s'étendent sur plus de lignes aux grandes tailles
+    @ScaledMetric(relativeTo: .subheadline) private var thumbWidth = DS.Size.rowThumbnailWidth
+    @ScaledMetric(relativeTo: .subheadline) private var thumbHeight = DS.Size.rowThumbnailHeight
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         HStack(spacing: DS.Spacing.sm) {
             thumbnail
-                .frame(width: DS.Size.rowThumbnailWidth, height: DS.Size.rowThumbnailHeight)
-                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.small))
-                .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
-            VStack(alignment: .leading, spacing: 3) {
+                .frame(width: thumbWidth, height: thumbHeight)
+                .clipShape(RoundedRectangle(cornerRadius: DS.Radius.small - 2))
+                .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(DS.Palette.textPrimary)
-                    .lineLimit(2)
+                    .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
                     .multilineTextAlignment(.leading)
                 HStack(spacing: DS.Spacing.xs - 2) { details }
                     .font(.caption)
                     .foregroundStyle(DS.Palette.textSecondary.opacity(0.85))
-                    .lineLimit(1)
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
             }
             Spacer(minLength: 0)
             accessory
         }
         .padding(.horizontal, DS.Spacing.xs + 2)
-        .padding(.vertical, DS.Spacing.xs)
-        .frame(minHeight: DS.Size.rowThumbnailHeight + DS.Spacing.md)
-        .rowCard(focused)
+        .padding(.vertical, DS.Spacing.xs - 2)
+        .frame(minHeight: thumbHeight + DS.Spacing.md)
+        .rowCard(focused, separatorInset: DS.Spacing.xs + 2 + thumbWidth + DS.Spacing.sm)
         .contentShape(Rectangle())
     }
 }
@@ -166,19 +180,22 @@ struct GameRow: View {
     }
 }
 
-/// Lettre de section de la liste (A, B, C… ; « # » pour un titre qui ne commence pas par une lettre)
+/// Lettre de section de la liste (A, B, C… ; « # » pour un titre qui ne commence pas par une lettre) : un repère discret, suivi d'un filet
 struct LetterHeader: View {
     let letter: String
 
     var body: some View {
-        Text(letter)
-            .font(.caption.weight(.heavy))
-            .foregroundStyle(DS.Palette.accent)
-            .padding(.leading, DS.Spacing.sm)
-            .padding(.top, DS.Spacing.sm)
-            .padding(.bottom, 2)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityAddTraits(.isHeader)
+        HStack(spacing: DS.Spacing.xs) {
+            Text(letter)
+                .font(.caption2.weight(.heavy))
+                .foregroundStyle(DS.Palette.accent)
+            Rectangle().fill(DS.Palette.stroke).frame(height: 0.5)
+        }
+        .padding(.horizontal, DS.Spacing.sm)
+        .padding(.top, DS.Spacing.xs)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(letter)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -224,23 +241,24 @@ struct SelectionMark: View {
 // MARK: - Focus
 
 extension View {
-    /// Ligne de la bibliothèque : une carte discrète au repos ; ciblée (toucher ou manette), elle prend l'accent
-    /// en dégradé avec un contour net et une lueur légère. Le contour reste bien visible pour la manette.
+    /// Ligne de la bibliothèque : au repos, fond transparent et filet discret entre les lignes ; ciblée (toucher ou manette),
+    /// elle devient une carte à l'accent en dégradé, avec un contour net et une lueur légère.
     @ViewBuilder
-    func rowCard(_ focused: Bool) -> some View {
+    func rowCard(_ focused: Bool, separatorInset: CGFloat = 0) -> some View {
         if DS.Theme.isLinear {
             focusHighlight(focused)
         } else {
             let shape = RoundedRectangle(cornerRadius: DS.Radius.medium)
             self
                 .background(
-                    shape.fill(focused
-                               ? AnyShapeStyle(LinearGradient(colors: [DS.Palette.accent.opacity(0.30), DS.Palette.accent.opacity(0.08)],
-                                                              startPoint: .leading, endPoint: .trailing))
-                               : AnyShapeStyle(Color.white.opacity(0.045)))
+                    shape.fill(LinearGradient(colors: [DS.Palette.accent.opacity(focused ? 0.30 : 0), DS.Palette.accent.opacity(focused ? 0.08 : 0)],
+                                              startPoint: .leading, endPoint: .trailing))
                 )
-                .overlay(shape.strokeBorder(focused ? DS.Palette.accent.opacity(0.9) : Color.white.opacity(0.06),
-                                            lineWidth: focused ? 1.5 : 1))
+                .overlay(shape.strokeBorder(DS.Palette.accent.opacity(focused ? 0.9 : 0), lineWidth: 1.5))
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(Color.white.opacity(focused ? 0 : 0.07)).frame(height: 0.5)
+                        .padding(.leading, separatorInset)
+                }
                 .shadow(color: focused ? DS.Palette.accent.opacity(0.28) : .clear, radius: 10, y: 3)
         }
     }

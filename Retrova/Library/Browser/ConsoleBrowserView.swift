@@ -9,10 +9,20 @@ struct ConsoleBrowserView: View {
     @EnvironmentObject private var router: AppRouter
     @ObservedObject private var stats = GameStatsStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Portrait : la fiche se replie en barre quand la liste défile, et se redéploie en haut de la liste
+    @State private var detailCollapsed = false
+    /// Hauteurs de la fiche (au repos / repliée), qui suivent la taille du texte
+    @ScaledMetric(relativeTo: .title3) private var detailHeight = DS.Size.detailCompactHeight
+    @ScaledMetric(relativeTo: .title3) private var detailCollapsedHeight = DS.Size.detailCollapsedHeight
+    /// Proportion des tuiles de la grille, relevée à l'ouverture (0 = pas encore) pour qu'elles ne changent pas en défilant
+    @State private var gridAspect: CGFloat = 0
 
-    /// Part de la largeur occupée par la liste en paysage, et du haut de l'écran par les détails en portrait
+    /// Part de la largeur occupée par la liste en paysage
     private static let landscapeListRatio: CGFloat = 0.5
-    private static let portraitDetailRatio: CGFloat = 0.3
+    /// Défilement (en points) à partir duquel la fiche se replie, et en dessous duquel elle se redéploie (écart anti-clignotement)
+    private static let collapseOffset: CGFloat = 48
+    private static let expandOffset: CGFloat = 8
     /// Hauteur des touches du clavier manette
     private static let keyHeightPortrait: CGFloat = 40
     private static let keyHeightLandscape: CGFloat = 30
@@ -118,18 +128,27 @@ struct ConsoleBrowserView: View {
             Text("Aucun jeu ne correspond").foregroundStyle(DS.Palette.textSecondary).frame(maxWidth: .infinity)
             Spacer()
         } else if model.layout == .list {
-            let detail = DetailPanel(game: model.focusedGame(in: list), console: console, landscape: landscape) { router.launch($0) }
+            let detail = DetailPanel(game: model.focusedGame(in: list), console: console, landscape: landscape,
+                                     collapsed: !landscape && detailCollapsed) { router.launch($0) }
             if landscape {
                 HStack(spacing: 0) {
                     gameList(list).frame(width: size.width * Self.landscapeListRatio)
                     detail.frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
-                detail
-                    .frame(height: min(DS.Size.detailPanelMaxHeight, size.height * Self.portraitDetailRatio))
-                    .clipped()
-                Divider().overlay(DS.Palette.stroke)
-                gameList(list)
+                // La fiche est posée AU-DESSUS de la liste (la liste réserve sa place en haut) : la replier ne déplace
+                // aucune ligne, donc pas de saut de contenu ni de perte de position pendant le défilement
+                ZStack(alignment: .top) {
+                    gameList(list, topInset: detailHeight)
+                    detail
+                        .frame(height: detailCollapsed ? detailCollapsedHeight : detailHeight)
+                        .clipped()
+                        .background {
+                            Rectangle().fill(.ultraThinMaterial).overlay(DS.Palette.background.opacity(0.55))
+                        }
+                        .overlay(alignment: .bottom) { Divider().overlay(DS.Palette.stroke) }
+                        .animation(DS.Motion.resolve(DS.Motion.navigate, reduceMotion: reduceMotion), value: detailCollapsed)
+                }
             }
         } else {
             gameGrid(list, width: size.width)
@@ -244,7 +263,7 @@ struct ConsoleBrowserView: View {
 
     // MARK: Liste et grille
 
-    private func gameList(_ list: [ConsoleBrowserViewModel.Entry]) -> some View {
+    private func gameList(_ list: [ConsoleBrowserViewModel.Entry], topInset: CGFloat = 0) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: DS.Spacing.xs - 2) {
@@ -263,13 +282,31 @@ struct ConsoleBrowserView: View {
                     }
                 }
                 .padding(.horizontal, DS.Spacing.sm - 2)
-                .padding(.top, DS.Spacing.xs - 2)
+                .padding(.top, topInset + DS.Spacing.xs - 2)
                 .padding(.bottom, DS.Spacing.xxl * 2)
+                .background(GeometryReader { geo in
+                    Color.clear.preference(key: ListScrollOffsetKey.self,
+                                           value: -geo.frame(in: .named(Self.listSpace)).minY)
+                })
             }
+            .coordinateSpace(name: Self.listSpace)
+            .onPreferenceChange(ListScrollOffsetKey.self) { updateCollapse(offset: $0) }
             // Tirer la liste vers le bas : relecture complète des dossiers
             .refreshable { await library.refreshFully() }
             .onAppear { scroll(proxy, to: model.focus, in: list, animated: false) }
             .onChange(of: model.focus) { scroll(proxy, to: $0, in: list, animated: true) }
+        }
+    }
+
+    private static let listSpace = "libraryList"
+
+    /// Replie la fiche quand on descend dans la liste, la redéploie en haut. Replier la fiche agrandit la liste mais ne change pas
+    /// la position de défilement : pas de saut, pas de boucle ; l'état ne change qu'au franchissement d'un seuil.
+    private func updateCollapse(offset: CGFloat) {
+        if !detailCollapsed, offset > Self.collapseOffset {
+            detailCollapsed = true
+        } else if detailCollapsed, offset < Self.expandOffset {
+            detailCollapsed = false
         }
     }
 
@@ -288,17 +325,23 @@ struct ConsoleBrowserView: View {
     }
 
     private func gameGrid(_ list: [ConsoleBrowserViewModel.Entry], width: CGFloat) -> some View {
-        let columns = max(2, Int((width - DS.Spacing.xl) / DS.Size.gridTileWidth))
+        // Colonnes selon la largeur réellement disponible (et un cran de moins aux très grandes tailles de texte)
+        let spacing = DS.Spacing.md - 6
+        let available = width - DS.Spacing.sm * 2
+        var columns = max(2, Int((available + spacing) / (DS.Size.gridTileWidth + spacing)))
+        if typeSize.isAccessibilitySize { columns = max(2, columns - 1) }
+        let aspect = gridAspect > 0 ? gridAspect : CoverAspect.aspect(for: console)
         return ScrollViewReader { proxy in
             ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: DS.Spacing.md - 2), count: columns),
-                          alignment: .leading, spacing: DS.Spacing.lg - 2) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: columns),
+                          alignment: .leading, spacing: DS.Spacing.md) {
                     ForEach(Array(list.enumerated()), id: \.element.id) { index, entry in
                         let focused = index == model.focus
                         Group {
                             switch entry {
-                            case .folder(let node): FolderTile(node: node, console: console)
-                            case .game(let game): GameTile(game: game, stat: stats.stat(game), checked: model.checkState(game))
+                            case .folder(let node): FolderTile(node: node, console: console, aspect: aspect, titleLines: 1)
+                            case .game(let game): GameTile(game: game, stat: stats.stat(game), aspect: aspect, titleLines: 1,
+                                                           checked: model.checkState(game))
                             }
                         }
                         .padding(DS.Spacing.xxs)
@@ -316,10 +359,12 @@ struct ConsoleBrowserView: View {
             }
             .refreshable { await library.refreshFully() }
             .onAppear {
+                if gridAspect == 0 { gridAspect = CoverAspect.aspect(for: console) }
                 model.gridColumns = columns
                 scroll(proxy, to: model.focus, in: list, animated: false)
             }
             .onChange(of: columns) { model.gridColumns = $0 }
+            .onChange(of: console) { gridAspect = CoverAspect.aspect(for: $0) }
             .onChange(of: model.focus) { scroll(proxy, to: $0, in: list, animated: true) }
         }
     }
@@ -453,4 +498,10 @@ struct BrowserDialogs: ViewModifier {
 
 extension View {
     func browserDialogs(_ model: ConsoleBrowserViewModel) -> some View { modifier(BrowserDialogs(model: model)) }
+}
+
+/// Position de défilement de la liste portrait (0 en haut), lue pour replier la fiche du jeu
+private struct ListScrollOffsetKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }

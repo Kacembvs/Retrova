@@ -84,16 +84,20 @@ enum DS {
         /// Vignette d'une ligne de liste
         static let rowThumbnail: CGFloat = 44
         /// Vignette d'une ligne de la bibliothèque : un cadre plus large que haut, la jaquette y tient entière
-        static let rowThumbnailWidth: CGFloat = 68
-        static let rowThumbnailHeight: CGFloat = 56
-        /// Largeur visée d'une tuile de la grille (le nombre de colonnes en découle)
-        static let gridTileWidth: CGFloat = 150
+        static let rowThumbnailWidth: CGFloat = 60
+        static let rowThumbnailHeight: CGFloat = 48
+        /// Largeur minimale d'une tuile de la grille : le nombre de colonnes en découle (largeur réellement disponible)
+        static let gridTileWidth: CGFloat = 112
         /// Largeur d'une jaquette de la rangée « Reprendre »
         static let shelfTileWidth: CGFloat = 116
         /// Proportion des jaquettes (largeur / hauteur)
         static let coverAspect: CGFloat = 0.78
-        /// Hauteur maximale du panneau de détails en portrait
-        static let detailPanelMaxHeight: CGFloat = 240
+        /// Fiche du jeu en portrait : hauteur au repos, puis repliée quand la liste défile
+        static let detailCompactHeight: CGFloat = 112
+        static let detailCollapsedHeight: CGFloat = 60
+        /// Hauteur de la jaquette dans la fiche portrait (repos / repliée)
+        static let detailCoverHeight: CGFloat = 92
+        static let detailCoverCollapsedHeight: CGFloat = 44
         static let emblemSmall: CGFloat = 28
         static let emblemMedium: CGFloat = 40
         static let emblemLarge: CGFloat = 52
