@@ -291,6 +291,7 @@ struct ConsoleBrowserView: View {
             }
             .coordinateSpace(name: Self.listSpace)
             .onPreferenceChange(ListScrollOffsetKey.self) { updateCollapse(offset: $0) }
+            .trackingScrollOffset { updateCollapse(offset: $0) }
             // Tirer la liste vers le bas : relecture complète des dossiers
             .refreshable { await library.refreshFully() }
             .onAppear { scroll(proxy, to: model.focus, in: list, animated: false) }
@@ -504,4 +505,20 @@ extension View {
 private struct ListScrollOffsetKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+extension View {
+    /// Position de défilement lue par l'API d'iOS (iOS 18+) : plus fiable que la mesure par géométrie, qui sert de repli avant
+    @ViewBuilder
+    fileprivate func trackingScrollOffset(_ onChange: @escaping (CGFloat) -> Void) -> some View {
+        if #available(iOS 18.0, *) {
+            self.onScrollGeometryChange(for: CGFloat.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top
+            } action: { _, offset in
+                onChange(offset)
+            }
+        } else {
+            self
+        }
+    }
 }
