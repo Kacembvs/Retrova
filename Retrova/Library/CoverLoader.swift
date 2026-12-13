@@ -31,7 +31,7 @@ actor CoverLoader {
     }()
 
     /// Taille d'affichage : petite vignette (listes) ou grande jaquette (fiche, grille)
-    enum Size: Int { case small = 160, medium = 420, large = 720 }
+    enum Size: Int { case small = 160, row = 240, medium = 420, large = 720 }
 
     /// Jaquette prête à afficher : fichier lu, réduit et DÉCODÉ hors du fil principal
     /// (un PNG décodé au moment du défilement, c'est ce qui fait saccader une liste).

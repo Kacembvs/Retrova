@@ -89,23 +89,27 @@ private struct RowShell<Thumbnail: View, Details: View, Accessory: View>: View {
     var body: some View {
         HStack(spacing: DS.Spacing.sm) {
             thumbnail
-                .frame(width: DS.Size.rowThumbnail, height: DS.Size.rowThumbnail)
+                .frame(width: DS.Size.rowThumbnailWidth, height: DS.Size.rowThumbnailHeight)
                 .clipShape(RoundedRectangle(cornerRadius: DS.Radius.small))
-            VStack(alignment: .leading, spacing: 2) {
+                .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.subheadline.weight(focused ? .bold : .medium))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(DS.Palette.textPrimary)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
                 HStack(spacing: DS.Spacing.xs - 2) { details }
-                    .font(.caption2)
-                    .foregroundStyle(DS.Palette.textSecondary)
+                    .font(.caption)
+                    .foregroundStyle(DS.Palette.textSecondary.opacity(0.85))
+                    .lineLimit(1)
             }
             Spacer(minLength: 0)
             accessory
         }
-        .padding(.horizontal, DS.Spacing.sm - 2)
-        .padding(.vertical, DS.Spacing.xs - 1)
-        .focusHighlight(focused)
+        .padding(.horizontal, DS.Spacing.xs + 2)
+        .padding(.vertical, DS.Spacing.xs)
+        .frame(minHeight: DS.Size.rowThumbnailHeight + DS.Spacing.md)
+        .rowCard(focused)
         .contentShape(Rectangle())
     }
 }
@@ -118,34 +122,63 @@ struct GameRow: View {
     var checked: Bool?
     @State private var cover: UIImage?
 
+    /// Ligne discrète sous le titre : temps de jeu, taille, format (le format n'est plus mis en avant)
+    private var subtitle: String {
+        var parts: [String] = []
+        if stat.playSeconds >= 60 { parts.append(GameStatsStore.format(stat.playSeconds)) }
+        if game.size > 0 { parts.append(ByteCountFormatter.string(fromByteCount: game.size, countStyle: .file)) }
+        parts.append(game.format)
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
         RowShell(title: game.title, focused: focused) {
+            // La jaquette entière dans le cadre, sur une copie floue d'elle-même : rien n'est rogné
             ZStack {
                 game.console.gradient
                 if let cover {
-                    Image(uiImage: cover).resizable().scaledToFill()
+                    Color.clear.overlay {
+                        Image(uiImage: cover).resizable().scaledToFill().blur(radius: 8).opacity(0.55)
+                    }
+                    .clipped()
+                    Image(uiImage: cover).resizable().scaledToFit()
                 } else {
-                    ConsoleArtIcon(console: game.console, size: 24, opacity: 0.9)
+                    ConsoleArtIcon(console: game.console, size: 28, opacity: 0.9)
                 }
             }
         } details: {
-            Text(game.format).fontWeight(.bold)
+            Text(subtitle)
             if game.inCloud { Image(systemName: "icloud") }
-            if stat.playSeconds > 0 { Text(GameStatsStore.format(stat.playSeconds)) }
         } accessory: {
             if stat.favorite { Image(systemName: "star.fill").font(.caption).foregroundStyle(DS.Palette.favorite) }
             if let checked {
                 SelectionMark(checked: checked)
             } else if focused {
-                Image(systemName: "play.circle.fill").font(.title3).foregroundStyle(DS.Palette.accent)
+                Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(DS.Palette.accent)
             }
         }
-        .task(id: game.key) { cover = await CoverLoader.shared.cover(for: game, size: .small) }
+        .task(id: game.key) { cover = await CoverLoader.shared.cover(for: game, size: .row) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(GameAccessibility.label(game, stat: stat))
         .accessibilityHint(checked != nil ? "Touche deux fois pour cocher ou décocher"
                            : (focused ? "Touche deux fois pour jouer" : "Touche deux fois pour choisir"))
         .accessibilityAddTraits((focused || checked == true) ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// Lettre de section de la liste (A, B, C… ; « # » pour un titre qui ne commence pas par une lettre)
+struct LetterHeader: View {
+    let letter: String
+
+    var body: some View {
+        Text(letter)
+            .font(.caption.weight(.heavy))
+            .foregroundStyle(DS.Palette.accent)
+            .padding(.leading, DS.Spacing.sm)
+            .padding(.top, DS.Spacing.sm)
+            .padding(.bottom, 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -160,7 +193,7 @@ struct FolderRow: View {
                 .font(.title3)
                 .foregroundStyle(console.gradient)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(DS.Palette.surface)
+                .background(DS.Palette.surfaceRaised.opacity(0.6))
         } details: {
             Text(GameAccessibility.count(node.gameCount))
         } accessory: {
@@ -191,6 +224,27 @@ struct SelectionMark: View {
 // MARK: - Focus
 
 extension View {
+    /// Ligne de la bibliothèque : une carte discrète au repos ; ciblée (toucher ou manette), elle prend l'accent
+    /// en dégradé avec un contour net et une lueur légère. Le contour reste bien visible pour la manette.
+    @ViewBuilder
+    func rowCard(_ focused: Bool) -> some View {
+        if DS.Theme.isLinear {
+            focusHighlight(focused)
+        } else {
+            let shape = RoundedRectangle(cornerRadius: DS.Radius.medium)
+            self
+                .background(
+                    shape.fill(focused
+                               ? AnyShapeStyle(LinearGradient(colors: [DS.Palette.accent.opacity(0.30), DS.Palette.accent.opacity(0.08)],
+                                                              startPoint: .leading, endPoint: .trailing))
+                               : AnyShapeStyle(Color.white.opacity(0.045)))
+                )
+                .overlay(shape.strokeBorder(focused ? DS.Palette.accent.opacity(0.9) : Color.white.opacity(0.06),
+                                            lineWidth: focused ? 1.5 : 1))
+                .shadow(color: focused ? DS.Palette.accent.opacity(0.28) : .clear, radius: 10, y: 3)
+        }
+    }
+
     /// Style unique de l'élément ciblé (manette ou toucher) dans toutes les listes et grilles
     @ViewBuilder
     func focusHighlight(_ focused: Bool, cornerRadius: CGFloat = DS.Radius.medium - 2) -> some View {

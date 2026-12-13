@@ -83,6 +83,9 @@ enum DS {
         static let touchTarget: CGFloat = 44
         /// Vignette d'une ligne de liste
         static let rowThumbnail: CGFloat = 44
+        /// Vignette d'une ligne de la bibliothèque : un cadre plus large que haut, la jaquette y tient entière
+        static let rowThumbnailWidth: CGFloat = 68
+        static let rowThumbnailHeight: CGFloat = 56
         /// Largeur visée d'une tuile de la grille (le nombre de colonnes en découle)
         static let gridTileWidth: CGFloat = 150
         /// Largeur d'une jaquette de la rangée « Reprendre »
@@ -90,7 +93,7 @@ enum DS {
         /// Proportion des jaquettes (largeur / hauteur)
         static let coverAspect: CGFloat = 0.78
         /// Hauteur maximale du panneau de détails en portrait
-        static let detailPanelMaxHeight: CGFloat = 230
+        static let detailPanelMaxHeight: CGFloat = 240
         static let emblemSmall: CGFloat = 28
         static let emblemMedium: CGFloat = 40
         static let emblemLarge: CGFloat = 52

@@ -247,8 +247,9 @@ struct ConsoleBrowserView: View {
     private func gameList(_ list: [ConsoleBrowserViewModel.Entry]) -> some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 2) {
+                LazyVStack(spacing: DS.Spacing.xs - 2) {
                     ForEach(Array(list.enumerated()), id: \.element.id) { index, entry in
+                        if let letter = Self.sectionLetter(at: index, in: list) { LetterHeader(letter: letter) }
                         Group {
                             switch entry {
                             case .folder(let node): FolderRow(node: node, console: console, focused: index == model.focus)
@@ -270,6 +271,20 @@ struct ConsoleBrowserView: View {
             .onAppear { scroll(proxy, to: model.focus, in: list, animated: false) }
             .onChange(of: model.focus) { scroll(proxy, to: $0, in: list, animated: true) }
         }
+    }
+
+    /// Lettre à afficher avant ce jeu : seulement quand elle change par rapport au jeu précédent (les dossiers n'en ont pas)
+    private static func sectionLetter(at index: Int, in list: [ConsoleBrowserViewModel.Entry]) -> String? {
+        guard case .game(let game) = list[index] else { return nil }
+        let letter = letter(of: game.title)
+        if index > 0, case .game(let previous) = list[index - 1], Self.letter(of: previous.title) == letter { return nil }
+        return letter
+    }
+
+    private static func letter(of title: String) -> String {
+        guard let first = title.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).uppercased().first,
+              first.isLetter else { return "#" }
+        return String(first)
     }
 
     private func gameGrid(_ list: [ConsoleBrowserViewModel.Entry], width: CGFloat) -> some View {
