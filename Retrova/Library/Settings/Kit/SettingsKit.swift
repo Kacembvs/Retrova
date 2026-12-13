@@ -71,6 +71,7 @@ enum SettingsDestination: Hashable {
     case scraper
     case identify
     case cleanup
+    case misplaced
     case gameMedia
     case esdeThemes
     case esdeTheme(String)

@@ -169,7 +169,7 @@ enum LibraryCleanup {
     }
 
     /// Ajoute ce nettoyage à la suite de nettoyage_rapport.txt (l'historique n'est plus écrasé à chaque fois)
-    nonisolated private static func appendReport(_ body: String) {
+    nonisolated static func appendReport(_ body: String) {
         let url = Storage.documents.appendingPathComponent("nettoyage_rapport.txt")
         let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         let kept = old.count > 400_000 ? String(old.suffix(200_000)) : old

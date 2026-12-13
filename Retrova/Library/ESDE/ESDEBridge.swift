@@ -366,7 +366,7 @@ enum ESDEBridge {
     /// de l'en-tête dit si le jeu est en couleur (0x10) ou monochrome (0x00). ScreenScraper les classe séparément,
     /// donc un jeu couleur rangé dans « ngp » n'était pas trouvé. Les fichiers de l'utilisateur ne bougent pas :
     /// seul le lien montré à ES-DE change. Fichier absent, dans iCloud, archive ou octet inconnu : sa console d'origine.
-    private static func esdeConsole(for game: Game) -> Console {
+    nonisolated static func esdeConsole(for game: Game) -> Console {
         // Console trouvée par « Identifier les jeux » (jumelles seulement : mêmes moteurs, le lancement ne change pas)
         if let record = IdentificationStore.shared.record(forKey: game.key), let found = Console(rawValue: record.console),
            found != game.console, found.available {

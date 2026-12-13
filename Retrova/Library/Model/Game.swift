@@ -38,7 +38,7 @@ struct Game: Identifiable, Hashable, Codable {
         self.key = key
     }
 
-    private static func makeKey(url: URL, console: Console, root rootURL: URL) -> String {
+    static func makeKey(url: URL, console: Console, root rootURL: URL) -> String {
         let root = rootURL.standardizedFileURL.path
         let path = url.standardizedFileURL.path
         let relative = path.hasPrefix(root) ? String(path.dropFirst(root.count)) : "/" + url.lastPathComponent
