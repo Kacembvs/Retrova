@@ -44,7 +44,7 @@ struct EmulatorScreen: View {
     /// Change à chaque relance : SwiftUI recrée alors l'émulateur avec les réglages du moment
     @State private var runID = 0
     @State private var settingsSnapshot: [String: String] = [:]
-    @State private var launchCardVisible = LaunchSettings.enabled
+    @State private var launchCardVisible: Bool
     @State private var launchCardShownAt: Date?
     /// Disque montré avant la séquence de démarrage d'une console réelle (vrai d'emblée sans séquence)
     @State private var introDone: Bool
@@ -63,7 +63,9 @@ struct EmulatorScreen: View {
         let rig = BootRig.shouldPlay(for: game) ? BootRig.load(for: game.console) : nil
         bootRig = rig
         _bootStage = State(initialValue: rig == nil ? .done : .ritual)
-        _introDone = State(initialValue: rig == nil || !LaunchSettings.enabled)
+        let launchOn = LaunchSettings.enabled(for: game.console)
+        _launchCardVisible = State(initialValue: launchOn)
+        _introDone = State(initialValue: rig == nil || !launchOn)
     }
 
     /// Le moteur a démarré : la carte de lancement reste jusqu'à sa durée minimale (le jeu attend en pause
@@ -643,9 +645,17 @@ struct LaunchCard: View {
         }
     }
 
+    /// Étiquette du disque : la jaquette de face seulement. Une image en paysage (capture d'écran, montage jaquette +
+    /// boîte 3D…) n'est jamais une jaquette : on montre alors un disque neutre avec le logo de la console
+    private var discCover: UIImage? {
+        guard let cover, cover.size.height > 0, cover.size.width / cover.size.height <= 1.2 else { return nil }
+        return cover
+    }
+
     private func disc(_ size: CGFloat) -> some View {
         TimelineView(.animation(paused: spinStart == nil)) { timeline in
-            DiscView(cover: cover, underside: underside, title: game.title, spin: spinAngle(at: timeline.date))
+            DiscView(cover: discCover, underside: underside, title: game.title, spin: spinAngle(at: timeline.date),
+                     console: game.console)
         }
             .frame(width: size, height: size)
             .shadow(color: .black.opacity(0.6), radius: size * 0.08, y: size * 0.05)
@@ -669,7 +679,22 @@ struct LaunchCard: View {
     /// Une vraie cartouche : coque en plastique avec stries de prise en haut, étiquette (la jaquette) encastrée,
     /// et les contacts dorés qui dépassent en bas. Retour de Kacem (6 déc.) : la version précédente
     /// ressemblait à une boîte, pas à une cartouche.
+    @ViewBuilder
     private func cartridge(_ size: CGFloat) -> some View {
+        if let art = CartridgeArt.art(for: game.console) {
+            ArtCartridgeView(image: art.image, zone: art.zone, cover: cover, title: game.title, accent: accent,
+                             sheen: sheen, size: size)
+                .shadow(color: .black.opacity(0.6), radius: size * 0.08, y: size * 0.05)
+                // Arrivée : la cartouche monte et se pose de face (même geste que l'ancienne, sans l'inclinaison)
+                .scaleEffect(arrived ? 1 : 0.6)
+                .offset(y: arrived ? 0 : size * 0.6)
+                .opacity(arrived ? 1 : 0)
+        } else {
+            codedCartridge(size)
+        }
+    }
+
+    private func codedCartridge(_ size: CGFloat) -> some View {
         let width = size * 0.82
         let height = size * 0.9
         let plastic = cartridgePlastic

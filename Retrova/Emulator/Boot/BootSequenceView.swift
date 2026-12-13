@@ -349,6 +349,8 @@ struct DiscView: View {
     let underside: Color
     let title: String
     var spin: Double = 0
+    /// Console du jeu : sans jaquette, on montre un disque neutre avec son logo
+    var console: Console? = nil
     /// Proportions d'un DVD : trou de 15 mm et anneau central d'environ 46 mm sur 120 mm
     private static let holeRatio: CGFloat = 15.0 / 120
     private static let hubRatio: CGFloat = 46.0 / 120
@@ -365,8 +367,13 @@ struct DiscView: View {
                     } else {
                         ZStack {
                             Color(white: 0.12)
-                            Text(title).font(.system(size: d * 0.07, weight: .bold)).foregroundStyle(.white)
-                                .multilineTextAlignment(.center).padding(d * 0.2)
+                            if let console {
+                                ConsoleEmblem(console: console, height: d * 0.14, alignment: .center).opacity(0.9)
+                                    .rotationEffect(.degrees(-spin))
+                            } else {
+                                Text(title).font(.system(size: d * 0.07, weight: .bold)).foregroundStyle(.white)
+                                    .multilineTextAlignment(.center).padding(d * 0.2)
+                            }
                         }
                     }
                 }

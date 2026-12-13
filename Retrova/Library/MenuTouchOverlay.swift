@@ -77,8 +77,13 @@ final class MenuTouchController: ObservableObject {
         NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)
             .sink { [weak self] _ in self?.keyboardVisible = false }.store(in: &bag)
         refresh()
+        // iOS ne prévient pas quand un sélecteur s'ouvre ou se ferme : on regarde quatre fois par seconde
+        poll = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            DispatchQueue.main.async { self?.updateButtons() }
+        }
     }
 
+    private var poll: Timer?
     private var hasController: Bool { gamepads?.connectedName != nil }
     var showsButtons: Bool { !playing && !hasController && MenuTouchSettings.overlayMode }
     /// Le doigt ne sert plus qu'aux boutons (ou plus du tout, manette branchée)
@@ -91,8 +96,19 @@ final class MenuTouchController: ObservableObject {
         guard let window else { return }
         window.isHidden = !(showsButtons || blocksTouch)
         if touchBlocked != blocksTouch { touchBlocked = blocksTouch }
-        (window.rootViewController as? MenuTouchViewController)?.update(showButtons: showsButtons)
+        updateButtons()
         wake()
+    }
+
+    private var buttonsShown: Bool?
+
+    /// Les boutons tactiles s'effacent quand iOS a la main (sélecteur de fichiers, alerte, clavier) : sinon ils
+    /// restent dessinés par-dessus, alors que le doigt, lui, passe à iOS. Retour de Kacem (13 déc.).
+    private func updateButtons() {
+        let show = showsButtons && !systemNeedsTouch
+        guard show != buttonsShown else { return }
+        buttonsShown = show
+        (window?.rootViewController as? MenuTouchViewController)?.update(showButtons: show)
     }
 
     /// iOS a la main (alerte, choix, sélecteur de fichiers ou de photos, clavier) : le doigt passe toujours
@@ -103,7 +119,9 @@ final class MenuTouchController: ObservableObject {
         while let presented = top?.presentedViewController { top = presented }
         guard let top else { return false }
         if top is UIAlertController || top is UIDocumentPickerViewController || top is UIActivityViewController { return true }
-        return NSStringFromClass(type(of: top)).contains("PHPicker")
+        // Sélecteurs d'iOS affichés par un autre processus ou sous un autre nom (LiveContainer, iOS récents)
+        let name = NSStringFromClass(type(of: top)).lowercased()
+        return ["picker", "documentbrowser", "documentmenu", "remoteview", "fileprovider", "safari"].contains { name.contains($0) }
     }
 
     // MARK: Effacement

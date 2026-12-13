@@ -20,6 +20,17 @@ enum LaunchSettings {
 
     /// Carte de lancement affichée (sinon le jeu démarre directement)
     static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
+
+    /// Réglage propre à une console : « follow » (réglage général), « on » ou « off »
+    static func consoleKey(_ console: Console) -> String { "retrova.launch.console.\(console.rawValue)" }
+    /// Carte de lancement affichée pour cette console : son réglage s'il y en a un, sinon le réglage général
+    static func enabled(for console: Console) -> Bool {
+        switch UserDefaults.standard.string(forKey: consoleKey(console)) {
+        case "on": return true
+        case "off": return false
+        default: return enabled
+        }
+    }
     /// Disque immobile après son arrivée, avant de tourner
     static var stillDuration: Double { value(stillKey, defaultStill) }
     /// Durée d'un tour de disque (plus court = plus rapide)

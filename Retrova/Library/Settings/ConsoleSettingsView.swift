@@ -24,6 +24,7 @@ struct ConsoleSettingsPage: View {
     @AppStorage(SettingKey.armsx2Host) private var armsx2Host = EmulatorCore.armsx2Host?.rawValue ?? ""
     @AppStorage(SettingKey.ps2BIOS) private var ps2BIOS = ""
     @AppStorage private var bootSequence: Bool
+    @AppStorage private var launchMode: String
     /// Les réglages des moteurs intégrés sont lus dans UserDefaults : ce compteur redessine la page quand l'un change
     @State private var engineRevision = 0
 
@@ -33,6 +34,7 @@ struct ConsoleSettingsPage: View {
         _touchStick = AppStorage(wrappedValue: TouchLayout.defaultStick(console), SettingKey.touchStick(console))
         _coreRaw = AppStorage(wrappedValue: console.core?.rawValue ?? "", Console.coreKey(console))
         _bootSequence = AppStorage(wrappedValue: true, BootRig.settingKey(console))
+        _launchMode = AppStorage(wrappedValue: "follow", LaunchSettings.consoleKey(console))
     }
 
     static func defaultFilter(_ console: Console) -> String {
@@ -101,6 +103,14 @@ struct ConsoleSettingsPage: View {
                                    items: [
             renderItem
         ]))
+        list.append(SettingSection(id: "launch", title: "Écran de lancement",
+                                   footer: "Carte qui s'affiche pendant le chargement d'un jeu de la \(console.name). « Réglage général » suit Réglages › Écran de lancement.",
+                                   items: [
+            SettingItem(id: "launchMode", title: "Écran de lancement", icon: "play.rectangle",
+                        kind: .choice([SettingOption(value: "follow", label: "Réglage général"),
+                                       SettingOption(value: "on", label: "Toujours"),
+                                       SettingOption(value: "off", label: "Jamais")], $launchMode))
+        ]))
         list.append(SettingSection(id: "touch", title: "Contrôles tactiles", items: [
             SettingItem(id: "stick", title: "Joystick à la place de la croix",
                         subtitle: "Sur l'écran tactile, déplace-toi avec un joystick", icon: "gamecontroller", kind: .toggle($touchStick))
@@ -139,6 +149,7 @@ struct ConsoleSettingsPage: View {
         filter = Self.defaultFilter(console)
         touchStick = TouchLayout.defaultStick(console)
         bootSequence = true
+        launchMode = "follow"
         // Moteur conseillé, puis rendu et options de chaque moteur installé pour cette console
         if let recommended = console.installedCores.first { coreRaw = recommended.rawValue }
         for core in console.installedCores {

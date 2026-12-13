@@ -117,12 +117,22 @@ struct GeneralSettingsPage: View {
 
     private static func percent(_ value: Double) -> String { "\(Int((value * 100).rounded())) %" }
 
+    @State private var confirmQuit = false
+
     var body: some View {
         let all = sections
-        if let group, let section = all.first(where: { $0.id == group }) {
-            SettingsPage(title: section.title ?? "Réglages", sections: [section])
-        } else {
-            SettingsPage(title: "Réglages", sections: [Self.menu(of: all)])
+        Group {
+            if let group, let section = all.first(where: { $0.id == group }) {
+                SettingsPage(title: section.title ?? "Réglages", sections: [section])
+            } else {
+                SettingsPage(title: "Réglages", sections: [Self.menu(of: all)])
+            }
+        }
+        .confirmationDialog("Quitter Rétrova ?", isPresented: $confirmQuit, titleVisibility: .visible) {
+            Button("Quitter", role: .destructive) { AppQuit.now() }
+            Button("Annuler", role: .cancel) {}
+        } message: {
+            Text("Les réglages sont enregistrés. Rouvre Rétrova ensuite depuis l'écran d'accueil.")
         }
     }
 
@@ -302,7 +312,9 @@ struct GeneralSettingsPage: View {
             ]),
             SettingSection(id: "about", title: "À propos", items: [
                 SettingItem(id: "version", title: "Version", icon: "info.circle",
-                            kind: .info("build \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?")"))
+                            kind: .info("build \(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?")")),
+                SettingItem(id: "quit", title: "Quitter Rétrova", subtitle: "Ferme complètement l'app (utile après un rangement ou un renommage)",
+                            icon: "power", kind: .destructive { confirmQuit = true })
             ])
         ]
     }
