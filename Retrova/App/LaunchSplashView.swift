@@ -172,7 +172,11 @@ enum StartupSound {
         guard force || (d.object(forKey: InterfacePreference.startSound) as? Bool ?? true) else { return }
         let name = d.string(forKey: InterfacePreference.startSoundName) ?? "retrova"
         let file = (choices.first { $0.value == name } ?? choices[0]).file
-        guard let url = Bundle.main.url(forResource: file, withExtension: "wav", subdirectory: "assets/sounds") else {
+        // Chemin direct d'abord (comme pour les autres ressources) : sous LiveContainer, la recherche par nom peut échouer
+        let direct = Bundle.main.resourceURL?.appendingPathComponent("assets/sounds/\(file).wav")
+        let found = direct.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
+            ?? Bundle.main.url(forResource: file, withExtension: "wav", subdirectory: "assets/sounds")
+        guard let url = found else {
             note("fichier \(file).wav introuvable dans \(Bundle.main.bundlePath)"); return
         }
         // Mode silencieux ignoré si demandé, ou si la catégorie « ambiante » est refusée (cas de LiveContainer)
