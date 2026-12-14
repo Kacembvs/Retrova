@@ -110,6 +110,8 @@ struct GeneralSettingsPage: View {
     @AppStorage(InterfacePreference.accent) private var accent = "orange"
     @AppStorage(InterfacePreference.startAnimation) private var startAnimation = true
     @AppStorage(InterfacePreference.startSound) private var startSound = true
+    @AppStorage(InterfacePreference.startSoundName) private var startSoundName = "retrova"
+    @AppStorage(InterfacePreference.startSoundLoud) private var startSoundLoud = false
     @AppStorage(InterfacePreference.landscapeFullWidth) private var landscapeFullWidth = true
     @AppStorage(InterfacePreference.systemArtStyle) private var systemArtStyle = "esde"
     @AppStorage(InterfacePreference.transition) private var transition = "slide"
@@ -251,6 +253,16 @@ struct GeneralSettingsPage: View {
                             icon: "sparkles", kind: .toggle($startAnimation)),
                 SettingItem(id: "startSound", title: "Son de démarrage", subtitle: "Un petit jingle quand l'animation joue (coupé par le mode silencieux)",
                             icon: "speaker.wave.2", enabled: startAnimation, kind: .toggle($startSound)),
+                SettingItem(id: "startSoundName", title: "Choix du son", subtitle: "Choisir un son le joue pour l'écouter",
+                            icon: "music.note", enabled: startAnimation && startSound,
+                            kind: .choice(StartupSound.choices.map { SettingOption(value: $0.value, label: $0.label) },
+                                          Binding(get: { startSoundName },
+                                                  set: { startSoundName = $0; StartupSound.play(force: true) }))),
+                SettingItem(id: "startSoundLoud", title: "Même en mode silencieux",
+                            subtitle: "Joue le son même si l'interrupteur de l'iPhone est coupé (à essayer sous LiveContainer)",
+                            icon: "bell.slash", enabled: startAnimation && startSound, kind: .toggle($startSoundLoud)),
+                SettingItem(id: "startSoundTest", title: "Écouter le son", icon: "play.circle",
+                            enabled: startAnimation, kind: .action(destructive: false) { StartupSound.play(force: true) }),
                 SettingItem(id: "linearScheme", title: "Couleurs du thème", icon: "circle.lefthalf.filled",
                             enabled: theme == "linear" || theme.hasPrefix("esde:"), kind: .choice([
                     SettingOption(value: "dark", label: "Foncé"),

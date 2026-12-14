@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import AudioToolbox
 
 /// Animation d'ouverture de Rétrova : des pixels orange s'allument dans le noir, convergent et forment le « R » de
 /// l'icône, le nom apparaît, puis une impulsion de lumière traverse le logo avant le fondu vers l'accueil (≈ 2 s).
@@ -57,19 +58,7 @@ struct LaunchSplashView: View {
         }
     }
 
-    private static var player: AVAudioPlayer?
-
-    /// Son d'ouverture synchronisé avec l'image (blips de pixels, montée, impact quand le R se forme, étincelles).
-    /// Catégorie « ambiante » : le commutateur silencieux le coupe et la musique en cours continue.
-    private static func playSound() {
-        guard UserDefaults.standard.object(forKey: InterfacePreference.startSound) as? Bool ?? true,
-              let url = Bundle.main.url(forResource: "startup", withExtension: "wav", subdirectory: "assets/sounds") else { return }
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
-        try? AVAudioSession.sharedInstance().setActive(true)
-        player = try? AVAudioPlayer(contentsOf: url)
-        player?.volume = 0.9
-        player?.play()
-    }
+    static func playSound() { StartupSound.play() }
 
     static func ease(_ x: Double) -> Double {
         let v = min(1, max(0, x))
@@ -162,5 +151,58 @@ struct GamepadGlyph: View {
                 }
             }
         }
+    }
+}
+
+/// Sons d'ouverture (assets/sounds/*.wav, synthétisés par scripts/make_startup_sounds.py)
+enum StartupSound {
+    struct Choice { let value: String, label: String, file: String }
+    static let choices = [
+        Choice(value: "retrova", label: "Rétrova (montée + impact)", file: "startup"),
+        Choice(value: "arcade", label: "Arcade (puces 8 bits)", file: "arcade"),
+        Choice(value: "cinema", label: "Cinéma (grave et ample)", file: "cinema"),
+        Choice(value: "cristal", label: "Cristal (cloches douces)", file: "cristal")
+    ]
+    private static var player: AVAudioPlayer?
+
+    /// Joue le son choisi. `force` : aperçu depuis les Réglages (ignore l'interrupteur « son de démarrage »).
+    /// Le journal Fichiers › Rétrova › Journaux › son.log dit ce qui s'est passé (utile sous LiveContainer).
+    static func play(force: Bool = false) {
+        let d = UserDefaults.standard
+        guard force || (d.object(forKey: InterfacePreference.startSound) as? Bool ?? true) else { return }
+        let name = d.string(forKey: InterfacePreference.startSoundName) ?? "retrova"
+        let file = (choices.first { $0.value == name } ?? choices[0]).file
+        guard let url = Bundle.main.url(forResource: file, withExtension: "wav", subdirectory: "assets/sounds") else {
+            note("fichier \(file).wav introuvable dans \(Bundle.main.bundlePath)"); return
+        }
+        // Mode silencieux ignoré si demandé, ou si la catégorie « ambiante » est refusée (cas de LiveContainer)
+        let ignoreSilent = d.bool(forKey: InterfacePreference.startSoundLoud)
+        let session = AVAudioSession.sharedInstance()
+        var started = false
+        for category in ignoreSilent ? [AVAudioSession.Category.playback] : [.ambient, .playback] {
+            do {
+                try session.setCategory(category, options: [.mixWithOthers])
+                try session.setActive(true)
+                player = try AVAudioPlayer(contentsOf: url)
+                player?.volume = 1.0
+                started = player?.play() ?? false
+                note("\(file) catégorie \(category.rawValue) lecture \(started) volume système \(session.outputVolume) sortie \(session.currentRoute.outputs.map(\.portType.rawValue))")
+                if started { break }
+            } catch {
+                note("\(file) catégorie \(category.rawValue) erreur \(error.localizedDescription)")
+            }
+        }
+        if !started {
+            var id: SystemSoundID = 0
+            if AudioServicesCreateSystemSoundID(url as CFURL, &id) == noErr { AudioServicesPlaySystemSound(id); note("repli : son système") }
+        }
+    }
+
+    private static func note(_ line: String) {
+        let url = Storage.logs.appendingPathComponent("son.log")
+        try? FileManager.default.createDirectory(at: Storage.logs, withIntermediateDirectories: true)
+        let text = "\(Date()) \(line)\n"
+        if let h = try? FileHandle(forWritingTo: url) { h.seekToEndOfFile(); h.write(Data(text.utf8)); try? h.close() }
+        else { try? text.write(to: url, atomically: true, encoding: .utf8) }
     }
 }

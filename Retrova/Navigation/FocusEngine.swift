@@ -22,6 +22,9 @@ enum InterfacePreference {
     static let startAnimation = "retrova.ui.startAnimation"
     /// Son d'ouverture (jeu de sons créé pour Rétrova) : activé par défaut, coupé par le commutateur silencieux de l'iPhone
     static let startSound = "retrova.ui.startSound"
+    static let startSoundName = "retrova.ui.startSoundName"
+    /// Jouer le son d'ouverture même quand l'iPhone est en mode silencieux
+    static let startSoundLoud = "retrova.ui.startSoundLoud"
     /// Couleurs du thème Linear : « dark » (foncé, par défaut), « light » (clair) ou « oled » (noir)
     static let linearScheme = "retrova.ui.linearScheme"
     /// Images des consoles sur l'accueil Linear : « esde » (illustrations du thème Linear, par défaut) ou « photos »
