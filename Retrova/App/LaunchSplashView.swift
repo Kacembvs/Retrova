@@ -1,21 +1,17 @@
 import SwiftUI
 
-/// Animation d'ouverture de Rétrova : le mot s'écrit lettre après lettre sur une lueur aux couleurs d'accent, un filet
-/// s'étire dessous, puis l'écran se fond dans l'appli. Jouée une fois par lancement ; un toucher la passe.
-/// Réglage : Réglages › Interface › Animation de démarrage.
+/// Animation d'ouverture de Rétrova : des pixels orange s'allument dans le noir, convergent et forment le « R » de
+/// l'icône, le nom apparaît, puis une impulsion de lumière traverse le logo avant le fondu vers l'accueil (≈ 2 s).
+/// Jouée une fois par lancement ; un toucher la passe. Réglage : Réglages › Interface › Animation de démarrage.
 struct LaunchSplashView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible: Bool
-    @State private var shown = false
+    @State private var start = Date()
 
     private static var played = false
-    private static let word = Array("Rétrova")
-    /// Durée totale avant le fondu de sortie, délai entre deux lettres
-    private static let hold: Double = 2.0
-    private static let letterDelay: Double = 0.07
-    private static let wordSize: CGFloat = 56
-    private static let glowSize: CGFloat = 320
-    private static let lineWidth: CGFloat = 150
+    /// Le « R » : une grille de pixels, la même que l'icône de l'appli
+    static let glyph = ["#######.", "##....##", "##....##", "##....##", "#######.", "##.###..", "##..###.", "##...###", "##....##"]
+    private static let total: Double = 2.3
 
     init() {
         let enabled = UserDefaults.standard.object(forKey: InterfacePreference.startAnimation) as? Bool ?? true
@@ -28,53 +24,90 @@ struct LaunchSplashView: View {
         Group {
             if visible {
                 ZStack {
-                    DS.Palette.background.ignoresSafeArea()
-                    Circle()
-                        .fill(RadialGradient(colors: [DS.Palette.accent.opacity(0.35), .clear],
-                                             center: .center, startRadius: 0, endRadius: Self.glowSize / 2))
-                        .frame(width: Self.glowSize, height: Self.glowSize)
-                        .scaleEffect(shown ? 1.15 : 0.55)
-                        .opacity(shown ? 1 : 0)
-                        .animation(.easeOut(duration: 1.2), value: shown)
-                    VStack(spacing: DS.Spacing.sm) {
-                        wordmark.opacity(0).overlay { DS.Palette.brandGradient.mask(wordmark) }
-                        Capsule()
-                            .fill(DS.Palette.brandGradient)
-                            .frame(width: shown ? Self.lineWidth : 0, height: 3)
-                            .opacity(shown ? 1 : 0)
-                            .animation(.easeOut(duration: 0.8).delay(0.5), value: shown)
+                    Color(red: 0.04, green: 0.04, blue: 0.05).ignoresSafeArea()
+                    TimelineView(.animation) { context in
+                        let t = context.date.timeIntervalSince(start)
+                        VStack(spacing: DS.Spacing.md) {
+                            PixelLogo(time: t, reduceMotion: reduceMotion)
+                                .frame(width: 168, height: 189)
+                            Text("RÉTROVA")
+                                .font(.system(size: 26, weight: .heavy, design: .rounded))
+                                .tracking(7)
+                                .foregroundStyle(DS.Palette.brandGradient)
+                                .opacity(Self.ease((t - 1.0) / 0.5))
+                                .offset(y: (1 - Self.ease((t - 1.0) / 0.5)) * 8)
+                        }
                     }
                 }
                 .transition(.opacity)
                 .contentShape(Rectangle())
                 .onTapGesture { finish() }
                 .onAppear {
-                    shown = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.hold) { finish() }
+                    start = Date()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + Self.total) { finish() }
                 }
                 .accessibilityHidden(true)
             }
         }
     }
 
-    /// Les lettres arrivent une à une (fondu seul si « Réduire les animations » est activé)
-    private var wordmark: some View {
-        HStack(spacing: 0) {
-            ForEach(Array(Self.word.enumerated()), id: \.offset) { index, letter in
-                Text(String(letter))
-                    .font(.system(size: Self.wordSize, design: .rounded).weight(.heavy))
-                    .opacity(shown ? 1 : 0)
-                    .offset(y: shown || reduceMotion ? 0 : 26)
-                    .scaleEffect(shown || reduceMotion ? 1 : 0.8)
-                    .animation(reduceMotion ? .easeOut(duration: 0.4)
-                               : .spring(response: 0.55, dampingFraction: 0.7).delay(Double(index) * Self.letterDelay),
-                               value: shown)
-            }
-        }
+    static func ease(_ x: Double) -> Double {
+        let v = min(1, max(0, x))
+        return v * v * (3 - 2 * v)
     }
 
     private func finish() {
         guard visible else { return }
         withAnimation(.easeInOut(duration: 0.45)) { visible = false }
+    }
+}
+
+/// Les pixels du « R » : chacun naît à un endroit pseudo-aléatoire, s'allume, puis glisse à sa place ; une impulsion
+/// de lumière balaie ensuite le logo de gauche à droite.
+private struct PixelLogo: View {
+    let time: Double
+    let reduceMotion: Bool
+
+    var body: some View {
+        Canvas { ctx, size in
+            let rows = LaunchSplashView.glyph
+            let cols = rows[0].count
+            let cell = min(size.width / CGFloat(cols), size.height / CGFloat(rows.count))
+            let gap = cell * 0.14
+            let originX = (size.width - cell * CGFloat(cols)) / 2
+            let originY = (size.height - cell * CGFloat(rows.count)) / 2
+            let sweep = LaunchSplashView.ease((time - 1.35) / 0.55)
+            var index = 0
+            for (y, row) in rows.enumerated() {
+                for (x, ch) in row.enumerated() where ch == "#" {
+                    index += 1
+                    let seed = Double(index)
+                    // départ dispersé (déterministe), arrivée sur la grille
+                    let sx = (sin(seed * 12.9898) * 43758.5453).truncatingRemainder(dividingBy: 1)
+                    let sy = (sin(seed * 78.233) * 24634.6345).truncatingRemainder(dividingBy: 1)
+                    let delay = 0.05 + 0.4 * abs(sin(seed * 3.7))
+                    let appear = LaunchSplashView.ease((time - delay) / 0.3)
+                    let travel = reduceMotion ? 1 : LaunchSplashView.ease((time - delay - 0.25) / 0.7)
+                    let tx = originX + CGFloat(x) * cell
+                    let ty = originY + CGFloat(y) * cell
+                    let fromX = tx + CGFloat(sx) * size.width * 1.1
+                    let fromY = ty + CGFloat(sy) * size.height * 1.1
+                    let px = fromX + (tx - fromX) * travel
+                    let py = fromY + (ty - fromY) * travel
+                    // impulsion : éclaircit les pixels que la lumière traverse
+                    let wave = max(0, 1 - abs(CGFloat(x) / CGFloat(cols - 1) - sweep) * 4) * (sweep > 0 && sweep < 1 ? 1 : 0)
+                    let level = CGFloat(y) / CGFloat(rows.count - 1)
+                    let base = Color(red: 1.0 - 0.16 * level, green: 0.67 - 0.37 * level, blue: 0.24 - 0.17 * level)
+                    let rect = CGRect(x: px + gap / 2, y: py + gap / 2, width: cell - gap, height: cell - gap)
+                    let path = Path(roundedRect: rect, cornerRadius: cell * 0.12)
+                    ctx.drawLayer { layer in
+                        layer.opacity = appear
+                        layer.addFilter(.shadow(color: Color.orange.opacity(0.55 * Double(appear)), radius: cell * 0.35))
+                        layer.fill(path, with: .color(base))
+                        if wave > 0 { layer.fill(path, with: .color(.white.opacity(0.6 * Double(wave)))) }
+                    }
+                }
+            }
+        }
     }
 }
