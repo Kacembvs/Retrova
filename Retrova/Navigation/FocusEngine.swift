@@ -16,6 +16,10 @@ enum InterfacePreference {
     static let scope = "retrova.scope"
     /// Thème de l'interface : « linear » (façon ES-DE, par défaut) ou « classic » (cartes Rétrova)
     static let theme = "retrova.ui.theme"
+    /// Couleur d'accent du thème Rétrova classique (voir `AccentChoice`) : « orange » par défaut
+    static let accent = "retrova.ui.accent"
+    /// Animation d'ouverture de l'appli (le mot « Rétrova » qui s'écrit) : activée par défaut
+    static let startAnimation = "retrova.ui.startAnimation"
     /// Couleurs du thème Linear : « dark » (foncé, par défaut), « light » (clair) ou « oled » (noir)
     static let linearScheme = "retrova.ui.linearScheme"
     /// Images des consoles sur l'accueil Linear : « esde » (illustrations du thème Linear, par défaut) ou « photos »

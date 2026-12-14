@@ -19,16 +19,18 @@ enum DS {
     }
 
     enum Palette {
-        private static let classicAccent = Color(red: 1.0, green: 0.48, blue: 0.16)
+        private static var classicAccent: Color { AccentChoice.current.primary }
         /// Couleur de marque (boutons principaux, focus, progression) — blanc avec Linear
         static var accent: Color { Theme.isLinear ? Theme.linear.primary : classicAccent }
         /// Interrupteur activé : gris clair avec Linear (le rond blanc reste visible), accent sinon
         static var toggleOn: Color { Theme.isLinear ? Color(white: 0x8C / 255) : classicAccent }
         /// Texte posé sur une surface couleur d'accent
-        static var onAccent: Color { Theme.isLinear ? Color(white: 0x24 / 255) : .white }
+        static var onAccent: Color {
+            Theme.isLinear ? Color(white: 0x24 / 255) : (AccentChoice.current.needsDarkText ? Color(white: 0.10) : .white)
+        }
         /// Second ton de marque (dégradé du logo)
         static var accentSecondary: Color {
-            Theme.isLinear ? Theme.linear.secondary : Color(red: 0.96, green: 0.30, blue: 0.55)
+            Theme.isLinear ? Theme.linear.secondary : AccentChoice.current.secondary
         }
         /// Fond profond de l'app (dark mode premium) — gris Linear avec ce thème
         static var background: Color {

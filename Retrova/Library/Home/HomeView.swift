@@ -17,8 +17,8 @@ struct HomeView: View {
     private static let swipeMomentum: CGFloat = 0.3
     /// Hauteur du carrousel : part de l'écran selon l'orientation, avec un minimum
     private static let carouselRatioPortrait: CGFloat = 0.44
-    private static let carouselRatioLandscape: CGFloat = 0.58
-    private static let carouselMinHeight: CGFloat = 220
+    /// Paysage : tout tient sur un écran, sans défilement. Gauche = carte de la console + rangée de consoles ; droite = « Reprendre »
+    private static let landscapeLeftRatio: CGFloat = 0.56
     /// Carte des consoles un peu effacée quand la manette est sur la rangée « Reprendre »
     private static let unfocusedCardOpacity: Double = 0.6
     private static let recentShelfID = "recentShelf"
@@ -35,13 +35,13 @@ struct HomeView: View {
                         Spacer()
                         emptyState
                         Spacer()
+                    } else if landscape {
+                        landscapeContent(size: geo.size)
                     } else {
                         ScrollViewReader { page in
                             ScrollView(showsIndicators: false) {
                                 VStack(alignment: .leading, spacing: DS.Spacing.md) {
-                                    carousel(height: landscape
-                                             ? max(Self.carouselMinHeight, geo.size.height * Self.carouselRatioLandscape)
-                                             : geo.size.height * Self.carouselRatioPortrait)
+                                    carousel(height: geo.size.height * Self.carouselRatioPortrait)
                                     .id(Self.carouselID)
                                     consolePills
                                     if let text = library.progressText {
@@ -103,16 +103,72 @@ struct HomeView: View {
         .padding(.horizontal, DS.Spacing.lg)
     }
 
+    // MARK: Paysage
+
+    /// Paysage : tout est visible d'un coup, sans défilement. À gauche la grande carte de la console (l'illustration remplit
+    /// la hauteur) et la rangée de consoles ; à droite « Reprendre » en liste, qui défile seule si elle est longue.
+    private func landscapeContent(size: CGSize) -> some View {
+        let recent = model.recentGames
+        let hintSpace: CGFloat = gamepads.connectedName != nil ? DS.Size.touchTarget + DS.Spacing.sm : DS.Spacing.sm
+        return HStack(alignment: .top, spacing: DS.Spacing.md) {
+            VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+                carousel(height: nil, landscape: true)
+                consolePills
+                if let text = library.progressText {
+                    Text(text).font(.caption.weight(.semibold)).foregroundStyle(DS.Palette.accent)
+                        .lineLimit(1).padding(.horizontal, DS.Spacing.lg)
+                }
+            }
+            .frame(width: recent.isEmpty ? nil : size.width * Self.landscapeLeftRatio)
+            .frame(maxWidth: recent.isEmpty ? .infinity : nil)
+            if !recent.isEmpty { recentColumn(recent) }
+        }
+        .padding(.bottom, hintSpace)
+    }
+
+    /// « Reprendre » en colonne : lignes compactes (jaquette entière, titre, console), la manette garde la même sélection
+    private func recentColumn(_ recent: [Game]) -> some View {
+        VStack(alignment: .leading, spacing: DS.Spacing.xs) {
+            Text("Reprendre")
+                .font(.title3.weight(.bold))
+                .padding(.top, DS.Spacing.xs)
+                .accessibilityAddTraits(.isHeader)
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(spacing: DS.Spacing.xs - 2) {
+                        ForEach(Array(recent.enumerated()), id: \.element.id) { index, game in
+                            let focused = model.zone == .recent && index == model.recentFocus
+                            Button { router.launch(game) } label: {
+                                GameRow(game: game, stat: stats.stat(game), focused: focused)
+                            }
+                            .buttonStyle(.plain)
+                            .id(game.id)
+                        }
+                    }
+                    .padding(.bottom, DS.Spacing.xs)
+                }
+                .onChange(of: model.recentFocus) { index in
+                    guard index < recent.count else { return }
+                    withAnimation(DS.Motion.resolve(DS.Motion.focus, reduceMotion: reduceMotion)) {
+                        proxy.scrollTo(recent[index].id, anchor: .center)
+                    }
+                }
+            }
+        }
+        .padding(.trailing, DS.Spacing.lg)
+        .frame(maxWidth: .infinity)
+    }
+
     // MARK: Carrousel
 
     /// Carrousel maison : une carte à l'écran, glissée au doigt, aux pastilles ou à la manette
-    private func carousel(height: CGFloat) -> some View {
+    private func carousel(height: CGFloat?, landscape: Bool = false) -> some View {
         let forward = model.movingForward
         let transition: AnyTransition = reduceMotion ? .opacity : .asymmetric(
             insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
             removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity))
         return ZStack {
-            SystemCard(console: model.current, count: library.games(for: model.current).count)
+            SystemCard(console: model.current, count: library.games(for: model.current).count, landscape: landscape)
                 .opacity(model.zone == .recent ? Self.unfocusedCardOpacity : 1)
                 .id(model.current)
                 .transition(transition)
@@ -122,6 +178,7 @@ struct HomeView: View {
         .padding(.horizontal, DS.Spacing.lg)
         .padding(.vertical, DS.Spacing.sm - 2)
         .frame(height: height)
+        .frame(maxHeight: height == nil ? .infinity : nil)
         .contentShape(Rectangle())
         .onTapGesture { model.openCurrent() }
         .simultaneousGesture(
@@ -254,6 +311,8 @@ struct HomeView: View {
 struct SystemCard: View {
     let console: Console
     let count: Int
+    /// Paysage : carte plus basse, l'illustration prend presque toute la hauteur
+    var landscape = false
     @ObservedObject private var art = ConsoleArt.shared
     /// Filigrane : logo agrandi (proportions gardées), ou pictogramme générique s'il n'existe aucun logo
     private static let watermarkSize: CGFloat = 200
@@ -271,8 +330,8 @@ struct SystemCard: View {
                     // Illustration de la console (ES-DE) en grand, dans la moitié haute de la carte
                     GeometryReader { geo in
                         Image(uiImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
-                            .frame(width: geo.size.width * 0.78, height: geo.size.height * 0.56)
-                            .position(x: geo.size.width / 2, y: geo.size.height * 0.34)
+                            .frame(width: geo.size.width * (landscape ? 0.9 : 0.78), height: geo.size.height * (landscape ? 0.66 : 0.56))
+                            .position(x: geo.size.width / 2, y: geo.size.height * (landscape ? 0.36 : 0.34))
                     }
                     .accessibilityHidden(true)
                 } else if let logo = art.logos[console] {
@@ -298,7 +357,7 @@ struct SystemCard: View {
                 VStack(alignment: .leading, spacing: DS.Spacing.sm - 2) {
                     // L'illustration d'ES-DE porte déjà le logo et l'année : le logo en couleur est sur la rangée de consoles
                     if art.systemArt[console] == nil || !art.systemArtLabeled.contains(console) {
-                        ConsoleEmblem(console: console, height: DS.Size.emblemLarge)
+                        ConsoleEmblem(console: console, height: landscape ? DS.Size.emblemMedium : DS.Size.emblemLarge)
                     }
                     Text("\(console.maker) · \(console.year)")
                         .font(.headline)
@@ -311,7 +370,7 @@ struct SystemCard: View {
                     .foregroundStyle(.white.opacity(0.9))
                     .lineLimit(1)
                 }
-                .padding(DS.Spacing.xl + 2)
+                .padding(landscape ? DS.Spacing.md : DS.Spacing.xl + 2)
             }
             .onAppear { art.load(console); art.loadSystemArt(console) }
             .clipShape(RoundedRectangle(cornerRadius: DS.Radius.hero))

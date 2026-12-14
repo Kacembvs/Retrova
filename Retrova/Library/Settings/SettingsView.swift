@@ -107,6 +107,8 @@ struct GeneralSettingsPage: View {
     @AppStorage(GameLibrary.copyImportsKey) private var copyImports = false
     @AppStorage(InterfacePreference.theme) private var theme = "linear"
     @AppStorage(InterfacePreference.linearScheme) private var linearScheme = "dark"
+    @AppStorage(InterfacePreference.accent) private var accent = "orange"
+    @AppStorage(InterfacePreference.startAnimation) private var startAnimation = true
     @AppStorage(InterfacePreference.landscapeFullWidth) private var landscapeFullWidth = true
     @AppStorage(InterfacePreference.systemArtStyle) private var systemArtStyle = "esde"
     @AppStorage(InterfacePreference.transition) private var transition = "slide"
@@ -241,6 +243,11 @@ struct GeneralSettingsPage: View {
                 }, $theme)),
                 SettingItem(id: "esdeThemes", title: "Thèmes ES-DE", subtitle: "Télécharger d'autres thèmes, comme dans ES-DE",
                             icon: "square.and.arrow.down", kind: .link(.esdeThemes)),
+                SettingItem(id: "accent", title: "Couleur d'accent", subtitle: "Boutons, sélection, titres (thème Rétrova classique)",
+                            icon: "paintpalette", enabled: !(theme == "linear" || theme.hasPrefix("esde:")),
+                            kind: .choice(AccentChoice.allCases.map { SettingOption(value: $0.rawValue, label: $0.label) }, $accent)),
+                SettingItem(id: "startAnimation", title: "Animation de démarrage", subtitle: "Le mot Rétrova s'écrit à l'ouverture de l'appli",
+                            icon: "sparkles", kind: .toggle($startAnimation)),
                 SettingItem(id: "linearScheme", title: "Couleurs du thème", icon: "circle.lefthalf.filled",
                             enabled: theme == "linear" || theme.hasPrefix("esde:"), kind: .choice([
                     SettingOption(value: "dark", label: "Foncé"),

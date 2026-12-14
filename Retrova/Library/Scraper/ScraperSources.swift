@@ -37,7 +37,7 @@ enum ScraperSettings {
     /// Contenu à récupérer (comme « CONTENT SETTINGS » d'ES-DE)
     enum Content: String, CaseIterable {
         case names, ratings, descriptions, releaseDates, developers, publishers, genres, players
-        case videos, screenshots, titleScreens, covers, backCovers, marquees, box3D, physicalMedia, fanArt, manuals
+        case videos, screenshots, titleScreens, covers, backCovers, marquees, box3D, mixImages, physicalMedia, fanArt, manuals
 
         var key: String { "retrova.scraper.content." + rawValue }
         var title: String {
@@ -57,6 +57,7 @@ enum ScraperSettings {
             case .backCovers: return "Dos des boîtes"
             case .marquees: return "Logos (marquees)"
             case .box3D: return "Boîtes en 3D"
+            case .mixImages: return "Images « mix » (jaquette + capture + support)"
             case .physicalMedia: return "Supports (disque, cartouche)"
             case .fanArt: return "Fan art"
             case .manuals: return "Manuels"
@@ -75,6 +76,7 @@ enum ScraperSettings {
             case .backCovers: return .backCover
             case .marquees: return .logo
             case .box3D: return .box3D
+            case .mixImages: return .mixImage
             case .physicalMedia: return .physicalMedia
             case .fanArt: return .fanArt
             case .manuals: return .manual
@@ -152,7 +154,7 @@ enum ScraperError: Error, Equatable {
 /// Fichier à télécharger pour une fiche
 struct ScrapedMedia {
     enum Kind: String, CaseIterable {
-        case cover, screenshot, logo, video, titleScreen, backCover, box3D, physicalMedia, fanArt, manual
+        case cover, screenshot, logo, video, titleScreen, backCover, box3D, mixImage, physicalMedia, fanArt, manual
     }
     let kind: Kind
     let url: URL
@@ -194,7 +196,7 @@ struct ScreenScraperSource {
 
     /// Types de médias ScreenScraper, par ordre de préférence
     private static let mediaTypes: [ScrapedMedia.Kind: [String]] = [
-        .cover: ["box-2D"], .backCover: ["box-2D-back"], .box3D: ["box-3D"], .physicalMedia: ["support-2D"],
+        .cover: ["box-2D"], .backCover: ["box-2D-back"], .box3D: ["box-3D"], .mixImage: ["mixrbv2", "mixrbv1"], .physicalMedia: ["support-2D"],
         .screenshot: ["ss"], .titleScreen: ["sstitle"], .logo: ["wheel-hd", "wheel"], .fanArt: ["fanart"],
         .video: ["video-normalized", "video"], .manual: ["manuel"]
     ]

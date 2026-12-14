@@ -20,7 +20,7 @@ enum GameMediaSettings {
     /// Images possibles à côté de la liste, dans l'ordre du menu
     static let imageChoices: [(ScrapedMedia.Kind, String)] = [
         (.cover, "Jaquette"), (.screenshot, "Capture d'écran"), (.titleScreen, "Écran titre"),
-        (.box3D, "Boîte 3D"), (.physicalMedia, "Disque ou cartouche"), (.backCover, "Dos de la boîte"),
+        (.box3D, "Boîte 3D"), (.mixImage, "Image « mix »"), (.physicalMedia, "Disque ou cartouche"), (.backCover, "Dos de la boîte"),
         (.fanArt, "Fan art")
     ]
 
@@ -33,6 +33,7 @@ enum GameMediaSettings {
         case .titleScreen: return "Écran titre"
         case .backCover: return "Dos de la boîte"
         case .box3D: return "Boîte 3D"
+        case .mixImage: return "Image « mix »"
         case .physicalMedia: return "Disque ou cartouche"
         case .fanArt: return "Fan art"
         case .manual: return "Manuel"
@@ -58,7 +59,7 @@ enum GameMediaSettings {
     static func viewerItems(for game: Game) -> [(kind: ScrapedMedia.Kind, url: URL)] {
         let store = GameMetadataStore.shared
         guard let meta = store.metadata(for: game) else { return [] }
-        let order: [ScrapedMedia.Kind] = [.video, .screenshot, .titleScreen, .cover, .backCover, .box3D,
+        let order: [ScrapedMedia.Kind] = [.video, .screenshot, .titleScreen, .cover, .backCover, .box3D, .mixImage,
                                           .physicalMedia, .fanArt, .logo, .manual]
         return order.compactMap { kind in
             guard let url = store.mediaURL(meta.file(kind), console: game.console),

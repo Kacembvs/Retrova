@@ -19,6 +19,7 @@ enum ThemeMedia {
             case "backcover": result.append(.backCover)
             case "3dbox": result.append(.box3D)
             case "physicalmedia": result.append(.physicalMedia)
+            case "miximage": result.append(.mixImage)
             case "fanart": result.append(.fanArt)
             case "video": result.append(.video)
             default: break
@@ -30,7 +31,7 @@ enum ThemeMedia {
     /// Image principale d'un jeu (capture, écran titre, jaquette…) : si le jeu n'a aucun des types demandés par
     /// le thème, une autre de ses images plutôt qu'un cadre vide (Kacem, 8 déc. : écran gris avant la vidéo
     /// quand le jeu n'a pas de capture)
-    private static let pictures: [ScrapedMedia.Kind] = [.screenshot, .titleScreen, .cover, .box3D, .physicalMedia, .fanArt, .backCover]
+    private static let pictures: [ScrapedMedia.Kind] = [.screenshot, .titleScreen, .cover, .box3D, .mixImage, .physicalMedia, .fanArt, .backCover]
 
     static func path(_ imageType: String?, for game: Game?) -> String? {
         guard let imageType, let game, let meta = GameMetadataStore.shared.metadata(for: game) else { return nil }

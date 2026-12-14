@@ -97,6 +97,7 @@ struct GameMetadata: Codable, Equatable {
     var titleScreen: String?
     var backCover: String?
     var box3D: String?
+    var mixImage: String?
     var physicalMedia: String?
     var fanArt: String?
     var manual: String?
@@ -105,7 +106,7 @@ struct GameMetadata: Codable, Equatable {
     var userEdited = false
 
     var mediaFiles: [String] {
-        [cover, screenshot, logo, video, titleScreen, backCover, box3D, physicalMedia, fanArt, manual].compactMap { $0 }
+        [cover, screenshot, logo, video, titleScreen, backCover, box3D, mixImage, physicalMedia, fanArt, manual].compactMap { $0 }
     }
 
     /// Fichier d'un type de média
@@ -118,6 +119,7 @@ struct GameMetadata: Codable, Equatable {
         case .titleScreen: return titleScreen
         case .backCover: return backCover
         case .box3D: return box3D
+        case .mixImage: return mixImage
         case .physicalMedia: return physicalMedia
         case .fanArt: return fanArt
         case .manual: return manual
@@ -133,6 +135,7 @@ struct GameMetadata: Codable, Equatable {
         case .titleScreen: titleScreen = name
         case .backCover: backCover = name
         case .box3D: box3D = name
+        case .mixImage: mixImage = name
         case .physicalMedia: physicalMedia = name
         case .fanArt: fanArt = name
         case .manual: manual = name

@@ -10,21 +10,53 @@ struct DetailPanel: View {
     var collapsed = false
     let onPlay: (Game) -> Void
     @ObservedObject private var stats = GameStatsStore.shared
+    @ObservedObject private var sheets = GameMetadataStore.shared
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// Fiche complète du jeu (vidéo, images, description…), ouverte en touchant la fiche
+    @State private var showDetails = false
 
     var body: some View {
+        content
+            .sheet(isPresented: $showDetails) {
+                if let game { GameDetailSheet(game: game, onPlay: onPlay) }
+            }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         if let game {
             let stat = stats.stat(game)
             Group {
                 if landscape {
-                    VStack(spacing: DS.Spacing.md - 2) {
-                        FittedCover(game: game, radius: DS.Radius.large)
-                            .frame(maxHeight: .infinity)
+                    VStack(spacing: DS.Spacing.sm) {
+                        // Image choisie (Réglages › Affichage des jeux : jaquette, boîte, « mix »…), puis la vidéo du jeu après
+                        // le délai réglé, comme dans ES-DE
+                        GameMediaView(game: game, active: !showDetails, cornerRadius: DS.Radius.medium)
+                            .frame(minHeight: 90, maxHeight: .infinity)
                         VStack(spacing: DS.Spacing.xs - 2) { info(game, stat: stat) }
                             .multilineTextAlignment(.center)
-                        playButton(game)
+                        if let summary = sheets.metadata(for: game)?.summary, !summary.isEmpty {
+                            Text(summary)
+                                .font(.caption)
+                                .foregroundStyle(DS.Palette.textSecondary)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
+                                .accessibilityHint("Touche deux fois pour la fiche complète")
+                        }
+                        HStack(spacing: DS.Spacing.sm) {
+                            playButton(game)
+                            Button { showDetails = true } label: {
+                                Label("Fiche", systemImage: "info.circle")
+                                    .font(.subheadline.weight(.semibold))
+                                    .padding(.horizontal, DS.Spacing.sm)
+                                    .frame(minHeight: DS.Size.touchTarget)
+                                    .background(DS.Palette.surfaceRaised, in: Capsule())
+                                    .foregroundStyle(DS.Palette.textPrimary)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
-                    .padding(DS.Spacing.lg)
+                    .padding(DS.Spacing.md)
                 } else {
                     compact(game, stat: stat)
                 }
@@ -51,6 +83,8 @@ struct DetailPanel: View {
             // La jaquette garde ses proportions (boîte PlayStation large, cartouche haute…) : jamais rognée ni étirée
             FittedCover(game: game, radius: collapsed ? DS.Radius.small - 3 : DS.Radius.small, size: .medium)
                 .frame(maxWidth: coverHeight * 1.3, maxHeight: coverHeight)
+                .contentShape(Rectangle())
+                .onTapGesture { showDetails = true }
             if collapsed {
                 Text(game.title)
                     .font(.subheadline.weight(.bold))
@@ -68,6 +102,9 @@ struct DetailPanel: View {
                         .minimumScaleFactor(large ? 0.7 : 0.85)
                         .multilineTextAlignment(.leading)
                         .accessibilityAddTraits(.isHeader)
+                        .contentShape(Rectangle())
+                        .onTapGesture { showDetails = true }
+                        .accessibilityHint("Touche deux fois pour la fiche complète")
                     if large {
                         metaLine(game, stat: stat)
                         compactPlayButton(game)
@@ -118,9 +155,9 @@ struct DetailPanel: View {
     @ViewBuilder
     private func info(_ game: Game, stat: GameStat) -> some View {
         Text(game.title)
-            .font(landscape ? .title2.weight(.bold) : .title3.weight(.bold))
+            .font(.title3.weight(.bold))
             .foregroundStyle(DS.Palette.textPrimary)
-            .lineLimit(3)
+            .lineLimit(2)
             .minimumScaleFactor(0.8)
             .accessibilityAddTraits(.isHeader)
         VStack(alignment: landscape ? .center : .leading, spacing: DS.Spacing.xxs) {

@@ -30,6 +30,7 @@ enum ESDE {
         case .titleScreen: return "titlescreens"
         case .backCover: return "backcovers"
         case .box3D: return "3dboxes"
+        case .mixImage: return "miximages"
         case .physicalMedia: return "physicalmedia"
         case .fanArt: return "fanart"
         case .manual: return "manuals"

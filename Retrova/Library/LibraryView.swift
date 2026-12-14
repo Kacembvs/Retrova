@@ -12,6 +12,7 @@ struct LibraryView: View {
     @State private var resumedPending = false
     @AppStorage(InterfacePreference.theme) private var theme = "linear"
     @AppStorage(InterfacePreference.linearScheme) private var linearScheme = "dark"
+    @AppStorage(InterfacePreference.accent) private var accent = "orange"
 
     init(library: GameLibrary) {
         self.library = library
@@ -59,7 +60,7 @@ struct LibraryView: View {
                     if let collection = router.collectionModel { LinearCollectionView(model: collection) }
                 }
         }
-        .id(theme + "-" + linearScheme)
+        .id(theme + "-" + linearScheme + "-" + accent)
     }
 
     var body: some View {
