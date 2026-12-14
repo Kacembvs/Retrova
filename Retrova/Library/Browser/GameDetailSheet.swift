@@ -50,7 +50,7 @@ struct GameDetailSheet: View {
 
     /// « PlayStation · 356,4 Mo · PBP », plus iCloud et le temps de jeu s'il dépasse une minute
     private var subtitle: String {
-        var parts = [game.console.displayName]
+        var parts = [game.console.name]
         if game.size > 0 { parts.append(ByteCountFormatter.string(fromByteCount: game.size, countStyle: .file)) }
         parts.append(game.format)
         if game.inCloud { parts.append("iCloud") }
