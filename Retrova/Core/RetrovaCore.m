@@ -736,6 +736,15 @@ void RetrovaSetPortraitBand(float top, float bottom)
     gPortraitBandBottom = bottom;
 }
 
+// Téléphone couché avec un cadre de console : zone (fractions de la vue, depuis le haut à gauche) où mettre l'image ;
+// largeur 0 = tout l'écran. Fixée par Rétrova (cadre choisi dans Réglages › Manette).
+static float gLandscapeX = 0.f, gLandscapeY = 0.f, gLandscapeW = 0.f, gLandscapeH = 0.f;
+
+void RetrovaSetLandscapeRect(float x, float y, float w, float h)
+{
+    gLandscapeX = x; gLandscapeY = y; gLandscapeW = w; gLandscapeH = h;
+}
+
 static float gAspect = 4.f / 3.f;      // rapport d'aspect de l'image du jeu (cadrage et écran tactile)
 
 static _Atomic(RetrovaButtonListener) gButtonListener;
@@ -1883,10 +1892,15 @@ static bool environment(unsigned cmd, void *data)
     // Debout avec une bande fixée : l'image tient dans la bande et y est centrée ; sinon tout l'écran
     BOOL banded = dh > dw && gPortraitBandBottom > gPortraitBandTop;
     float areaTop = banded ? gPortraitBandTop * dh : 0, areaHeight = banded ? (gPortraitBandBottom - gPortraitBandTop) * dh : dh;
-    float w = dw, h = dw / gAspect;
+    float areaLeft = 0, areaWidth = dw;
+    if (dw > dh && gLandscapeW > 0 && gLandscapeH > 0) {   // couché avec un cadre : l'image tient dans son trou
+        areaLeft = gLandscapeX * dw; areaWidth = gLandscapeW * dw;
+        areaTop = gLandscapeY * dh; areaHeight = gLandscapeH * dh;
+    }
+    float w = areaWidth, h = areaWidth / gAspect;
     if (h > areaHeight) { h = areaHeight; w = areaHeight * gAspect; }
     // Origine OpenGL en bas : on convertit la position depuis le haut de l'écran
-    GLint x0 = (GLint)((dw - w) / 2), y0 = (GLint)(dh - (areaTop + (areaHeight - h) / 2) - h);
+    GLint x0 = (GLint)(areaLeft + (areaWidth - w) / 2), y0 = (GLint)(dh - (areaTop + (areaHeight - h) / 2) - h);
     GLint x1 = x0 + (GLint)w, y1 = y0 + (GLint)h;
 
     // CRT : passe de shader ; sinon copie directe, lissée ou aux pixels francs

@@ -43,6 +43,7 @@ BOOL RetrovaJITScriptResponds(void);
 BOOL RetrovaJITDetachScript(void);
 /// Téléphone debout : bande où centrer l'image, en fractions de la hauteur de l'écran (0, 0 = tout l'écran)
 void RetrovaSetPortraitBand(float top, float bottom);
+void RetrovaSetLandscapeRect(float x, float y, float w, float h);
 /// Message à montrer pour un statut en erreur (nil si tout va bien)
 NSString *_Nullable RetrovaJITScriptMessage(RetrovaJITScriptStatus status);
 

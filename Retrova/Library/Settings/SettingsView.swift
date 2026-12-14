@@ -96,6 +96,7 @@ struct GeneralSettingsPage: View {
     @AppStorage(SettingKey.controlsOpacity) private var opacity = 0.85
     @AppStorage(SettingKey.controlsScale) private var scale = 1.0
     @AppStorage(SettingKey.haptics) private var haptics = true
+    @AppStorage(ConsoleBezel.modeKey) private var bezelMode = "off"
     @AppStorage(MenuTouchSettings.modeKey) private var menuTouchMode = "overlay"
     @AppStorage(MenuTouchSettings.controllerModeKey) private var touchWithController = "touch"
     @AppStorage(MenuTouchSettings.sizeKey) private var menuTouchSize = MenuTouchSettings.defaultSize
@@ -146,12 +147,12 @@ struct GeneralSettingsPage: View {
     private static func menu(of sections: [SettingSection]) -> SettingSection {
         let icons = ["esde": "tv", "launch": "opticaldisc", "gameMedia": "play.rectangle", "library": "books.vertical",
                      "jit": "bolt.fill", "consoles": "gamecontroller", "chd": "arrow.down.right.and.arrow.up.left",
-                     "interface": "paintbrush", "display": "speedometer", "touch": "hand.tap",
+                     "interface": "paintbrush", "display": "speedometer", "touch": "hand.tap", "bezel": "tv.inset.filled",
                      "menuTouch": "hand.point.up.left", "navigation": "arrow.left.arrow.right", "about": "info.circle"]
         let subtitles = ["esde": "Ouvrir ES-DE, démarrer dessus", "library": "Scraper, identification, doublons, sources, BIOS",
                          "consoles": "Image, définition, BIOS et moteur de chaque console", "chd": "Conversion en CHD et RVZ",
                          "interface": "Thème, couleurs, transitions, écran de veille", "display": "Statistiques pendant le jeu",
-                         "touch": "Opacité, taille, vibrations", "menuTouch": "Manette tactile des menus",
+                         "touch": "Opacité, taille, vibrations", "bezel": "Cadre autour de l'image (manette branchée)", "menuTouch": "Manette tactile des menus",
                          "navigation": "Son et vibration au déplacement", "about": "Version"]
         let items = sections.map { section -> SettingItem in
             var destination = SettingsDestination.group(section.id)
@@ -310,6 +311,13 @@ struct GeneralSettingsPage: View {
                 SettingItem(id: "scale", title: "Taille", icon: "arrow.up.left.and.arrow.down.right",
                             kind: .slider($scale, range: 0.7...1.3, step: 0.05, format: Self.percent)),
                 SettingItem(id: "haptics", title: "Vibrations", icon: "iphone.radiowaves.left.and.right", kind: .toggle($haptics))
+            ]),
+            SettingSection(id: "bezel", title: "Cadre de console",
+                           footer: "Un cadre aux couleurs de la console entoure l'image, téléphone couché (PS1, SNES, NES, N64, Mega Drive, Game Boy, GBA, PC Engine, Neo Geo Pocket, PSP…). Avec une manette branchée, la manette tactile se cache. Pas encore sur les moteurs PS2, GameCube et Wii. Cadres : Nosh01, dépôt libretro/overlay-borders (MIT).", items: [
+                SettingItem(id: "bezelMode", title: "Afficher le cadre", icon: "tv",
+                            kind: .choice([SettingOption(value: "off", label: "Jamais"),
+                                           SettingOption(value: "controller", label: "Quand une manette est branchée"),
+                                           SettingOption(value: "always", label: "Toujours (couché)")], $bezelMode))
             ]),
             SettingSection(id: "menuTouch", title: "Manette tactile et toucher",
                            footer: "Manette tactile : comme ES-DE, on se déplace uniquement avec ses boutons, le reste de l'écran ne répond plus au doigt (sauf alertes, choix de fichiers et clavier d'iOS). Elle disparaît quand une vraie manette est connectée. Secours : pose quatre doigts deux secondes pour retrouver le toucher. Graphismes d'ES-DE (licence MIT).",

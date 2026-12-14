@@ -1,0 +1,184 @@
+{
+ "ps1": {
+  "file": "sony-playstation.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ },
+ "psp": {
+  "file": "sony-playstation-portable.webp",
+  "x": 0.20156,
+  "y": 0.16667,
+  "w": 0.59492,
+  "h": 0.60486
+ },
+ "n64": {
+  "file": "nintendo-64.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ },
+ "snes": {
+  "file": "super-nintendo-entertainment-system.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ },
+ "sfc": {
+  "file": "nintendo-super-famicom.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ },
+ "nes": {
+  "file": "nintendo-entertainment-system.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ },
+ "famicom": {
+  "file": "nintendo-famicom.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ },
+ "fds": {
+  "file": "nintendo-famicom-disk-system.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ },
+ "megadrive": {
+  "file": "sega-genesis.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ },
+ "genesis": {
+  "file": "sega-genesis.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ },
+ "segacd": {
+  "file": "sega-cd.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ },
+ "megacd": {
+  "file": "sega-cd.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ },
+ "sega32x": {
+  "file": "sega-32x.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ },
+ "mastersystem": {
+  "file": "sega-master-system.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ },
+ "gamegear": {
+  "file": "sega-game-gear.webp",
+  "x": 0.3207,
+  "y": 0.21458,
+  "w": 0.36016,
+  "h": 0.54722
+ },
+ "pcengine": {
+  "file": "nec-pc-engine.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ },
+ "tg16": {
+  "file": "nec-turbografx-16.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ },
+ "supergrafx": {
+  "file": "nec-supergrafx.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ },
+ "pcenginecd": {
+  "file": "nec-pc-engine-cd.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ },
+ "tgcd": {
+  "file": "nec-turbografx-cd.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ },
+ "gba": {
+  "file": "nintendo-game-boy-advance.webp",
+  "x": 0.23711,
+  "y": 0.19444,
+  "w": 0.52617,
+  "h": 0.61042
+ },
+ "gbc": {
+  "file": "nintendo-game-boy-color.webp",
+  "x": 0.3125,
+  "y": 0.20278,
+  "w": 0.375,
+  "h": 0.59514
+ },
+ "gb": {
+  "file": "nintendo-game-boy.webp",
+  "x": 0.31562,
+  "y": 0.20139,
+  "w": 0.36914,
+  "h": 0.59792
+ },
+ "ngp": {
+  "file": "snk-neo-geo-pocket.webp",
+  "x": 0.31797,
+  "y": 0.20139,
+  "w": 0.35977,
+  "h": 0.59514
+ },
+ "ngpc": {
+  "file": "snk-neo-geo-pocket-color.webp",
+  "x": 0.31797,
+  "y": 0.20139,
+  "w": 0.35977,
+  "h": 0.59514
+ },
+ "neogeo": {
+  "file": "snk-neo-geo-horizontal.webp",
+  "x": 0.12461,
+  "y": 0.0,
+  "w": 0.75078,
+  "h": 1.0
+ }
+}

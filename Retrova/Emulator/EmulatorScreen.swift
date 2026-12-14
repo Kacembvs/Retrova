@@ -85,6 +85,31 @@ struct EmulatorScreen: View {
         }
     }
 
+    @AppStorage(ConsoleBezel.modeKey) private var bezelMode = "off"
+
+    /// Cadre de console à afficher : couché seulement, selon le réglage (toujours, ou quand une manette est branchée)
+    private func activeBezel(landscape: Bool) -> ConsoleBezel? {
+        guard landscape, session.error == nil, bezelMode != "off",
+              bezelMode == "always" || gamepads.connectedName != nil else { return nil }
+        return ConsoleBezel.forConsole(game.console)
+    }
+
+    /// Cadre actif avec une manette branchée : la manette tactile disparaît (100 % console)
+    private var bezelHidesTouch: Bool {
+        bezelMode != "off" && gamepads.connectedName != nil && ConsoleBezel.forConsole(game.console) != nil
+    }
+
+    /// Transmet au moteur libretro la zone du cadre (couché) ou la bande debout
+    private func placeLandscapeImage(_ geo: GeometryProxy) {
+        let landscape = geo.size.width > geo.size.height
+        if let bezel = activeBezel(landscape: landscape) {
+            let r = bezel.gameRect(in: geo.size)
+            RetrovaSetLandscapeRect(Float(r.minX), Float(r.minY), Float(r.width), Float(r.height))
+        } else {
+            RetrovaSetLandscapeRect(0, 0, 0, 0)
+        }
+    }
+
     /// Transmet au moteur libretro la bande où centrer l'image, téléphone debout (GameScreenLayout)
     private func placePortraitImage(_ geo: GeometryProxy) {
         let screenHeight = geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom
@@ -105,9 +130,20 @@ struct EmulatorScreen: View {
             // Nintendo DS : deux écrans superposés, elle garde tout l'écran.
             GeometryReader { geo in
                 Color.clear
-                    .onAppear { placePortraitImage(geo) }
-                    .onChange(of: geo.size) { _ in placePortraitImage(geo) }
+                    .onAppear { placePortraitImage(geo); placeLandscapeImage(geo) }
+                    .onChange(of: geo.size) { _ in placePortraitImage(geo); placeLandscapeImage(geo) }
+                    .onChange(of: bezelMode) { _ in placeLandscapeImage(geo) }
+                    .onChange(of: gamepads.connectedName) { _ in placeLandscapeImage(geo) }
             }
+            .allowsHitTesting(false)
+
+            // Cadre de console (couché) : au-dessus de l'image du jeu, sous les commandes
+            GeometryReader { geo in
+                if let bezel = activeBezel(landscape: geo.size.width > geo.size.height), bootStage == .done {
+                    ConsoleBezelView(bezel: bezel)
+                }
+            }
+            .ignoresSafeArea()
             .allowsHitTesting(false)
 
 
@@ -136,7 +172,7 @@ struct EmulatorScreen: View {
                     .onTapGesture { gamepads.usingController = false; revealHUD() }
             }
 
-            if showControls && !gamepads.usingController && session.error == nil && bootStage == .done {
+            if showControls && !gamepads.usingController && session.error == nil && bootStage == .done && !bezelHidesTouch {
                 TouchControlsView(console: game.console)
             }
 
