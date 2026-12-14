@@ -20,6 +20,8 @@ enum InterfacePreference {
     static let accent = "retrova.ui.accent"
     /// Animation d'ouverture de l'appli (le mot « Rétrova » qui s'écrit) : activée par défaut
     static let startAnimation = "retrova.ui.startAnimation"
+    /// Son d'ouverture (jeu de sons créé pour Rétrova) : activé par défaut, coupé par le commutateur silencieux de l'iPhone
+    static let startSound = "retrova.ui.startSound"
     /// Couleurs du thème Linear : « dark » (foncé, par défaut), « light » (clair) ou « oled » (noir)
     static let linearScheme = "retrova.ui.linearScheme"
     /// Images des consoles sur l'accueil Linear : « esde » (illustrations du thème Linear, par défaut) ou « photos »

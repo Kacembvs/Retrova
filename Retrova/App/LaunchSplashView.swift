@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 
 /// Animation d'ouverture de Rétrova : des pixels orange s'allument dans le noir, convergent et forment le « R » de
 /// l'icône, le nom apparaît, puis une impulsion de lumière traverse le logo avant le fondu vers l'accueil (≈ 2 s).
@@ -48,11 +49,26 @@ struct LaunchSplashView: View {
                 .onTapGesture { finish() }
                 .onAppear {
                     start = Date()
+                    Self.playSound()
                     DispatchQueue.main.asyncAfter(deadline: .now() + Self.total) { finish() }
                 }
                 .accessibilityHidden(true)
             }
         }
+    }
+
+    private static var player: AVAudioPlayer?
+
+    /// Son d'ouverture synchronisé avec l'image (blips de pixels, montée, impact quand le R se forme, étincelles).
+    /// Catégorie « ambiante » : le commutateur silencieux le coupe et la musique en cours continue.
+    private static func playSound() {
+        guard UserDefaults.standard.object(forKey: InterfacePreference.startSound) as? Bool ?? true,
+              let url = Bundle.main.url(forResource: "startup", withExtension: "wav", subdirectory: "assets/sounds") else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+        try? AVAudioSession.sharedInstance().setActive(true)
+        player = try? AVAudioPlayer(contentsOf: url)
+        player?.volume = 0.9
+        player?.play()
     }
 
     static func ease(_ x: Double) -> Double {

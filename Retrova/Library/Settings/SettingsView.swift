@@ -109,6 +109,7 @@ struct GeneralSettingsPage: View {
     @AppStorage(InterfacePreference.linearScheme) private var linearScheme = "dark"
     @AppStorage(InterfacePreference.accent) private var accent = "orange"
     @AppStorage(InterfacePreference.startAnimation) private var startAnimation = true
+    @AppStorage(InterfacePreference.startSound) private var startSound = true
     @AppStorage(InterfacePreference.landscapeFullWidth) private var landscapeFullWidth = true
     @AppStorage(InterfacePreference.systemArtStyle) private var systemArtStyle = "esde"
     @AppStorage(InterfacePreference.transition) private var transition = "slide"
@@ -248,6 +249,8 @@ struct GeneralSettingsPage: View {
                             kind: .choice(AccentChoice.allCases.map { SettingOption(value: $0.rawValue, label: $0.label) }, $accent)),
                 SettingItem(id: "startAnimation", title: "Animation de démarrage", subtitle: "Le mot Rétrova s'écrit à l'ouverture de l'appli",
                             icon: "sparkles", kind: .toggle($startAnimation)),
+                SettingItem(id: "startSound", title: "Son de démarrage", subtitle: "Un petit jingle quand l'animation joue (coupé par le mode silencieux)",
+                            icon: "speaker.wave.2", enabled: startAnimation, kind: .toggle($startSound)),
                 SettingItem(id: "linearScheme", title: "Couleurs du thème", icon: "circle.lefthalf.filled",
                             enabled: theme == "linear" || theme.hasPrefix("esde:"), kind: .choice([
                     SettingOption(value: "dark", label: "Foncé"),
