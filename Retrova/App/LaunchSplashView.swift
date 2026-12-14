@@ -27,9 +27,13 @@ struct LaunchSplashView: View {
                     Color(red: 0.04, green: 0.04, blue: 0.05).ignoresSafeArea()
                     TimelineView(.animation) { context in
                         let t = context.date.timeIntervalSince(start)
-                        VStack(spacing: DS.Spacing.md) {
+                        VStack(spacing: DS.Spacing.sm) {
                             PixelLogo(time: t, reduceMotion: reduceMotion)
                                 .frame(width: 168, height: 189)
+                            GamepadGlyph()
+                                .frame(width: 96, height: 60)
+                                .opacity(Self.ease((t - 0.9) / 0.4))
+                                .offset(y: (1 - Self.ease((t - 0.9) / 0.4)) * 6)
                             Text("RÉTROVA")
                                 .font(.system(size: 26, weight: .heavy, design: .rounded))
                                 .tracking(7)
@@ -106,6 +110,39 @@ private struct PixelLogo: View {
                         layer.fill(path, with: .color(base))
                         if wave > 0 { layer.fill(path, with: .color(.white.opacity(0.6 * Double(wave)))) }
                     }
+                }
+            }
+        }
+    }
+}
+
+/// Petite manette au trait orange, sous le « R » : l'appli sert à jouer (même dessin que l'icône)
+struct GamepadGlyph: View {
+    private static let points: [CGPoint] = [(20, 4), (80, 4), (97, 44), (92, 58), (78, 58), (66, 40), (34, 40), (22, 58), (8, 58), (3, 44)]
+        .map { CGPoint(x: $0.0, y: $0.1) }
+
+    var body: some View {
+        Canvas { ctx, size in
+            let u = min(size.width / 100, size.height / 62)
+            let ox = (size.width - 100 * u) / 2
+            func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: ox + x * u, y: y * u) }
+            let line = Color(red: 1.0, green: 0.59, blue: 0.2)
+            let light = Color(red: 1.0, green: 0.67, blue: 0.24)
+            var body = Path()
+            body.move(to: p(Self.points[0].x, Self.points[0].y))
+            for pt in Self.points.dropFirst() { body.addLine(to: p(pt.x, pt.y)) }
+            body.closeSubpath()
+            ctx.drawLayer { layer in
+                layer.addFilter(.shadow(color: Color.orange.opacity(0.5), radius: 5))
+                layer.stroke(body, with: .color(line), style: StrokeStyle(lineWidth: 3.4 * u, lineJoin: .round))
+                var cross = Path()
+                cross.addRect(CGRect(x: p(22, 19.7).x, y: p(22, 19.7).y, width: 14 * u, height: 2.6 * u))
+                cross.addRect(CGRect(x: p(28.7, 14).x, y: p(28.7, 14).y, width: 2.6 * u, height: 14 * u))
+                layer.fill(cross, with: .color(light))
+                for (bx, by) in [(72.0, 13.0), (72.0, 27.0), (65.0, 20.0), (79.0, 20.0)] {
+                    let c = p(bx, by)
+                    layer.stroke(Path(ellipseIn: CGRect(x: c.x - 3.1 * u, y: c.y - 3.1 * u, width: 6.2 * u, height: 6.2 * u)),
+                                 with: .color(line), lineWidth: 1.6 * u)
                 }
             }
         }
