@@ -28,23 +28,29 @@ struct DetailPanel: View {
             let stat = stats.stat(game)
             Group {
                 if landscape {
-                    VStack(spacing: DS.Spacing.sm) {
-                        // Image choisie (Réglages › Affichage des jeux : jaquette, boîte, « mix »…), puis la vidéo du jeu après
-                        // le délai réglé, comme dans ES-DE
-                        GameMediaView(game: game, active: !showDetails, cornerRadius: DS.Radius.medium)
-                            .frame(minHeight: 90, maxHeight: .infinity)
-                        VStack(spacing: DS.Spacing.xs - 2) { info(game, stat: stat) }
-                            .multilineTextAlignment(.center)
-                        if let summary = sheets.metadata(for: game)?.summary, !summary.isEmpty {
-                            Text(summary)
+                    VStack(spacing: DS.Spacing.xs) {
+                        landscapeMedia(game)
+                            .frame(maxWidth: .infinity, minHeight: 160, maxHeight: .infinity)
+                            .layoutPriority(1)
+                        Text(game.title)
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(DS.Palette.textPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                            .accessibilityAddTraits(.isHeader)
+                        HStack(spacing: DS.Spacing.sm) {
+                            Text(landscapeMeta(game, stat: stat))
                                 .font(.caption)
                                 .foregroundStyle(DS.Palette.textSecondary)
-                                .lineLimit(2)
-                                .multilineTextAlignment(.center)
-                                .accessibilityHint("Touche deux fois pour la fiche complète")
+                                .lineLimit(1)
+                            if stat.favorite {
+                                Image(systemName: "star.fill").foregroundStyle(DS.Palette.favorite).font(.caption)
+                                    .accessibilityLabel("Favori")
+                            }
                         }
                         HStack(spacing: DS.Spacing.sm) {
-                            playButton(game)
+                            PrimaryButton(title: playTitle(game), icon: game.console.core?.isExternal == true ? "arrow.up.forward.app" : "play.fill",
+                                          compact: true) { onPlay(game) }
                             Button { showDetails = true } label: {
                                 Label("Fiche", systemImage: "info.circle")
                                     .font(.subheadline.weight(.semibold))
@@ -54,9 +60,11 @@ struct DetailPanel: View {
                                     .foregroundStyle(DS.Palette.textPrimary)
                             }
                             .buttonStyle(.plain)
+                            .accessibilityHint("Description, vidéo et images du jeu")
                         }
                     }
-                    .padding(DS.Spacing.md)
+                    .padding(.horizontal, DS.Spacing.md)
+                    .padding(.vertical, DS.Spacing.xs)
                 } else {
                     compact(game, stat: stat)
                 }
@@ -145,6 +153,43 @@ struct DetailPanel: View {
         return PrimaryButton(title: "Jouer", icon: icon, compact: true) { onPlay(game) }
             .fixedSize()
             .accessibilityLabel(playTitle(game))
+    }
+
+    /// Paysage : la plus grande place va aux médias, comme dans ES-DE — capture (puis vidéo après le délai réglé) en grand,
+    /// jaquette ou boîte à côté. Sans capture ni vidéo : l'image choisie dans les réglages.
+    @ViewBuilder
+    private func landscapeMedia(_ game: Game) -> some View {
+        let meta = sheets.metadata(for: game)
+        let hasShot = sheets.mediaURL(meta?.screenshot, console: game.console) != nil
+        let hasVideo = sheets.mediaURL(meta?.video, console: game.console) != nil
+        if hasShot || hasVideo {
+            HStack(spacing: DS.Spacing.sm) {
+                GameMediaView(game: game, active: !showDetails, cornerRadius: DS.Radius.medium, kind: hasShot ? .screenshot : nil)
+                    .frame(maxWidth: .infinity)
+                    .layoutPriority(1)
+                VStack {
+                    if let box = sheets.mediaURL(meta?.box3D, console: game.console) {
+                        MediaFileImage(url: box, cornerRadius: DS.Radius.small)
+                    } else {
+                        FittedCover(game: game, radius: DS.Radius.small)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .frame(maxHeight: .infinity)
+                .aspectRatio(0.62, contentMode: .fit)
+            }
+        } else {
+            GameMediaView(game: game, active: !showDetails, cornerRadius: DS.Radius.medium)
+        }
+    }
+
+    private func landscapeMeta(_ game: Game, stat: GameStat) -> String {
+        var parts: [String] = []
+        if game.size > 0 { parts.append(ByteCountFormatter.string(fromByteCount: game.size, countStyle: .file)) }
+        parts.append(game.format)
+        if game.inCloud { parts.append("iCloud") }
+        if stat.lastPlayed != nil, stat.playSeconds >= 60 { parts.append("Joué \(GameStatsStore.format(stat.playSeconds))") }
+        return parts.joined(separator: " · ")
     }
 
     private func playTitle(_ game: Game) -> String {

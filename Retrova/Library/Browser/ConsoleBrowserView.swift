@@ -19,7 +19,7 @@ struct ConsoleBrowserView: View {
     @State private var gridAspect: CGFloat = 0
 
     /// Part de la largeur occupée par la liste en paysage
-    private static let landscapeListRatio: CGFloat = 0.5
+    private static let landscapeListRatio: CGFloat = 0.44
     /// Défilement (en points) à partir duquel la fiche se replie, et en dessous duquel elle se redéploie (écart anti-clignotement)
     private static let collapseOffset: CGFloat = 48
     private static let expandOffset: CGFloat = 8

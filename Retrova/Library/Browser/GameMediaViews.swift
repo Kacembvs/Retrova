@@ -192,6 +192,8 @@ struct GameMediaView: View {
     let game: Game
     let active: Bool
     var cornerRadius: CGFloat = 6
+    /// Image montrée avant la vidéo ; sans valeur : le choix des réglages
+    var kind: ScrapedMedia.Kind?
     @ObservedObject private var sheets = GameMetadataStore.shared
     @AppStorage(GameMediaSettings.listImageKey) private var listImage = "cover"
     @AppStorage(GameMediaSettings.videoKey) private var videoOn = true
@@ -203,7 +205,7 @@ struct GameMediaView: View {
 
     var body: some View {
         let meta = sheets.metadata(for: game)
-        let kind = ScrapedMedia.Kind(rawValue: listImage) ?? .cover
+        let kind = self.kind ?? ScrapedMedia.Kind(rawValue: listImage) ?? .cover
         let imageURL = kind == .cover ? nil : sheets.mediaURL(meta?.file(kind), console: game.console)
         let videoURL = videoOn ? sheets.mediaURL(meta?.video, console: game.console) : nil
         let canPlay = active && scenePhase == .active && videoURL != nil
