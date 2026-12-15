@@ -16,8 +16,12 @@ struct TouchControlsView: View {
     /// Suit le réglage en direct (sans relancer le jeu)
     @AppStorage private var useStick: Bool
 
+    /// La console telle qu'elle est dans la bibliothèque (le skin suit sa machine)
+    private let original: Console
+
     init(console: Console = .dreamcast) {
         // Disposition de la machine (une Famicom a les boutons de la NES) ; réglage du joystick propre à la console
+        self.original = console
         self.console = console.hardware
         _useStick = AppStorage(wrappedValue: TouchLayout.defaultStick(console), SettingKey.touchStick(console))
     }
@@ -62,6 +66,14 @@ struct TouchControlsView: View {
     }
 
     var body: some View {
+        if ControlSkin.enabled(), let skin = ControlSkin.forConsole(original) {
+            SkinControlsView(skin: skin, console: original)
+        } else {
+            classicBody
+        }
+    }
+
+    private var classicBody: some View {
         GeometryReader { geo in
             let landscape = geo.size.width > geo.size.height
             ZStack {

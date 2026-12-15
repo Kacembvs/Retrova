@@ -97,6 +97,7 @@ struct GeneralSettingsPage: View {
     @AppStorage(SettingKey.controlsScale) private var scale = 1.0
     @AppStorage(SettingKey.haptics) private var haptics = true
     @AppStorage(ConsoleBezel.modeKey) private var bezelMode = "off"
+    @AppStorage(ControlSkin.styleKey) private var controlStyle = "console"
     @AppStorage(MenuTouchSettings.modeKey) private var menuTouchMode = "overlay"
     @AppStorage(MenuTouchSettings.controllerModeKey) private var touchWithController = "touch"
     @AppStorage(MenuTouchSettings.sizeKey) private var menuTouchSize = MenuTouchSettings.defaultSize
@@ -305,7 +306,10 @@ struct GeneralSettingsPage: View {
                             icon: "speedometer", kind: .toggle($showFPS))
             ]),
             SettingSection(id: "touch", title: "Contrôles tactiles",
-                           footer: "Tes propres logos de consoles : dépose psx.png, snes.png… dans Fichiers › Rétrova › Thèmes › logos.", items: [
+                           footer: "Tes propres logos de consoles : dépose psx.png, snes.png… dans Fichiers › Rétrova › Thèmes › logos. Boutons au style de la console : overlays de libretro/common-overlays (CC BY 4.0). Les autres consoles gardent les boutons de Rétrova.", items: [
+                SettingItem(id: "controlStyle", title: "Style des boutons", icon: "gamecontroller",
+                            kind: .choice([SettingOption(value: "console", label: "Style de la console (PS1, SNES, NES, GBA, GB, Mega Drive, N64)"),
+                                           SettingOption(value: "classic", label: "Rétrova (boutons simples)")], $controlStyle)),
                 SettingItem(id: "opacity", title: "Opacité", icon: "circle.lefthalf.filled",
                             kind: .slider($opacity, range: 0.2...1.0, step: 0.05, format: Self.percent)),
                 SettingItem(id: "scale", title: "Taille", icon: "arrow.up.left.and.arrow.down.right",

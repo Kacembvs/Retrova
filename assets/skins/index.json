@@ -1,0 +1,17 @@
+{
+ "ps1": "psx",
+ "snes": "snes",
+ "sfc": "snes",
+ "nes": "nes",
+ "famicom": "nes",
+ "fds": "nes",
+ "gba": "gba",
+ "gb": "gameboy",
+ "gbc": "gameboy",
+ "megadrive": "genesis",
+ "genesis": "genesis",
+ "sega32x": "genesis",
+ "segacd": "genesis",
+ "megacd": "genesis",
+ "n64": "n64"
+}

@@ -1,0 +1,2 @@
+Overlays de manette (boutons de PS1, SNES, NES, GBA, Game Boy, Mega Drive, N64) : dépôt libretro/common-overlays,
+licence Creative Commons Attribution 4.0 (CC BY 4.0) ; auteurs : la communauté libretro. Fichiers convertis, images reprises telles quelles.
