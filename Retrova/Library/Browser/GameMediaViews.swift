@@ -111,6 +111,14 @@ struct MediaFileImage: View {
 // MARK: - Vidéo
 
 /// Lecteur vidéo sans commandes (AVPlayerLayer), en boucle ou une seule fois
+/// Un jeu est en cours : les vidéos de la bibliothèque (encore dans la hiérarchie sous l'écran de jeu) se taisent
+enum GamePlayback {
+    static let changed = Notification.Name("retrova.gamePlaybackChanged")
+    static var active = false {
+        didSet { if active != oldValue { NotificationCenter.default.post(name: changed, object: nil) } }
+    }
+}
+
 struct GameVideoView: UIViewRepresentable {
     let url: URL
     var muted: Bool
@@ -128,8 +136,8 @@ struct GameVideoView: UIViewRepresentable {
 
     func updateUIView(_ view: VideoPlayerUIView, context: Context) {
         view.onEnd = onEnd
-        view.setMuted(muted)
-        if playing { view.play() } else { view.pause() }
+        view.setMuted(muted || GamePlayback.active)
+        if playing && !GamePlayback.active { view.play() } else { view.pause() }
     }
 
     static func dismantleUIView(_ view: VideoPlayerUIView, coordinator: ()) {
@@ -141,6 +149,19 @@ final class VideoPlayerUIView: UIView {
     override class var layerClass: AnyClass { AVPlayerLayer.self }
     private var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     private let player = AVQueuePlayer()
+    private var gameObserver: NSObjectProtocol?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        // Un jeu démarre : on coupe tout de suite le son et l'image de cette vidéo
+        gameObserver = NotificationCenter.default.addObserver(forName: GamePlayback.changed, object: nil, queue: .main) { [weak self] _ in
+            guard GamePlayback.active else { return }
+            self?.player.isMuted = true
+            self?.player.pause()
+        }
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) non utilisé") }
+    deinit { if let gameObserver { NotificationCenter.default.removeObserver(gameObserver) } }
     private var looper: AVPlayerLooper?
     private var endObserver: NSObjectProtocol?
     var onEnd: () -> Void = {}

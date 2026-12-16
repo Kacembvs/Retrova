@@ -67,10 +67,15 @@ struct SkinMetrics {
     let size: CGSize
     var landscape: Bool { size.width > size.height }
 
+    /// Taille des boutons : réglage « Taille » de la manette tactile, avec 0,7 en plus (les fichiers d'origine sont grands)
+    var scale: CGFloat = 1
+    private static let baseScale: CGFloat = 0.7
+
     func center(_ d: ControlSkin.Desc) -> CGPoint { CGPoint(x: d.x * size.width, y: d.y * size.height) }
     func half(_ d: ControlSkin.Desc) -> CGSize {
-        landscape ? CGSize(width: d.hw * size.height * 16 / 9, height: d.hh * size.height)
-                  : CGSize(width: d.hw * size.width, height: d.hh * size.width * 16 / 9)
+        let k = scale * Self.baseScale
+        return landscape ? CGSize(width: d.hw * size.height * 16 / 9 * k, height: d.hh * size.height * k)
+                         : CGSize(width: d.hw * size.width * k, height: d.hh * size.width * 16 / 9 * k)
     }
 }
 
@@ -79,6 +84,7 @@ struct SkinControlsView: View {
     let skin: ControlSkin
     let console: Console
     @AppStorage(SettingKey.controlsOpacity) private var opacity = 0.85
+    @AppStorage(SettingKey.controlsScale) private var scale = 1.0
     @AppStorage private var useStick: Bool
     @State private var pressed: Set<Int> = []
     @State private var stick: CGSize = .zero
@@ -91,7 +97,7 @@ struct SkinControlsView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let metrics = SkinMetrics(size: geo.size)
+            let metrics = SkinMetrics(size: geo.size, scale: CGFloat(scale))
             let overlay = skin.overlay(landscape: metrics.landscape, analog: useStick && console.hardware == .n64)
             ZStack(alignment: .topLeading) {
                 ForEach(Array(overlay.descs.enumerated()), id: \.offset) { index, desc in
@@ -134,7 +140,7 @@ struct SkinTouchSurface: UIViewRepresentable {
     }
 
     func updateUIView(_ view: SkinTouchUIView, context: Context) {
-        if view.descs.count != overlay.descs.count || view.metrics.size != metrics.size { view.releaseAll() }
+        if view.descs.count != overlay.descs.count || view.metrics.size != metrics.size || view.metrics.scale != metrics.scale { view.releaseAll() }
         view.descs = overlay.descs
         view.metrics = metrics
         view.onChange = onChange
@@ -178,6 +184,13 @@ final class SkinTouchUIView: UIView {
     }
 
     // MARK: Doigts
+
+    /// Seuls les boutons reçoivent les touchers : le reste de l'écran laisse passer le toucher qui fait apparaître
+    /// pause, avance rapide et réglages (en haut de l'écran de jeu)
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if stickTouch != nil || !touchDesc.isEmpty { return super.hitTest(point, with: event) }
+        return analogIndex(at: point) != nil || buttonIndex(at: point) != nil ? self : nil
+    }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { update(touches) }
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { update(touches) }

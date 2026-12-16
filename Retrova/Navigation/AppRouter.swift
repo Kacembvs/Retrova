@@ -7,7 +7,7 @@ import UIKit
 @MainActor
 final class AppRouter: ObservableObject {
     @Published var path: [Console] = []
-    @Published var playing: Game?
+    @Published var playing: Game? { didSet { GamePlayback.active = playing != nil } }
     @Published var showSettings = false
     /// Écran ouvert directement à l'affichage des réglages (nil = l'accueil des réglages)
     @Published var settingsStart: SettingsDestination?
