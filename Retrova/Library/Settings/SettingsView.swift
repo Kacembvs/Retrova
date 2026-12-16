@@ -96,7 +96,7 @@ struct GeneralSettingsPage: View {
     @AppStorage(SettingKey.controlsOpacity) private var opacity = 0.85
     @AppStorage(SettingKey.controlsScale) private var scale = 1.0
     @AppStorage(SettingKey.haptics) private var haptics = true
-    @AppStorage(ConsoleBezel.modeKey) private var bezelMode = "off"
+    @AppStorage(ConsoleBezel.modeKey) private var bezelMode = "controller"
     @AppStorage(ControlSkin.styleKey) private var controlStyle = "console"
     @AppStorage(MenuTouchSettings.modeKey) private var menuTouchMode = "overlay"
     @AppStorage(MenuTouchSettings.controllerModeKey) private var touchWithController = "touch"
@@ -317,11 +317,10 @@ struct GeneralSettingsPage: View {
                 SettingItem(id: "haptics", title: "Vibrations", icon: "iphone.radiowaves.left.and.right", kind: .toggle($haptics))
             ]),
             SettingSection(id: "bezel", title: "Cadre de console",
-                           footer: "Un cadre aux couleurs de la console entoure l'image, téléphone couché (PS1, SNES, NES, N64, Mega Drive, Game Boy, GBA, PC Engine, Neo Geo Pocket, PSP…). Avec une manette branchée, la manette tactile se cache. Pas encore sur les moteurs PS2, GameCube et Wii. Cadres : Nosh01, dépôt libretro/overlay-borders (MIT).", items: [
-                SettingItem(id: "bezelMode", title: "Afficher le cadre", icon: "tv",
-                            kind: .choice([SettingOption(value: "off", label: "Jamais"),
-                                           SettingOption(value: "controller", label: "Quand une manette est branchée"),
-                                           SettingOption(value: "always", label: "Toujours (couché)")], $bezelMode))
+                           footer: "Avec une manette branchée (câble ou Bluetooth), un cadre aux couleurs de la console entoure l'image, téléphone couché, et la manette tactile disparaît. Sans manette, le cadre disparaît et la manette tactile de la console revient : rien ne se chevauche. Consoles : PS1, SNES, NES, N64, Mega Drive, Game Boy, GBA, PC Engine, Neo Geo Pocket, PSP… Pas encore sur PS2, GameCube et Wii.", items: [
+                SettingItem(id: "bezelMode", title: "Cadre de console", icon: "tv",
+                            kind: .choice([SettingOption(value: "controller", label: "Automatique (avec une manette)"),
+                                           SettingOption(value: "off", label: "Jamais")], $bezelMode))
             ]),
             SettingSection(id: "menuTouch", title: "Manette tactile et toucher",
                            footer: "Manette tactile : comme ES-DE, on se déplace uniquement avec ses boutons, le reste de l'écran ne répond plus au doigt (sauf alertes, choix de fichiers et clavier d'iOS). Elle disparaît quand une vraie manette est connectée. Secours : pose quatre doigts deux secondes pour retrouver le toucher. Graphismes d'ES-DE (licence MIT).",

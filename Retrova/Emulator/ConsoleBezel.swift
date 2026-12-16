@@ -9,9 +9,10 @@ struct ConsoleBezel: Equatable {
     /// Trou de l'écran, en fractions de l'image (depuis le haut à gauche)
     let hole: CGRect
 
-    /// « off » : jamais · « controller » : seulement quand une manette est branchée · « always » : toujours (couché)
+    /// « controller » (automatique, par défaut) : le cadre s'affiche quand une manette est branchée (câble ou Bluetooth) et
+    /// la manette tactile disparaît ; sans manette, le cadre disparaît et la manette tactile revient · « off » : jamais
     static let modeKey = "retrova.bezel.mode"
-    static func mode() -> String { UserDefaults.standard.string(forKey: modeKey) ?? "off" }
+    static func mode() -> String { UserDefaults.standard.string(forKey: modeKey) ?? "controller" }
 
     private struct Entry: Decodable { let file: String; let x, y, w, h: Double }
     private static let index: [String: ConsoleBezel] = {

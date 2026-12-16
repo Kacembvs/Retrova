@@ -1,3 +1,4 @@
 Cadres de console : collection « Nosh01 1440 Plain » du dépôt libretro/overlay-borders (licence MIT),
 réduits en 1280x720. Merci à Nosh01 pour ces cadres. Les logos et photos de marques qu'ils montrent restent
 la propriété de leurs titulaires (usage personnel).
+Cadre PlayStation (façade de la console) : image choisie par Kacem.

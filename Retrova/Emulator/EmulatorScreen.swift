@@ -85,12 +85,12 @@ struct EmulatorScreen: View {
         }
     }
 
-    @AppStorage(ConsoleBezel.modeKey) private var bezelMode = "off"
+    @AppStorage(ConsoleBezel.modeKey) private var bezelMode = "controller"
 
     /// Cadre de console à afficher : couché seulement, selon le réglage (toujours, ou quand une manette est branchée)
     private func activeBezel(landscape: Bool) -> ConsoleBezel? {
         guard landscape, session.error == nil, bezelMode != "off",
-              bezelMode == "always" || gamepads.connectedName != nil else { return nil }
+              gamepads.connectedName != nil else { return nil }
         return ConsoleBezel.forConsole(game.console)
     }
 
