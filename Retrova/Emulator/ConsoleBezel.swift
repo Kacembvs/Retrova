@@ -36,15 +36,8 @@ struct ConsoleBezel: Equatable {
         return UIImage(contentsOfFile: url.path)
     }
 
-    /// L'image remplit l'écran (le cadre est en 16:9) ; zone du jeu dans la vue, en fractions
-    func gameRect(in size: CGSize) -> CGRect {
-        let aspect: CGFloat = 16.0 / 9.0
-        var w = size.width, h = size.width / aspect
-        if h < size.height { h = size.height; w = h * aspect }   // remplit (rogne les bords si l'écran est plus large)
-        let ox = (size.width - w) / 2, oy = (size.height - h) / 2
-        return CGRect(x: (ox + hole.minX * w) / size.width, y: (oy + hole.minY * h) / size.height,
-                      width: hole.width * w / size.width, height: hole.height * h / size.height)
-    }
+    /// Le cadre (16:9) est étiré sur tout l'écran, sans rien rogner ; zone du jeu dans la vue, en fractions
+    func gameRect(in size: CGSize) -> CGRect { hole }
 }
 
 /// Le cadre, posé au-dessus de l'image du jeu ; ne reçoit aucun toucher
@@ -56,7 +49,7 @@ struct ConsoleBezelView: View {
         GeometryReader { geo in
             Group {
                 if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
+                    Image(uiImage: image).resizable()
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
                 }
