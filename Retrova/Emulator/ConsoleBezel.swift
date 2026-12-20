@@ -36,28 +36,80 @@ struct ConsoleBezel: Equatable {
         return UIImage(contentsOfFile: url.path)
     }
 
-    /// Le cadre (16:9) est étiré sur tout l'écran, sans rien rogner ; zone du jeu dans la vue, en fractions
-    func gameRect(in size: CGSize) -> CGRect { hole }
+    /// Le cadre garde ses proportions (16:9) et se centre ; sur un écran plus large, les bandes des côtés prolongent
+    /// le bord du cadre (rien n'est déformé ni rogné)
+    static func fittedRect(in size: CGSize) -> CGRect {
+        let aspect: CGFloat = 16.0 / 9.0
+        guard size.width > 0, size.height > 0 else { return .zero }
+        if size.width / size.height > aspect {
+            let w = size.height * aspect
+            return CGRect(x: (size.width - w) / 2, y: 0, width: w, height: size.height)
+        }
+        let h = size.width / aspect
+        return CGRect(x: 0, y: (size.height - h) / 2, width: size.width, height: h)
+    }
+
+    /// Zone du jeu dans la vue, en fractions de la vue
+    func gameRect(in size: CGSize) -> CGRect {
+        let f = Self.fittedRect(in: size)
+        guard size.width > 0, size.height > 0 else { return hole }
+        return CGRect(x: (f.minX + hole.minX * f.width) / size.width, y: (f.minY + hole.minY * f.height) / size.height,
+                      width: hole.width * f.width / size.width, height: hole.height * f.height / size.height)
+    }
 }
 
 /// Le cadre, posé au-dessus de l'image du jeu ; ne reçoit aucun toucher
 struct ConsoleBezelView: View {
     let bezel: ConsoleBezel
     @State private var image: UIImage?
+    @State private var sideEdges: (UIImage, UIImage)?
+    @State private var bandEdges: (UIImage, UIImage)?
 
     var body: some View {
         GeometryReader { geo in
-            Group {
+            let f = ConsoleBezel.fittedRect(in: geo.size)
+            ZStack(alignment: .topLeading) {
                 if let image {
+                    if let edges = f.minX > 0 ? sideEdges : bandEdges {
+                        if f.minX > 0 {
+                            Image(uiImage: edges.0).resizable()
+                                .frame(width: f.minX + 1, height: geo.size.height)
+                            Image(uiImage: edges.1).resizable()
+                                .frame(width: f.minX + 1, height: geo.size.height)
+                                .offset(x: f.maxX - 1)
+                        } else if f.minY > 0 {
+                            Image(uiImage: edges.0).resizable()
+                                .frame(width: geo.size.width, height: f.minY + 1)
+                            Image(uiImage: edges.1).resizable()
+                                .frame(width: geo.size.width, height: f.minY + 1)
+                                .offset(y: f.maxY - 1)
+                        }
+                    }
                     Image(uiImage: image).resizable()
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .clipped()
+                        .frame(width: f.width, height: f.height)
+                        .offset(x: f.minX, y: f.minY)
                 }
             }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
-        .task { image = bezel.image }
+        .task {
+            let loaded = bezel.image
+            sideEdges = loaded.flatMap { Self.edgeStrips($0, sides: true) }
+            bandEdges = loaded.flatMap { Self.edgeStrips($0, sides: false) }
+            image = loaded
+        }
         .accessibilityHidden(true)
+    }
+
+    /// Bandes d'un pixel prises au bord du cadre (gauche/droite ou haut/bas), étirées pour combler l'écran
+    static func edgeStrips(_ image: UIImage, sides: Bool) -> (UIImage, UIImage)? {
+        guard let cg = image.cgImage else { return nil }
+        let w = cg.width, h = cg.height
+        let r1 = sides ? CGRect(x: 1, y: 0, width: 1, height: h) : CGRect(x: 0, y: 1, width: w, height: 1)
+        let r2 = sides ? CGRect(x: w - 2, y: 0, width: 1, height: h) : CGRect(x: 0, y: h - 2, width: w, height: 1)
+        guard let a = cg.cropping(to: r1), let b = cg.cropping(to: r2) else { return nil }
+        return (UIImage(cgImage: a), UIImage(cgImage: b))
     }
 }

@@ -1,1 +1,510 @@
-{"landscape": {"alpha": 2.0, "descs": [{"names": ["left"], "x": 0.04375, "y": 0.802083333333, "shape": "radial", "hw": 0.0525, "hh": 0.0875, "analog": false, "range": 1.5, "image": "psx-dpad-left.png"}, {"names": ["right"], "x": 0.19375, "y": 0.802083333333, "shape": "radial", "hw": 0.0525, "hh": 0.0875, "analog": false, "range": 1.5, "image": "psx-dpad-right.png"}, {"names": ["up"], "x": 0.11875, "y": 0.677083333333, "shape": "radial", "hw": 0.0525, "hh": 0.0875, "analog": false, "range": 1.5, "image": "psx-dpad-up.png"}, {"names": ["down"], "x": 0.11875, "y": 0.9270833333333, "shape": "radial", "hw": 0.0525, "hh": 0.0875, "analog": false, "range": 1.5, "image": "psx-dpad-down.png"}, {"names": ["start"], "x": 0.64375, "y": 0.94791666666667, "shape": "rect", "hw": 0.04375, "hh": 0.052083333333, "analog": false, "range": 1.5, "image": "psx-start.png"}, {"names": ["select"], "x": 0.35625, "y": 0.94791666666667, "shape": "rect", "hw": 0.04375, "hh": 0.052083333333, "analog": false, "range": 1.5, "image": "psx-select.png"}, {"names": ["a"], "x": 0.95625, "y": 0.802083333333, "shape": "radial", "hw": 0.04375, "hh": 0.0729166666667, "analog": false, "range": 1.5, "image": "psx-a.png"}, {"names": ["b"], "x": 0.88125, "y": 0.927083333333, "shape": "radial", "hw": 0.04375, "hh": 0.0729166666667, "analog": false, "range": 1.5, "image": "psx-b.png"}, {"names": ["x"], "x": 0.88125, "y": 0.677083333333, "shape": "radial", "hw": 0.04375, "hh": 0.0729166666667, "analog": false, "range": 1.5, "image": "psx-x.png"}, {"names": ["y"], "x": 0.80625, "y": 0.802083333333, "shape": "radial", "hw": 0.04375, "hh": 0.0729166666667, "analog": false, "range": 1.5, "image": "psx-y.png"}, {"names": ["l"], "x": 0.0625, "y": 0.1770833333333, "shape": "rect", "hw": 0.0625, "hh": 0.052083333333, "analog": false, "range": 1.5, "image": "psx-l1.png"}, {"names": ["l2"], "x": 0.0625, "y": 0.052083333333, "shape": "rect", "hw": 0.0625, "hh": 0.052083333333, "analog": false, "range": 1.5, "image": "psx-l2.png"}, {"names": ["r"], "x": 0.9375, "y": 0.1770833333333, "shape": "rect", "hw": 0.0625, "hh": 0.052083333333, "analog": false, "range": 1.5, "image": "psx-r1.png"}, {"names": ["r2"], "x": 0.9375, "y": 0.052083333333, "shape": "rect", "hw": 0.0625, "hh": 0.052083333333, "analog": false, "range": 1.5, "image": "psx-r2.png"}, {"names": ["left", "up"], "x": 0.0375, "y": 0.6666666667, "shape": "rect", "hw": 0.0375, "hh": 0.0625, "analog": false, "range": 1.5}, {"names": ["right", "up"], "x": 0.2, "y": 0.6666666667, "shape": "rect", "hw": 0.0375, "hh": 0.0625, "analog": false, "range": 1.5}, {"names": ["left", "down"], "x": 0.0375, "y": 0.9375, "shape": "rect", "hw": 0.0375, "hh": 0.0625, "analog": false, "range": 1.5}, {"names": ["right", "down"], "x": 0.2, "y": 0.9375, "shape": "rect", "hw": 0.0375, "hh": 0.0625, "analog": false, "range": 1.5}]}, "portrait": {"alpha": 2.0, "descs": [{"names": ["left"], "x": 0.072916666667, "y": 0.85025, "shape": "radial", "hw": 0.08208333333, "hh": 0.0555, "analog": false, "range": 1.5, "image": "psx-dpad-left.png"}, {"names": ["right"], "x": 0.322916666667, "y": 0.85025, "shape": "radial", "hw": 0.08208333333, "hh": 0.0555, "analog": false, "range": 1.5, "image": "psx-dpad-right.png"}, {"names": ["up"], "x": 0.1979166666667, "y": 0.75625, "shape": "radial", "hw": 0.08208333333, "hh": 0.0555, "analog": false, "range": 1.5, "image": "psx-dpad-up.png"}, {"names": ["down"], "x": 0.1979166666667, "y": 0.93325, "shape": "radial", "hw": 0.08208333333, "hh": 0.0555, "analog": false, "range": 1.5, "image": "psx-dpad-down.png"}, {"names": ["start"], "x": 0.625, "y": 0.635, "shape": "rect", "hw": 0.0625, "hh": 0.0375, "analog": false, "range": 1.5, "image": "psx-start.png"}, {"names": ["select"], "x": 0.375, "y": 0.635, "shape": "rect", "hw": 0.0625, "hh": 0.0375, "analog": false, "range": 1.5, "image": "psx-select.png"}, {"names": ["a"], "x": 0.9270833333333, "y": 0.83125, "shape": "radial", "hw": 0.0729166666667, "hh": 0.04375, "analog": false, "range": 1.5, "image": "psx-a.png"}, {"names": ["b"], "x": 0.8020833333333, "y": 0.90625, "shape": "radial", "hw": 0.0729166666667, "hh": 0.04375, "analog": false, "range": 1.5, "image": "psx-b.png"}, {"names": ["x"], "x": 0.8020833333333, "y": 0.75625, "shape": "radial", "hw": 0.0729166666667, "hh": 0.04375, "analog": false, "range": 1.5, "image": "psx-x.png"}, {"names": ["y"], "x": 0.677083333333, "y": 0.83125, "shape": "radial", "hw": 0.0729166666667, "hh": 0.04375, "analog": false, "range": 1.5, "image": "psx-y.png"}, {"names": ["l"], "x": 0.1041666667, "y": 0.60125, "shape": "rect", "hw": 0.1041666667, "hh": 0.03125, "analog": false, "range": 1.5, "image": "psx-l1.png"}, {"names": ["l2"], "x": 0.1041666667, "y": 0.52625, "shape": "rect", "hw": 0.1041666667, "hh": 0.03125, "analog": false, "range": 1.5, "image": "psx-l2.png"}, {"names": ["r"], "x": 0.8958333333333, "y": 0.60125, "shape": "rect", "hw": 0.1041666667, "hh": 0.03125, "analog": false, "range": 1.5, "image": "psx-r1.png"}, {"names": ["r2"], "x": 0.8958333333333, "y": 0.52625, "shape": "rect", "hw": 0.1041666667, "hh": 0.03125, "analog": false, "range": 1.5, "image": "psx-r2.png"}, {"names": ["left", "up"], "x": 0.0625, "y": 0.75, "shape": "rect", "hw": 0.0625, "hh": 0.0275, "analog": false, "range": 1.5}, {"names": ["right", "up"], "x": 0.333333333, "y": 0.75, "shape": "rect", "hw": 0.0625, "hh": 0.0275, "analog": false, "range": 1.5}, {"names": ["left", "down"], "x": 0.0625, "y": 0.9325, "shape": "rect", "hw": 0.0625, "hh": 0.0275, "analog": false, "range": 1.5}, {"names": ["right", "down"], "x": 0.333333333, "y": 0.9325, "shape": "rect", "hw": 0.0625, "hh": 0.0275, "analog": false, "range": 1.5}]}}
+{
+ "landscape": {
+  "alpha": 1.0,
+  "descs": [
+   {
+    "names": [],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": "ps1-dpad.png",
+    "x": 0.10384455623759635,
+    "y": 0.74,
+    "hw": 0.14464285714285716,
+    "hh": 0.2571428571428572
+   },
+   {
+    "names": [
+     "up"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": null,
+    "x": 0.10384455623759635,
+    "y": 0.6212,
+    "hw": 0.04917857142857144,
+    "hh": 0.08742857142857144
+   },
+   {
+    "names": [
+     "down"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": null,
+    "x": 0.10384455623759635,
+    "y": 0.8588,
+    "hw": 0.04917857142857144,
+    "hh": 0.08742857142857144
+   },
+   {
+    "names": [
+     "left"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": null,
+    "x": 0.049014630544145475,
+    "y": 0.74,
+    "hw": 0.04917857142857144,
+    "hh": 0.08742857142857144
+   },
+   {
+    "names": [
+     "right"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": null,
+    "x": 0.15867448193104722,
+    "y": 0.74,
+    "hw": 0.04917857142857144,
+    "hh": 0.08742857142857144
+   },
+   {
+    "names": [
+     "left",
+     "up"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": null,
+    "x": 0.049014630544145475,
+    "y": 0.6212,
+    "hw": 0.03934285714285715,
+    "hh": 0.06994285714285715
+   },
+   {
+    "names": [
+     "left",
+     "down"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": null,
+    "x": 0.049014630544145475,
+    "y": 0.8588,
+    "hw": 0.03934285714285715,
+    "hh": 0.06994285714285715
+   },
+   {
+    "names": [
+     "right",
+     "up"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": null,
+    "x": 0.15867448193104722,
+    "y": 0.6212,
+    "hw": 0.03934285714285715,
+    "hh": 0.06994285714285715
+   },
+   {
+    "names": [
+     "right",
+     "down"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": null,
+    "x": 0.15867448193104722,
+    "y": 0.8588,
+    "hw": 0.03934285714285715,
+    "hh": 0.06994285714285715
+   },
+   {
+    "names": [
+     "x"
+    ],
+    "shape": "radial",
+    "analog": false,
+    "range": 1.15,
+    "image": "ps1-triangle.png",
+    "x": 0.8961554437624036,
+    "y": 0.63,
+    "hw": 0.0530357142857143,
+    "hh": 0.09428571428571429
+   },
+   {
+    "names": [
+     "a"
+    ],
+    "shape": "radial",
+    "analog": false,
+    "range": 1.15,
+    "image": "ps1-circle.png",
+    "x": 0.9469238934785618,
+    "y": 0.74,
+    "hw": 0.0530357142857143,
+    "hh": 0.09428571428571429
+   },
+   {
+    "names": [
+     "b"
+    ],
+    "shape": "radial",
+    "analog": false,
+    "range": 1.15,
+    "image": "ps1-cross.png",
+    "x": 0.8961554437624036,
+    "y": 0.85,
+    "hw": 0.0530357142857143,
+    "hh": 0.09428571428571429
+   },
+   {
+    "names": [
+     "y"
+    ],
+    "shape": "radial",
+    "analog": false,
+    "range": 1.15,
+    "image": "ps1-square.png",
+    "x": 0.8453869940462454,
+    "y": 0.74,
+    "hw": 0.0530357142857143,
+    "hh": 0.09428571428571429
+   },
+   {
+    "names": [
+     "l2"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": "ps1-l2.png",
+    "x": 0.07846033137951725,
+    "y": 0.09,
+    "hw": 0.10044642857142858,
+    "hh": 0.07142857142857144
+   },
+   {
+    "names": [
+     "l"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": "ps1-l1.png",
+    "x": 0.07846033137951725,
+    "y": 0.215,
+    "hw": 0.10044642857142858,
+    "hh": 0.07142857142857144
+   },
+   {
+    "names": [
+     "r2"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": "ps1-r2.png",
+    "x": 0.9215396686204828,
+    "y": 0.09,
+    "hw": 0.10044642857142858,
+    "hh": 0.07142857142857144
+   },
+   {
+    "names": [
+     "r"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": "ps1-r1.png",
+    "x": 0.9215396686204828,
+    "y": 0.215,
+    "hw": 0.10044642857142858,
+    "hh": 0.07142857142857144
+   },
+   {
+    "names": [
+     "select"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.3,
+    "image": "ps1-select.png",
+    "x": 0.08769095860063691,
+    "y": 0.335,
+    "hw": 0.06830357142857145,
+    "hh": 0.04428571428571429
+   },
+   {
+    "names": [
+     "start"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.3,
+    "image": "ps1-start.png",
+    "x": 0.9123090413993631,
+    "y": 0.335,
+    "hw": 0.06830357142857145,
+    "hh": 0.04428571428571429
+   }
+  ]
+ },
+ "portrait": {
+  "alpha": 1.0,
+  "descs": [
+   {
+    "names": [],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": "ps1-dpad.png",
+    "x": 0.25,
+    "y": 0.7846033137951723,
+    "hw": 0.28571428571428575,
+    "hh": 0.16071428571428575
+   },
+   {
+    "names": [
+     "up"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": null,
+    "x": 0.25,
+    "y": 0.7236811741357825,
+    "hw": 0.09714285714285716,
+    "hh": 0.05464285714285715
+   },
+   {
+    "names": [
+     "down"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": null,
+    "x": 0.25,
+    "y": 0.8455254534545621,
+    "hw": 0.09714285714285716,
+    "hh": 0.05464285714285715
+   },
+   {
+    "names": [
+     "left"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": null,
+    "x": 0.118,
+    "y": 0.7846033137951723,
+    "hw": 0.09714285714285716,
+    "hh": 0.05464285714285715
+   },
+   {
+    "names": [
+     "right"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": null,
+    "x": 0.382,
+    "y": 0.7846033137951723,
+    "hw": 0.09714285714285716,
+    "hh": 0.05464285714285715
+   },
+   {
+    "names": [
+     "left",
+     "up"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": null,
+    "x": 0.118,
+    "y": 0.7236811741357825,
+    "hw": 0.07771428571428572,
+    "hh": 0.04371428571428572
+   },
+   {
+    "names": [
+     "left",
+     "down"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": null,
+    "x": 0.118,
+    "y": 0.8455254534545621,
+    "hw": 0.07771428571428572,
+    "hh": 0.04371428571428572
+   },
+   {
+    "names": [
+     "right",
+     "up"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": null,
+    "x": 0.382,
+    "y": 0.7236811741357825,
+    "hw": 0.07771428571428572,
+    "hh": 0.04371428571428572
+   },
+   {
+    "names": [
+     "right",
+     "down"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": null,
+    "x": 0.382,
+    "y": 0.8455254534545621,
+    "hw": 0.07771428571428572,
+    "hh": 0.04371428571428572
+   },
+   {
+    "names": [
+     "x"
+    ],
+    "shape": "radial",
+    "analog": false,
+    "range": 1.15,
+    "image": "ps1-triangle.png",
+    "x": 0.75,
+    "y": 0.7246042368578944,
+    "hw": 0.10714285714285715,
+    "hh": 0.06026785714285715
+   },
+   {
+    "names": [
+     "a"
+    ],
+    "shape": "radial",
+    "analog": false,
+    "range": 1.15,
+    "image": "ps1-circle.png",
+    "x": 0.88,
+    "y": 0.7846033137951723,
+    "hw": 0.10714285714285715,
+    "hh": 0.06026785714285715
+   },
+   {
+    "names": [
+     "b"
+    ],
+    "shape": "radial",
+    "analog": false,
+    "range": 1.15,
+    "image": "ps1-cross.png",
+    "x": 0.75,
+    "y": 0.8446023907324502,
+    "hw": 0.10714285714285715,
+    "hh": 0.06026785714285715
+   },
+   {
+    "names": [
+     "y"
+    ],
+    "shape": "radial",
+    "analog": false,
+    "range": 1.15,
+    "image": "ps1-square.png",
+    "x": 0.62,
+    "y": 0.7846033137951723,
+    "hw": 0.10714285714285715,
+    "hh": 0.06026785714285715
+   },
+   {
+    "names": [
+     "l2"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": "ps1-l2.png",
+    "x": 0.14,
+    "y": 0.5630682604883002,
+    "hw": 0.15714285714285717,
+    "hh": 0.03535714285714286
+   },
+   {
+    "names": [
+     "l"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": "ps1-l1.png",
+    "x": 0.14,
+    "y": 0.6138367102044584,
+    "hw": 0.15714285714285717,
+    "hh": 0.03535714285714286
+   },
+   {
+    "names": [
+     "r2"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": "ps1-r2.png",
+    "x": 0.86,
+    "y": 0.5630682604883002,
+    "hw": 0.15714285714285717,
+    "hh": 0.03535714285714286
+   },
+   {
+    "names": [
+     "r"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.15,
+    "image": "ps1-r1.png",
+    "x": 0.86,
+    "y": 0.6138367102044584,
+    "hw": 0.15714285714285717,
+    "hh": 0.03535714285714286
+   },
+   {
+    "names": [
+     "select"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.3,
+    "image": "ps1-select.png",
+    "x": 0.38,
+    "y": 0.9138320948908478,
+    "hw": 0.12142857142857144,
+    "hh": 0.02491071428571429
+   },
+   {
+    "names": [
+     "start"
+    ],
+    "shape": "rect",
+    "analog": false,
+    "range": 1.3,
+    "image": "ps1-start.png",
+    "x": 0.62,
+    "y": 0.9138320948908478,
+    "hw": 0.12142857142857144,
+    "hh": 0.02491071428571429
+   }
+  ]
+ }
+}

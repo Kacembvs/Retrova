@@ -103,7 +103,11 @@ struct EmulatorScreen: View {
     private func placeLandscapeImage(_ geo: GeometryProxy) {
         let landscape = geo.size.width > geo.size.height
         if let bezel = activeBezel(landscape: landscape) {
-            let r = bezel.gameRect(in: geo.size)
+            // Le cadre et l'image du jeu couvrent tout l'écran (encoche comprise) : même mesure pour les deux
+            let insets = geo.safeAreaInsets
+            let full = CGSize(width: geo.size.width + insets.leading + insets.trailing,
+                              height: geo.size.height + insets.top + insets.bottom)
+            let r = bezel.gameRect(in: full)
             RetrovaSetLandscapeRect(Float(r.minX), Float(r.minY), Float(r.width), Float(r.height))
         } else {
             RetrovaSetLandscapeRect(0, 0, 0, 0)
