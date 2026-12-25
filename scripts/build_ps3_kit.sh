@@ -64,10 +64,7 @@ command -v ccache >/dev/null && LAUNCH=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMA
                                         -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache)
 run bash "$IOS/configure.sh" ios-llvm "${LAUNCH[@]}"
 B="$IOS/build/ios-llvm"
-run cmake --build "$B" --target rpcs3_emu armsx3_bridge armsx3_ios_render -- -j "$JOBS"
-run bash "$IOS/scripts/collect-ios-archives.sh" ios-llvm
-
-echo "== Framework"
+# Code de Rétrova d'abord : une erreur se voit en quelques minutes, pas après des heures de cœur
 SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
 CXX="$(xcrun --sdk iphoneos -f clang++)"
 MVK="$IOS/3rdparty/MoltenVK/ios-pkg/MoltenVK"
@@ -76,6 +73,10 @@ FLAGS=(-arch arm64 -isysroot "$SDK" -miphoneos-version-min=17.4 -O2 -std=gnu++20
        -I"$SRC" -I"$SRC/rpcs3" -I"$IOS/bridge" -I"$IOS/core" -I"$IOS/core/render" -I"$MVK/include" -I"$B/exports")
 run "$CXX" "${FLAGS[@]}" -fobjc-arc -c "$ROOT/ps3kit/RetrovaPS3Host.mm" -o "$OBJ/host.o"
 run "$CXX" "${FLAGS[@]}" -c "$IOS/app/Support/frontend_symbols.cpp" -o "$OBJ/frontend.o"
+run cmake --build "$B" --target rpcs3_emu armsx3_bridge armsx3_ios_render -- -j "$JOBS"
+run bash "$IOS/scripts/collect-ios-archives.sh" ios-llvm
+
+echo "== Framework"
 echo '_retrova_ps3_*' > "$OBJ/exports.txt"
 run "$CXX" -arch arm64 -isysroot "$SDK" -miphoneos-version-min=17.4 -dynamiclib \
   -install_name @rpath/ARMSX3Kit.framework/ARMSX3Kit -Wl,-exported_symbols_list,"$OBJ/exports.txt" \
