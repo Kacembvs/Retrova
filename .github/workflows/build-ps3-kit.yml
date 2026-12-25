@@ -39,7 +39,7 @@ jobs:
         run: |
           X="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"; [ -z "$X" ] || sudo xcode-select -s "$X"
           xcodebuild -version
-          brew install ninja cmake nasm || true
+          cmake --version; ninja --version   # déjà sur la machine : brew les recompilerait (20 min)
           df -h /
       - name: LLVM, FFmpeg, MoltenVK
         if: steps.deps.outputs.cache-hit != 'true'
@@ -75,7 +75,12 @@ jobs:
         run: |
           X="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"; [ -z "$X" ] || sudo xcode-select -s "$X"
           xcodebuild -version
-          brew install ninja cmake ccache || true
+          cmake --version; ninja --version   # déjà sur la machine : brew les recompilerait (20 min)
+          # ccache : binaire officiel (brew le compilerait avec toutes ses dépendances)
+          curl -fsSL --retry 3 -o /tmp/ccache.tgz https://github.com/ccache/ccache/releases/download/v4.11.3/ccache-4.11.3-darwin.tar.gz
+          echo "6f187a79fc57864d900aff28f9c3f93d020ed7a849be2f2ead6799959ccf30b0  /tmp/ccache.tgz" | shasum -a 256 -c
+          tar xzf /tmp/ccache.tgz -C /tmp
+          echo "/tmp/ccache-4.11.3-darwin" >> "$GITHUB_PATH"; export PATH="/tmp/ccache-4.11.3-darwin:$PATH"
           ccache --set-config=max_size=1500M
           ccache --set-config=cache_dir="$PWD/build/ps3-ccache"
           ccache --set-config=compiler_check=content

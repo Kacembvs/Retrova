@@ -480,6 +480,20 @@ jobs:
           path: Retrova.ipa
 
       - name: Publish release (download from iPhone)
+        id: publish
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Rétrova build ${{ github.run_number }} (${{ github.ref_name }})
+          prerelease: ${{ github.ref_name != 'main' }}
+          files: Retrova.ipa
+          body: |
+            Branche : ${{ github.ref_name }} — commit ${{ github.sha }}
+            Installer avec AltStore, puis lancer avec StikDebug (script universal.js) pour activer le JIT.
+
+      - name: Publish release (nouvel essai)
+        if: steps.publish.outcome == 'failure'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
