@@ -1,0 +1,115 @@
+name: Build PS3 engine (ARMSX3 intégré)
+
+# Construit Vendor/ARMSX3Kit.framework (RPCS3 pour iPhone + hôte Rétrova) et le met en cache :
+# le workflow de l'IPA le reprend sous la même clé. LLVM est construit une seule fois, dans un travail à part.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - scripts/build_ps3_kit.sh
+      - scripts/patch_ps3_kit.py
+      - ps3kit/**
+      - .github/workflows/build-ps3-kit.yml
+
+concurrency:
+  group: ps3-kit
+  cancel-in-progress: true
+
+env:
+  DEPS_KEY: armsx3-deps-ios-0.0.5-v1
+
+jobs:
+  deps:
+    runs-on: macos-15-intel
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dépendances déjà construites ?
+        id: deps
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            build/armsx3-src/ios/build-deps
+            build/armsx3-src/ios/3rdparty/MoltenVK
+          key: ${{ env.DEPS_KEY }}
+          lookup-only: true
+      - name: Outils
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: |
+          X="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"; [ -z "$X" ] || sudo xcode-select -s "$X"
+          xcodebuild -version
+          brew install ninja cmake nasm || true
+          df -h /
+      - name: LLVM, FFmpeg, MoltenVK
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: bash scripts/build_ps3_kit.sh deps
+      - uses: actions/cache/save@v4
+        if: steps.deps.outputs.cache-hit != 'true'
+        with:
+          path: |
+            build/armsx3-src/ios/build-deps
+            build/armsx3-src/ios/3rdparty/MoltenVK
+          key: ${{ env.DEPS_KEY }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ps3-deps-log
+          path: build/ps3-kit.log
+
+  kit:
+    needs: deps
+    runs-on: macos-15-intel
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Framework déjà construit ?
+        id: kit
+        uses: actions/cache/restore@v4
+        with:
+          path: Vendor/ARMSX3Kit.framework
+          key: armsx3-kit-${{ hashFiles('scripts/build_ps3_kit.sh', 'scripts/patch_ps3_kit.py', 'ps3kit/**') }}
+          lookup-only: true
+      - name: Outils
+        if: steps.kit.outputs.cache-hit != 'true'
+        run: |
+          X="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"; [ -z "$X" ] || sudo xcode-select -s "$X"
+          xcodebuild -version
+          brew install ninja cmake ccache || true
+          ccache --set-config=max_size=1500M
+          ccache --set-config=cache_dir="$PWD/build/ps3-ccache"
+          ccache --set-config=compiler_check=content
+      - uses: actions/cache/restore@v4
+        if: steps.kit.outputs.cache-hit != 'true'
+        with:
+          path: |
+            build/armsx3-src/ios/build-deps
+            build/armsx3-src/ios/3rdparty/MoltenVK
+          key: ${{ env.DEPS_KEY }}
+          fail-on-cache-miss: true
+      # Objets déjà compilés : une nouvelle tentative ne recompile que ce qui a changé
+      - uses: actions/cache/restore@v4
+        if: steps.kit.outputs.cache-hit != 'true'
+        with:
+          path: build/ps3-ccache
+          key: ps3-ccache-${{ github.run_id }}
+          restore-keys: ps3-ccache-
+      - name: Compiler ARMSX3Kit.framework
+        if: steps.kit.outputs.cache-hit != 'true'
+        run: bash scripts/build_ps3_kit.sh kit
+      - uses: actions/cache/save@v4
+        if: always() && steps.kit.outputs.cache-hit != 'true'
+        with:
+          path: build/ps3-ccache
+          key: ps3-ccache-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Mettre le framework en cache (pour l'IPA)
+        if: steps.kit.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: Vendor/ARMSX3Kit.framework
+          key: armsx3-kit-${{ hashFiles('scripts/build_ps3_kit.sh', 'scripts/patch_ps3_kit.py', 'ps3kit/**') }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ps3-kit-log
+          path: build/ps3-kit.log
