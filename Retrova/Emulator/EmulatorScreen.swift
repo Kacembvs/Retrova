@@ -41,6 +41,8 @@ struct EmulatorScreen: View {
     @State private var hideTask: DispatchWorkItem?
     @State private var showSettings = false
     @State private var stats = ""
+    /// Étape longue du lancement (PS3 : logiciel système, installation, compilation), affichée sur la carte
+    @State private var bootStatus: String?
     /// Change à chaque relance : SwiftUI recrée alors l'émulateur avec les réglages du moment
     @State private var runID = 0
     @State private var settingsSnapshot: [String: String] = [:]
@@ -77,7 +79,7 @@ struct EmulatorScreen: View {
         let remaining = minimum - elapsed
         let hide = { withAnimation(.easeInOut(duration: LaunchCard.exitDuration)) { launchCardVisible = false } }
         guard remaining > 0.15 else { hide(); return }
-        let embedded = game.console.core?.runsInPS2Kit == true || game.console.hardware == .gamecube
+        let embedded = game.console.core?.runsInPS2Kit == true || [.gamecube, .ps3].contains(game.console.hardware)
         if !embedded { session.controller?.pauseEmulation() }
         DispatchQueue.main.asyncAfter(deadline: .now() + remaining) {
             if !embedded && !showMenu { session.controller?.resumeEmulation() }
@@ -273,6 +275,19 @@ struct EmulatorScreen: View {
                     }
             }
 
+            if let bootStatus, session.error == nil {
+                Text(bootStatus)
+                    .font(.footnote.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 28)
+                    .allowsHitTesting(false)
+                    .zIndex(11)
+            }
+
             if let toast = session.toast {
                 Text(toast)
                     .font(.subheadline.weight(.semibold))
@@ -303,6 +318,7 @@ struct EmulatorScreen: View {
             .onDisappear { session.controller?.resumeEmulation() }
         }
         .onAppear {
+            bootStatus = game.console.embeddedEngine?.bootStatus
             sessionStart = Date(); revealHUD(); gamepads.playing = overlayOpen ? nil : game.console
             // Manette connectée au lancement : on part sur elle ; un toucher rend la manette tactile
             gamepads.usingController = gamepads.connectedName != nil
@@ -311,6 +327,8 @@ struct EmulatorScreen: View {
         .onReceive(gamepads.commands) { handle($0) }
         .onReceive(statsTimer) { _ in
             if showFPS { stats = session.controller?.statsText ?? "" }
+            let status = session.started ? nil : game.console.embeddedEngine?.bootStatus
+            if status != bootStatus { bootStatus = status }
         }
         .sheet(isPresented: $showSettings, onDismiss: {
             session.controller?.applyLiveSettings()
@@ -611,7 +629,7 @@ struct LaunchCard: View {
 
     static func usesDisc(_ console: Console) -> Bool {
         switch console.hardware {
-        case .dreamcast, .ps1, .ps2, .gamecube, .wii, .segacd, .pcenginecd: return true
+        case .dreamcast, .ps1, .ps2, .ps3, .gamecube, .wii, .segacd, .pcenginecd: return true
         default: return false
         }
     }

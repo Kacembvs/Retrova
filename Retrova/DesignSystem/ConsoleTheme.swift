@@ -9,6 +9,8 @@ extension Console {
         case .dreamcast: return [Color(red: 0.95, green: 0.45, blue: 0.10), Color(red: 0.80, green: 0.15, blue: 0.20)]
         case .ps1: return [Color(white: 0.55), Color(white: 0.30)]
         case .ps2: return [Color(red: 0.10, green: 0.20, blue: 0.60), Color(red: 0.05, green: 0.08, blue: 0.30)]
+        // PS3 : noir piano et bleu de l'interface XMB
+        case .ps3: return [Color(red: 0.19, green: 0.48, blue: 0.88), Color(red: 0.04, green: 0.06, blue: 0.14)]
         case .snes: return [Color(red: 0.55, green: 0.50, blue: 0.80), Color(red: 0.30, green: 0.25, blue: 0.55)]
         case .megadrive: return [Color(red: 0.15, green: 0.15, blue: 0.18), Color(red: 0.75, green: 0.10, blue: 0.12)]
         case .mastersystem: return [Color(red: 0.75, green: 0.12, blue: 0.12), Color(red: 0.12, green: 0.12, blue: 0.14)]
@@ -56,7 +58,7 @@ extension Console {
     var symbol: String {
         switch self {
         case .dreamcast: return "circle.hexagongrid.fill"
-        case .ps1, .ps2, .gamecube, .segacd, .megacd, .pcenginecd, .tgcd: return "opticaldisc.fill"
+        case .ps1, .ps2, .ps3, .gamecube, .segacd, .megacd, .pcenginecd, .tgcd: return "opticaldisc.fill"
         case .fds: return "square.fill"
         case .psp: return "rectangle.fill"
         case .nds: return "rectangle.split.1x2.fill"
@@ -75,7 +77,7 @@ extension Console {
     /// Nintendo gris, violet ou rouge selon la console, Atari orange foncé
     var cardColors: [Color] {
         switch self {
-        case .ps1, .ps2, .psp:
+        case .ps1, .ps2, .ps3, .psp:
             return [Color(red: 0.07, green: 0.13, blue: 0.40), Color(red: 0.02, green: 0.03, blue: 0.12)]
         case .dreamcast, .naomi, .megadrive, .genesis, .segacd, .megacd, .sega32x, .mastersystem, .gamegear:
             return [Color(red: 0.00, green: 0.40, blue: 1.00), Color(red: 0.00, green: 0.09, blue: 0.30)]

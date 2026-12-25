@@ -17,6 +17,7 @@ targets:
       - path: Retrova
         excludes:
           - "Vendor/**"
+          - "*.entitlements"
       # Ressources embarquées, rangées comme dans un projet Flutter (assets/logos/consoles/<id>.svg…)
       - path: assets
         type: folder
@@ -108,6 +109,11 @@ targets:
         codeSign: false
       # Moteur PS2 ARMSX2 intégré (scripts/build_armsx2_kit.sh), chargé par PS2Kit
       - framework: Vendor/ARMSX2iOS.framework
+        embed: true
+        link: false
+        codeSign: false
+      # Moteur PS3 ARMSX3 / RPCS3 intégré (scripts/build_ps3_kit.sh), chargé par PS3Kit
+      - framework: Vendor/ARMSX3Kit.framework
         embed: true
         link: false
         codeSign: false

@@ -103,6 +103,12 @@ enum LibraryIndexer {
             let placeholder = CloudFile.isPlaceholder(raw)
             if name.hasPrefix(".") && !placeholder { continue }
             if values?.isDirectory == true {
+                if console.isGameFolder(raw) {
+                    var game = Game(url: raw, console: console, consoleRoot: root)
+                    game.isLinked = linked
+                    games.append(game)
+                    continue
+                }
                 if !LinkedFolders.isIgnoredFolder(name) { subfolders.append(name) }
                 continue
             }

@@ -1,4 +1,5 @@
 #import "RetrovaCore.h"
+#import "RetrovaPS3Support.h"
 #import "RetrovaZip.h"
 #import "Retrova7z.h"
 #import "retrova_chd.h"

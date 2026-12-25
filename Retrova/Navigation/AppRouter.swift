@@ -36,11 +36,12 @@ final class AppRouter: ObservableObject {
     /// la même session : chacun a sa zone de code réservée au démarrage de Rétrova, et les gestionnaires de
     /// fautes d'un moteur sont rendus à l'arrêt de sa partie. Aucun redémarrage de l'app.
     enum HeavyEngine: String {
-        case ps2, dolphin, flycast
+        case ps2, ps3, dolphin, flycast
 
         init?(console: Console) {
             switch console.hardware {
             case .ps2 where console.core?.runsInPS2Kit == true: self = .ps2
+            case .ps3: self = .ps3
             case .gamecube, .wii: self = .dolphin
             case .dreamcast, .naomi: self = .flycast
             default: return nil
@@ -250,6 +251,10 @@ final class AppRouter: ObservableObject {
             library.lastImportMessage = "La PlayStation 2 a besoin du BIOS de ta console (fichier scph….bin de 4 Mo). Touche la pastille « BIOS manquant » de l'écran PlayStation 2 et choisis le fichier ou le dossier qui le contient : Rétrova le reconnaît et le range tout seul."
             return
         }
+        if game.console == .ps3, let problem = PS3Kit.preflightProblem() {
+            library.lastImportMessage = problem
+            return
+        }
         refreshJIT()
         // JIT utilisable maintenant (script encore actif) : sinon on le (ré)active, puis le jeu se lance
         if game.console.needsJIT {
@@ -262,7 +267,10 @@ final class AppRouter: ObservableObject {
             let ps2Ready = HeavyEngine(console: game.console) == .ps2 && startedEngines.contains(.ps2)
                 && !PS2Engine.shared.machineReleased
             if ps2Ready, RetrovaJITDetachScript() { BuiltInJIT.trace("Script JIT détaché avant la reprise de la PS2") }
-            let responds = ps2Ready ? RetrovaIsJITEnabled() : RetrovaJITScriptResponds()
+            // PS3 déjà chargée : même principe, sa zone JIT est préparée une fois pour toute la session
+            let ps3Ready = HeavyEngine(console: game.console) == .ps3 && PS3Kit.isLoaded
+            if ps3Ready, RetrovaJITDetachScript() { BuiltInJIT.trace("Script JIT détaché avant la reprise de la PS3") }
+            let responds = ps2Ready || ps3Ready ? RetrovaIsJITEnabled() : RetrovaJITScriptResponds()
             BuiltInJIT.trace("Lancement \(game.console.rawValue) « \(game.title) » : JIT \(responds ? "prêt" : "à activer")")
             BuiltInJIT.trace("Mémoire avant lancement : \(RetrovaMemorySnapshot())")
             guard responds else { activateJIT(then: game); return }

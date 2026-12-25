@@ -38,7 +38,7 @@ struct ConsoleSettingsPage: View {
     }
 
     static func defaultFilter(_ console: Console) -> String {
-        [.dreamcast, .naomi, .ps1, .ps2, .gamecube, .wii, .n64, .psp].contains(console.hardware) ? "smooth" : "sharp"
+        [.dreamcast, .naomi, .ps1, .ps2, .ps3, .gamecube, .wii, .n64, .psp].contains(console.hardware) ? "smooth" : "sharp"
     }
 
     static func summary(_ console: Console) -> String {
@@ -53,6 +53,7 @@ struct ConsoleSettingsPage: View {
         case .dreamcast, .naomi: return "640 × 480"
         case .ps1: return "320 × 240 (jusqu'à 640 × 480)"
         case .ps2: return "640 × 448"
+        case .ps3: return "1280 × 720"
         case .snes: return "256 × 224"
         case .megadrive: return "320 × 224"
         case .gba: return "240 × 160"
@@ -96,6 +97,7 @@ struct ConsoleSettingsPage: View {
         if let engine = EngineSettings.forConsole(console) {
             list += engineSections(engine)
             if console == .ps2 { list.append(armsx2IntegratedSection) }
+            if console == .ps3 { list.insert(ps3Section, at: 0) }
             return list
         }
         list.append(SettingSection(id: "image", title: "Image",
@@ -366,6 +368,26 @@ struct ConsoleSettingsPage: View {
                         tint: hasBIOS ? DS.Palette.success : DS.Palette.warning,
                         kind: .info(hasBIOS ? "Présent" : "Manquant"))
         ] + items)
+    }
+
+    /// PS3 : logiciel système et autorisation mémoire, les deux conditions pour qu'un jeu démarre
+    private var ps3Section: SettingSection {
+        let version = PS3Kit.firmwareVersion
+        let waiting = version == nil && PS3Kit.firmwareFile != nil
+        let memory = RetrovaHasIncreasedMemoryLimit()
+        return SettingSection(id: "ps3", title: "PlayStation 3 intégrée",
+                              footer: "Jeux acceptés : ISO déchiffrée, dossier de disque (avec PS3_GAME) ou jeu PSN en .pkg, avec sa licence .rap dans le même dossier. Le premier lancement d'un jeu prend plusieurs minutes (compilation) ; les suivants sont bien plus rapides. Données : Fichiers › Rétrova › rpcs3.",
+                              items: [
+            SettingItem(id: "ps3Firmware", title: "Logiciel système PS3",
+                        subtitle: version.map { "Version \($0)" } ?? (waiting ? "S'installera au premier jeu" : "PS3UPDAT.PUP, gratuit sur playstation.com"),
+                        icon: version != nil || waiting ? "checkmark.seal.fill" : "exclamationmark.triangle.fill",
+                        tint: version != nil || waiting ? DS.Palette.success : DS.Palette.warning,
+                        kind: .info(version != nil ? "Installé" : (waiting ? "Prêt" : "Manquant"))),
+            SettingItem(id: "ps3Memory", title: "Limite de mémoire augmentée", subtitle: "Autorisation d'iOS, donnée à l'installation",
+                        icon: memory ? "checkmark.seal.fill" : "exclamationmark.triangle.fill",
+                        tint: memory ? DS.Palette.success : DS.Palette.warning,
+                        kind: .info(memory ? "Accordée" : "Absente"))
+        ])
     }
 
     /// PS2 dans l'app ARMSX2 : état, vérification des jeux visibles, marche à suivre

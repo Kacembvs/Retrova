@@ -511,6 +511,7 @@ extension Console {
         case .dreamcast: return 23
         case .ps1: return 57
         case .ps2: return 58
+        case .ps3: return 59
         case .psp: return 61
         case .gamecube: return 13
         case .wii: return 16
@@ -548,6 +549,7 @@ extension Console {
         case .dreamcast: return 16
         case .ps1: return 10
         case .ps2: return 11
+        case .ps3: return 12
         case .psp: return 13
         case .gamecube: return 2
         case .wii: return 9
@@ -580,6 +582,7 @@ extension Console {
         case .dreamcast: return 23
         case .ps1: return 7
         case .ps2: return 8
+        case .ps3: return 9
         case .psp: return 38
         case .gamecube: return 21
         case .wii: return 5

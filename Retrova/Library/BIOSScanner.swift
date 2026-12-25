@@ -109,10 +109,23 @@ enum BIOSScanner {
             for (index, file) in files.enumerated() {
                 let lower = file.lastPathComponent.lowercased()
                 let ext = file.pathExtension.lowercased()
-                guard ["bin", "rom", "bios", "zip", "7z", "img", "gb", "gba", "gbc", "pce", "md"].contains(ext) || lower.contains("bios") else { continue }
+                guard ["bin", "rom", "bios", "zip", "7z", "img", "gb", "gba", "gbc", "pce", "md", "pup"].contains(ext) || lower.contains("bios") else { continue }
                 let size = CloudFile.size(file)
                 guard size > 0 else { continue }
                 progress("Recherche des BIOS… \(index + 1)/\(files.count)")
+
+                // Logiciel système PS3 (environ 200 Mo), installé dans la console au premier jeu PS3
+                if ext == "pup" {
+                    guard size >= PS3Kit.firmwareMinimumSize else { continue }
+                    if CloudFile.isInCloud(file) { try? CloudFile.download(file, cancellation: cancellation) }
+                    // Choisi depuis le dossier BIOS lui-même : il est déjà à sa place
+                    if file.standardizedFileURL == Storage.bios.appendingPathComponent(PS3Kit.firmwareFileName).standardizedFileURL {
+                        found[.ps3, default: []].insert(PS3Kit.firmwareFileName)
+                    } else {
+                        store(file, as: Known(console: .ps3, name: PS3Kit.firmwareFileName))
+                    }
+                    continue
+                }
 
                 // 1. Nom exact (naomi.zip, awbios.zip, neogeo.zip, dc_boot.bin, scph5501.bin…)
                 if let target = byName(lower), size <= 64_000_000,
@@ -164,14 +177,14 @@ enum BIOSScanner {
         progress("")
 
         guard !found.isEmpty else {
-            return "Aucun BIOS reconnu dans ta sélection.\n\nRecherchés : dc_boot.bin / dc_flash.bin (Dreamcast), IPL.bin dans EUR / USA / JAP ou iplpal / iplusa (GameCube), naomi.zip (Naomi), awbios.zip (Atomiswave), disksys.rom (Famicom Disk System), scph5500/5501/5502… (PlayStation), BIOS PS2 de 4 Mo (PlayStation 2), gba_bios.bin (GBA), neogeo.zip (Neo Geo), bios_CD_U/E/J.bin (Mega-CD), syscard3.pce (PC Engine CD), bios7.bin / bios9.bin / firmware.bin (DS)."
+            return "Aucun BIOS reconnu dans ta sélection.\n\nRecherchés : dc_boot.bin / dc_flash.bin (Dreamcast), IPL.bin dans EUR / USA / JAP ou iplpal / iplusa (GameCube), naomi.zip (Naomi), awbios.zip (Atomiswave), disksys.rom (Famicom Disk System), scph5500/5501/5502… (PlayStation), BIOS PS2 de 4 Mo (PlayStation 2), PS3UPDAT.PUP (PlayStation 3), gba_bios.bin (GBA), neogeo.zip (Neo Geo), bios_CD_U/E/J.bin (Mega-CD), syscard3.pce (PC Engine CD), bios7.bin / bios9.bin / firmware.bin (DS)."
         }
         var lines = Console.allCases.compactMap { console -> String? in
             guard let names = found[console] else { return nil }
             return "✓ \(console.name) : \(names.sorted().joined(separator: ", "))"
         }
         let consoles = [Console.dreamcast, .naomi, .atomiswave, .ps1] + (PS2Kit.isEmbedded ? [.ps2] : [])
-            + (GCKit.isEmbedded ? [.gamecube] : []) + [.gba, .neogeo]
+            + (GCKit.isEmbedded ? [.gamecube] : []) + (PS3Kit.isEmbedded ? [.ps3] : []) + [.gba, .neogeo]
             + [Console.segacd, .pcenginecd, .fds].filter(\.available)
         let missing = consoles.filter { found[$0] == nil && Storage.biosFiles(for: $0).isEmpty }
         if !missing.isEmpty { lines.append("\nToujours sans BIOS : " + missing.map(\.name).joined(separator: ", ")) }

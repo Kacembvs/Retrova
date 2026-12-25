@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   # Le moteur PS2 vient d'être reconstruit : l'IPA est publiée avec lui
   workflow_run:
-    workflows: ["Build PS2 engine (ARMSX2 intégré)", "Build GameCube engine (Dolphin intégré)", "Build ES-DE engine (ESDEKit)"]
+    workflows: ["Build PS2 engine (ARMSX2 intégré)", "Build GameCube engine (Dolphin intégré)", "Build PS3 engine (ARMSX3 intégré)", "Build ES-DE engine (ESDEKit)"]
     types: [completed]
 
 permissions:
@@ -18,7 +18,7 @@ jobs:
   kit:
     runs-on: macos-15-intel  # même système que le cache du moteur (clé de version identique)
     outputs:
-      ready: ${{ steps.lookup.outputs.cache-hit == 'true' && steps.lookup-gc.outputs.cache-hit == 'true' && steps.lookup-esde.outputs.cache-hit == 'true' }}
+      ready: ${{ steps.lookup.outputs.cache-hit == 'true' && steps.lookup-gc.outputs.cache-hit == 'true' && steps.lookup-ps3.outputs.cache-hit == 'true' && steps.lookup-esde.outputs.cache-hit == 'true' }}
     steps:
       - uses: actions/checkout@v4
       - id: lookup
@@ -33,6 +33,12 @@ jobs:
           path: Vendor/DolphinKit.framework
           key: dolphin-kit-${{ hashFiles('scripts/build_dolphin_kit.sh', 'scripts/patch_dolphin_kit.py', 'gckit/**') }}
           lookup-only: true
+      - id: lookup-ps3
+        uses: actions/cache/restore@v4
+        with:
+          path: Vendor/ARMSX3Kit.framework
+          key: armsx3-kit-${{ hashFiles('scripts/build_ps3_kit.sh', 'scripts/patch_ps3_kit.py', 'ps3kit/**') }}
+          lookup-only: true
       - id: lookup-esde
         uses: actions/cache/restore@v4
         with:
@@ -41,7 +47,7 @@ jobs:
             Vendor/ESDELibs.framework
           key: esde-kit-${{ hashFiles('esde-port/**') }}
           lookup-only: true
-      - if: (steps.lookup.outputs.cache-hit != 'true' || steps.lookup-gc.outputs.cache-hit != 'true' || steps.lookup-esde.outputs.cache-hit != 'true') && github.event_name == 'push'
+      - if: (steps.lookup.outputs.cache-hit != 'true' || steps.lookup-gc.outputs.cache-hit != 'true' || steps.lookup-ps3.outputs.cache-hit != 'true' || steps.lookup-esde.outputs.cache-hit != 'true') && github.event_name == 'push'
         run: echo "::notice title=IPA différée::Moteur intégré en reconstruction, l'IPA sera publiée à la fin de sa construction"
 
   build:
@@ -292,6 +298,13 @@ jobs:
           path: Vendor/DolphinKit.framework
           key: dolphin-kit-${{ hashFiles('scripts/build_dolphin_kit.sh', 'scripts/patch_dolphin_kit.py', 'gckit/**') }}
 
+      - name: Moteur PS3 ARMSX3 intégré (cache)
+        id: cache-ps3-kit
+        uses: actions/cache/restore@v4
+        with:
+          path: Vendor/ARMSX3Kit.framework
+          key: armsx3-kit-${{ hashFiles('scripts/build_ps3_kit.sh', 'scripts/patch_ps3_kit.py', 'ps3kit/**') }}
+
       # Vrai moteur d'ES-DE : construit à part (build-esde-kit.yml), repris ici depuis le cache.
       # Absent : l'app sort quand même, sans l'entrée « Ouvrir ES-DE ».
       - name: Moteur ES-DE intégré (cache)
@@ -390,6 +403,14 @@ jobs:
         run: |
           APP="build/dd/Build/Products/Release-iphoneos/Retrova.app"
           test -d "$APP"
+          # Signature locale (ad hoc) : AltStore ne garde les autorisations de l'app que si elle en porte déjà.
+          # La « limite de mémoire augmentée » est indispensable au moteur PS3.
+          for item in "$APP"/Frameworks/*.framework "$APP"/Frameworks/*.dylib "$APP"/PlugIns/*.appex; do
+            [ -e "$item" ] && codesign --force --sign - --timestamp=none "$item"
+          done
+          codesign --force --sign - --timestamp=none --entitlements Retrova/Retrova.entitlements "$APP"
+          codesign --verify --deep --strict "$APP"
+          codesign -d --entitlements - --xml "$APP" 2>/dev/null | grep -q increased-memory-limit
           rm -rf Payload && mkdir Payload
           cp -R "$APP" Payload/
           zip -qry Retrova.ipa Payload
@@ -416,6 +437,15 @@ jobs:
             done
           else
             echo "::warning title=GameCube intégrée::DolphinKit.framework absent (pas encore construit)"
+          fi
+          P3="$APP/Frameworks/ARMSX3Kit.framework"
+          if [ -d "$P3" ]; then
+            du -sh "$P3"
+            for f in ARMSX3Kit Info.plist Icons/ui; do
+              test -e "$P3/$f" && echo "PS3 intégrée : $f présent" || { echo "::error title=PS3 intégrée::$f absent du framework"; exit 1; }
+            done
+          else
+            echo "::warning title=PS3 intégrée::ARMSX3Kit.framework absent (pas encore construit)"
           fi
           ES="$APP/Frameworks/ESDEKit.framework"
           if [ -d "$ES" ]; then

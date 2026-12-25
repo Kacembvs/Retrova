@@ -7,6 +7,16 @@ extension GameLibrary {
     /// Fichiers nécessaires au jeu : le jeu, les pistes d'un .cue/.gdi, les disques d'un .m3u
     nonisolated static func requiredFiles(for url: URL, cancellation: CloudFile.Cancellation,
                                           onFile: (URL) throws -> Void) throws {
+        var isFolder: ObjCBool = false
+        if FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), isFolder.boolValue {
+            // Jeu PS3 en dossier : tous ses fichiers
+            let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isDirectoryKey], options: [])
+            while let item = walker?.nextObject() as? URL {
+                if (try? item.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { continue }
+                try onFile(CloudFile.realURL(item))
+            }
+            return
+        }
         try onFile(url)
         let ext = url.pathExtension.lowercased()
         let dir = url.deletingLastPathComponent()

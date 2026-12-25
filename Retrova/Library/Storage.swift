@@ -269,6 +269,9 @@ enum Storage {
             return ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? [])
                 .filter { isPS2BIOS(folder.appendingPathComponent($0)) }
                 .sorted()
+        case .ps3:
+            if let version = PS3Kit.firmwareVersion { return ["Logiciel système \(version)"] }
+            return PS3Kit.firmwareFile.map { [$0.lastPathComponent] } ?? []
         default: return []
         }
     }

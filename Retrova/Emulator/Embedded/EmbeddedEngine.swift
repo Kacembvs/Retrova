@@ -15,6 +15,13 @@ protocol EmbeddedEngine: AnyObject {
     /// Vue où le moteur dessine (Metal)
     var gameView: UIView? { get }
 
+    /// Au-delà, le jeu n'a pas démarré : on le dit au lieu de rester sur un écran noir
+    var bootTimeout: TimeInterval { get }
+    /// Étape longue du démarrage à montrer au joueur (nil = rien à dire)
+    var bootStatus: String? { get }
+    /// Le jeu s'est arrêté sur une erreur pendant la partie
+    var runtimeError: String? { get }
+
     func boot(path: String)
     func stop()
     func setPaused(_ paused: Bool)
@@ -50,6 +57,9 @@ protocol EmbeddedEngine: AnyObject {
 
 extension EmbeddedEngine {
     func checkBeforeBoot() -> String? { nil }
+    var bootTimeout: TimeInterval { 60 }
+    var bootStatus: String? { nil }
+    var runtimeError: String? { nil }
 
     /// Envoie tous les réglages du moteur puis les applique
     func applySettings() {

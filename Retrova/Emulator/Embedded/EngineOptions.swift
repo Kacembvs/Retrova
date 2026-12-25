@@ -31,6 +31,7 @@ struct EngineRawOption: Identifiable {
 enum EngineINI {
     static func read(_ url: URL) -> [(section: String, entries: [(key: String, value: String)])] {
         guard let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        if url.pathExtension.lowercased() == "yml" { return readYAML(text) }
         var result: [(section: String, entries: [(key: String, value: String)])] = []
         for raw in text.components(separatedBy: .newlines) {
             let line = raw.trimmingCharacters(in: .whitespaces)
@@ -43,6 +44,33 @@ enum EngineINI {
             let key = line[..<eq].trimmingCharacters(in: .whitespaces)
             let value = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
             result[result.count - 1].entries.append((key, value))
+        }
+        return result
+    }
+}
+
+extension EngineINI {
+    /// config.yml de RPCS3 : sections emboîtées par retrait, « Clé: valeur ». Une sous-section devient
+    /// « Video@@Vulkan », la notation attendue par le moteur ; les listes et blocs vides sont laissés de côté.
+    static func readYAML(_ text: String) -> [(section: String, entries: [(key: String, value: String)])] {
+        var result: [(section: String, entries: [(key: String, value: String)])] = []
+        var path: [(indent: Int, name: String)] = []
+        for line in text.components(separatedBy: .newlines) {
+            let body = line.trimmingCharacters(in: .whitespaces)
+            guard !body.isEmpty, !body.hasPrefix("#"), !body.hasPrefix("-") else { continue }
+            let indent = line.prefix { $0 == " " }.count
+            path.removeAll { $0.indent >= indent }
+            if body.hasSuffix(":") {
+                path.append((indent, String(body.dropLast())))
+                continue
+            }
+            guard let colon = body.range(of: ": "), !path.isEmpty else { continue }
+            let value = body[colon.upperBound...].trimmingCharacters(in: CharacterSet(charactersIn: "\"' "))
+            guard !value.isEmpty, value != "[]", value != "{}", value != "~" else { continue }
+            let section = path.map { $0.name }.joined(separator: "@@")
+            let entry = (key: String(body[..<colon.lowerBound]), value: value)
+            if let index = result.firstIndex(where: { $0.section == section }) { result[index].entries.append(entry) }
+            else { result.append((section, [entry])) }
         }
         return result
     }

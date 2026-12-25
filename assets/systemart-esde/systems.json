@@ -44,6 +44,15 @@
   "description": "La PlayStation 2 (PS2) est une console de jeux vidéo de salon développée et commercialisée par Sony Computer Entertainment. Elle est sortie pour la première fois au Japon le 4 mars 2000, en Amérique du Nord le 26 octobre 2000, en Europe le 24 novembre 2000 et en Australie le 24 novembre 2000. Il s'agit du successeur de la PlayStation originale, ainsi que du deuxième opus de la gamme de consoles PlayStation. Console de sixième génération, elle était en concurrence avec la Dreamcast de Sega, la GameCube de Nintendo et la Xbox originale de Microsoft.\n\nAnnoncée en 1999, la PS2 offrait une compatibilité ascendante pour la manette DualShock de son prédécesseur, ainsi que pour ses jeux. La PS2 est la console de jeux vidéo la plus vendue de tous les temps, avec plus de 155 millions d'unités vendues dans le monde. Plus de 3 800 titres de jeux ont été publiés pour la PS2, et plus de 1,5 milliard d'exemplaires ont été vendus. En 2004, Sony a fabriqué plusieurs versions plus petites et plus légères de la console, connues sous le nom de modèles Slimline.",
   "color": "2a68c3"
  },
+ "ps3": {
+  "name": "PlayStation 3",
+  "manufacturer": "Sony",
+  "year": "2006",
+  "releaseDate": "2006-11-11",
+  "hardware": "Console",
+  "description": "La PlayStation 3 (PS3) est une console de jeux vidéo de salon développée par Sony Computer Entertainment. Elle succède à la PlayStation 2 et fait partie de la gamme de consoles PlayStation. Elle est sortie le 11 novembre 2006 au Japon, le 17 novembre 2006 en Amérique du Nord et le 23 mars 2007 en Europe et en Australie. La PlayStation 3 était principalement en concurrence avec la Xbox 360 de Microsoft et la Wii de Nintendo dans le cadre de la septième génération de consoles de jeux vidéo.\n\nLa console a été officiellement annoncée pour la première fois à l'E3 2005 et est sortie à la fin de l'année 2006. Elle a été la première console à utiliser le disque Blu-ray comme principal support de stockage. La console a été la première PlayStation à intégrer des services de jeux sociaux, notamment le PlayStation Network, et la première à être contrôlable à partir d'une console portable, grâce à sa connectivité à distance avec la PlayStation Portable et la PlayStation Vita. En septembre 2009, le modèle Slim de la PlayStation 3 est sorti. Il n'offre plus la possibilité matérielle de faire tourner les jeux PS2. Plus légère et plus fine que la version originale, elle arbore un logo et un design marketing redessinés, ainsi qu'un changement logiciel mineur au démarrage. Une version Super Slim a ensuite été lancée fin 2012, affinant et redessinant encore la console.",
+  "color": "317be1"
+ },
  "psp": {
   "name": "PlayStation Portable",
   "manufacturer": "Sony",

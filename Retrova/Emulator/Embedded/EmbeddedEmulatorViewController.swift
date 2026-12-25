@@ -15,6 +15,7 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
     private let engine: EmbeddedEngine
     private let gamePath: String
     private var booted = false
+    private var stopped = false
 
     /// Étapes du lancement, suivies sur l'état réel du moteur (pas de délai deviné)
     private enum Phase {
@@ -30,7 +31,6 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
     /// Au-delà, l'ancien jeu ne s'est pas arrêté ou le nouveau n'a pas démarré : on le dit au lieu de
     /// rester sur un écran noir
     private static let stopTimeout: TimeInterval = 15
-    private static let bootTimeout: TimeInterval = 60
     private var monitor: CADisplayLink?
     /// Le jeu est en pause (menu ouvert) : les réglages changés attendent la reprise pour s'appliquer
     private var paused = false
@@ -56,7 +56,15 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
         super.viewDidAppear(animated)
         guard !booted else { return }
         booted = true
-        start()
+        // Un moteur qui retient le fil principal pendant son chargement (PS3) l'annonce d'abord à l'écran :
+        // on commence quand cette image est partie à l'affichage
+        guard engine.bootStatus != nil else { start(); return }
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { [weak self] in
+            DispatchQueue.main.async { if let self, !self.stopped { self.start() } }
+        }
+        view.setNeedsLayout()
+        CATransaction.commit()
     }
 
     // MARK: Place de l'image
@@ -119,7 +127,7 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
                 onStarted?()
             } else if let error = engine.bootError {
                 if engine.recoverBoot(path: gamePath) { phase = .booting(since: Date()) } else { fail(error) }
-            } else if Date().timeIntervalSince(since) > Self.bootTimeout {
+            } else if Date().timeIntervalSince(since) > engine.bootTimeout {
                 fail("Le jeu ne démarre pas. Le détail est dans Documents › Journaux.")
             }
         case .running(let marker):
@@ -128,7 +136,11 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
                 onFirstFrame?()
             }
         case .playing:
-            break
+            if let error = engine.runtimeError {
+                monitor?.invalidate()
+                monitor = nil
+                fail(error)
+            }
         }
     }
 
@@ -164,6 +176,7 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
     }
 
     func stopEmulation() {
+        stopped = true
         monitor?.invalidate()
         monitor = nil
         engine.connectInput(false)
