@@ -142,6 +142,7 @@ targets:
       - sdk: GLKit.framework
       - sdk: AVFoundation.framework
       - sdk: GameController.framework
+      - sdk: CoreMotion.framework
       - sdk: QuartzCore.framework
       - sdk: libz.tbd
 

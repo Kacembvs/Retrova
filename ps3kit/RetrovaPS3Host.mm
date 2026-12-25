@@ -213,6 +213,24 @@ namespace
 		return eboot(known).fileSystemRepresentation;
 	}
 
+	// Réglages conseillés par le wiki de RPCS3 pour un jeu précis, écrits dans la configuration de ce jeu
+	void apply_title_fixes(const std::string& content)
+	{
+		static NSDictionary<NSString*, NSArray<NSString*>*>* const fixes = @{
+			// Call of Duty 3 : l'anticrénelage de la PS3 abîme l'image (menus et jeu)
+			@"BLES00016": @[@"Video@@MSAA", @"Disabled"], @"BLES00017": @[@"Video@@MSAA", @"Disabled"],
+			@"BLES00021": @[@"Video@@MSAA", @"Disabled"], @"BLJM60027": @[@"Video@@MSAA", @"Disabled"],
+			@"BLUS30012": @[@"Video@@MSAA", @"Disabled"],
+		};
+		const std::string serial = armsx3::bridge::abi_internal::boot_serial(content);
+		NSArray<NSString*>* fix = fixes[@(serial.c_str())];
+		NSLog(@"[Retrova PS3] jeu %s%@", serial.c_str(), fix ? @" (réglages adaptés)" : @"");
+		if (!fix) return;
+		int32_t live = 0;
+		const Rpcs3IOS_Status status = Rpcs3IOS_SettingsSet(serial.c_str(), fix[0].UTF8String, fix[1].UTF8String, gConfig.c_str(), &live);
+		if (status != RPCS3_IOS_STATUS_OK) NSLog(@"[Retrova PS3] réglage du jeu refusé (%d)", status);
+	}
+
 	void send_pad()
 	{
 		const uint32_t b = gButtons, s = gSticks;
@@ -338,6 +356,7 @@ RETROVA_EXPORT void retrova_ps3_boot(const char* gamePath, const char* pupPath)
 			std::lock_guard lock(gTextMutex);
 			gContent = content;
 		}
+		apply_title_fixes(content);
 		gStage = kBooting;
 		const Rpcs3IOS_Status status = Rpcs3IOS_Boot(content.c_str(), gConfig.empty() ? nullptr : gConfig.c_str());
 		if (status != RPCS3_IOS_STATUS_OK) fail("Le jeu PS3 ne démarre pas : " + status_text(status));
@@ -414,6 +433,14 @@ RETROVA_EXPORT void retrova_ps3_set_stick(int32_t stick, float x, float y)
 	uint32_t old = gSticks;
 	while (!gSticks.compare_exchange_weak(old, (old & ~(0xFFFFu << shift)) | (pair << shift))) {}
 	send_pad();
+}
+
+// Détecteur de mouvement (SIXAXIS), en unités du moteur : 0 à 1023, repos 512, 399, 512, 512
+RETROVA_EXPORT void retrova_ps3_set_motion(uint16_t x, uint16_t y, uint16_t z, uint16_t yaw)
+{
+	dispatch_async(input_queue(), ^{
+		if (gInitialized) Rpcs3IOS_SetPlayerMotion(0, x, y, z, yaw);
+	});
 }
 
 // « Section@@Réglage » du moteur ; appliqué tout de suite quand il le permet, sinon au prochain lancement

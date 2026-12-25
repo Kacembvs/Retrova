@@ -107,5 +107,5 @@ cat > "$OUT/Info.plist" <<'PL'
 PL
 du -sh "$OUT"
 otool -L "$OUT/ARMSX3Kit"
-nm -gU "$OUT/ARMSX3Kit" | grep -c retrova_ps3_ | grep -qx 18 || { nm -gU "$OUT/ARMSX3Kit"; echo "fonctions retrova_ps3_* : nombre inattendu" >&2; exit 1; }
+nm -gU "$OUT/ARMSX3Kit" | grep -c retrova_ps3_ | grep -qx 19 || { nm -gU "$OUT/ARMSX3Kit"; echo "fonctions retrova_ps3_* : nombre inattendu" >&2; exit 1; }
 echo "== OK"

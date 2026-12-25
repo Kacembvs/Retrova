@@ -62,6 +62,7 @@ final class PS3Engine: EmbeddedEngine {
             }, EngineCompletion<UIImage?>.context { [weak self] image in if let image { self?.pauseImage = image } })
         }
         api.setPaused(paused)
+        if !paused { motion.recentre() }
     }
     private var pauseImage: UIImage?
     func captureThumbnail(done: @escaping (UIImage?) -> Void) { done(pauseImage) }
@@ -128,11 +129,21 @@ final class PS3Engine: EmbeddedEngine {
                                          EngineCompletion<Bool>.context(done)) }
     }
 
+    /// Détecteur de mouvement de la manette
+    private let motion = PS3Motion { x, y, z, yaw in PS3Kit.api?.setMotion(x, y, z, yaw) }
+
     func connectInput(_ connected: Bool) {
-        guard connected else { RetrovaSetInputListeners(nil, nil); return }
+        guard connected else {
+            RetrovaSetInputListeners(nil, nil)
+            motion.stop()
+            return
+        }
+        motion.start()
         RetrovaSetInputListeners({ button, pressed in
             guard let api = PS3Kit.api, let pad = PS3Kit.padButton(button) else { return }
             api.setButton(pad, pressed.boolValue)
+            if button == .thumbL { PS3Engine.shared.motion.stickButton(0, pressed: pressed.boolValue) }
+            if button == .thumbR { PS3Engine.shared.motion.stickButton(1, pressed: pressed.boolValue) }
         }, { stick, x, y in
             PS3Kit.api?.setStick(Int32(stick), x, y)
         })

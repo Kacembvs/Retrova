@@ -30,6 +30,7 @@ enum PS3Kit {
         let speed: @convention(c) () -> Float
         let setButton: @convention(c) (Int32, Bool) -> Void
         let setStick: @convention(c) (Int32, Float, Float) -> Void
+        let setMotion: @convention(c) (UInt16, UInt16, UInt16, UInt16) -> Void
         let setSetting: @convention(c) (UnsafePointer<CChar>, UnsafePointer<CChar>) -> Void
         let saveState: @convention(c) (UnsafePointer<CChar>, Done, UnsafeMutableRawPointer?) -> Void
         let loadState: @convention(c) (UnsafePointer<CChar>, Done, UnsafeMutableRawPointer?) -> Void
@@ -62,6 +63,7 @@ enum PS3Kit {
                              speed: try lib.symbol("retrova_ps3_speed"),
                              setButton: try lib.symbol("retrova_ps3_set_button"),
                              setStick: try lib.symbol("retrova_ps3_set_stick"),
+                             setMotion: try lib.symbol("retrova_ps3_set_motion"),
                              setSetting: try lib.symbol("retrova_ps3_set_setting"),
                              saveState: try lib.symbol("retrova_ps3_save_state"),
                              loadState: try lib.symbol("retrova_ps3_load_state"),

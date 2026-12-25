@@ -376,7 +376,7 @@ struct ConsoleSettingsPage: View {
         let waiting = version == nil && PS3Kit.firmwareFile != nil
         let memory = RetrovaHasIncreasedMemoryLimit()
         return SettingSection(id: "ps3", title: "PlayStation 3 intégrée",
-                              footer: "Jeux acceptés : ISO déchiffrée, dossier de disque (avec PS3_GAME) ou jeu PSN en .pkg, avec sa licence .rap dans le même dossier. Le premier lancement d'un jeu prend plusieurs minutes (compilation) ; les suivants sont bien plus rapides. Données : Fichiers › Rétrova › rpcs3.",
+                              footer: "Jeux acceptés : ISO déchiffrée, dossier de disque (avec PS3_GAME) ou jeu PSN en .pkg, avec sa licence .rap dans le même dossier. Le premier lancement d'un jeu prend plusieurs minutes (compilation) ; les suivants sont bien plus rapides. Détecteur de mouvement : bouge la manette si elle a des capteurs, sinon l'iPhone, ou appuie sur L3 et R3 en même temps. Données : Fichiers › Rétrova › rpcs3.",
                               items: [
             SettingItem(id: "ps3Firmware", title: "Logiciel système PS3",
                         subtitle: version.map { "Version \($0)" } ?? (waiting ? "S'installera au premier jeu" : "PS3UPDAT.PUP, gratuit sur playstation.com"),

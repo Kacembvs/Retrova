@@ -131,6 +131,8 @@
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Rétrova se connecte à l'iPhone lui-même (VPN local) pour activer le JIT des consoles lourdes.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Les mouvements de l'iPhone remplacent le détecteur de mouvement de la manette PS3.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_remotepairing._tcp</string>
