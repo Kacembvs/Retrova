@@ -138,7 +138,8 @@ enum GameImporter {
         // Conversion automatique en .chd (un seul fichier, bien plus léger)
         var converted = 0
         var saved: Int64 = 0
-        if CHDConverter.autoConvert {
+        // PS3 : à la demande seulement (plusieurs Go, longue conversion)
+        if CHDConverter.autoConvert && console != .ps3 {
             for folder in createdFolders {
                 let result = CHDConverter.convertFolder(folder, console: console, progress: progress)
                 converted += result.converted

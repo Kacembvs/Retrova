@@ -235,7 +235,7 @@ struct GeneralSettingsPage: View {
                             icon: console.symbol, tint: console.primaryColor, art: console, kind: .link(.console(console)))
             }),
             SettingSection(id: "chd", title: "Gain de place (CHD, RVZ)",
-                           footer: "CHD pour la Dreamcast, la PlayStation, la PlayStation 2, la PSP (.iso, .cso), le Mega-CD et la PC Engine CD (.cdi, .gdi, .cue, .iso) ; RVZ, le format de Dolphin, pour la GameCube et la Wii (.iso, .gcm, .wbfs…). Sans perte : chaque jeu est converti, contrôlé, puis remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). Pour choisir des jeux : page de la console › … › Format CHD ou RVZ.",
+                           footer: "CHD pour la Dreamcast, la PlayStation, la PlayStation 2, la PSP (.iso, .cso), le Mega-CD, la PC Engine CD (.cdi, .gdi, .cue, .iso) et la PlayStation 3 (.iso) ; RVZ, le format de Dolphin, pour la GameCube et la Wii (.iso, .gcm, .wbfs…). Sans perte : chaque jeu est converti, contrôlé, puis remplace l'original (gardé 30 jours dans « Supprimés récemment » d'iCloud). PlayStation 3 : garde Rétrova ouverte pendant la conversion, et autant de place libre que la taille du jeu. Pour choisir des jeux : page de la console › … › Format CHD ou RVZ.",
                            items: chdItems),
             SettingSection(id: "interface", title: "Interface",
                            footer: "Linear : l'accueil façon ES-DE (console au centre, voisines de chaque côté). Illustrations et fiches des consoles : thème Linear d'ES-DE (licence MIT). Tes propres images de manettes : dépose dreamcast.png, ps2.png… dans Fichiers › Rétrova › Thèmes › manettes.",

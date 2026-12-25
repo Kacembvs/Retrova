@@ -209,9 +209,9 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .dreamcast: return ["chd", "cdi", "gdi", "cue", "m3u", "iso"]
         case .ps1: return ["chd", "cue", "pbp", "m3u", "iso", "img", "ccd", "mds", "ecm"]
         case .ps2: return ["chd", "iso", "cso", "isz", "cue", "elf"]
-        // PS3 : ISO déchiffrée, jeu PSN (.pkg, avec son .rap à côté) ; un dossier contenant PS3_GAME compte aussi
+        // PS3 : ISO déchiffrée (ou son CHD), jeu PSN (.pkg, avec son .rap à côté) ; un dossier contenant PS3_GAME compte aussi
         // comme un jeu (voir isGameFolder)
-        case .ps3: return ["iso", "pkg"]
+        case .ps3: return ["chd", "iso", "pkg"]
         case .gamecube: return ["rvz", "iso", "gcm", "gcz", "ciso", "wia", "dol", "elf"]
         case .wii: return ["rvz", "iso", "wbfs", "gcz", "ciso", "wia", "wad", "dol", "elf"]
         case .snes, .sfc: return ["sfc", "smc", "fig", "swc", "bs"]
@@ -263,6 +263,8 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .segacd, .pcenginecd: return ["cue"]
         // PSP : ISO brut et CSO (déjà compressé, mais en Deflate bloc par bloc) → CHD « DVD », lu par PPSSPP
         case .psp: return ["iso", "cso"]
+        // PS3 : ISO → CHD « DVD », lu par ARMSX3. Un dossier PS3_GAME ne se convertit pas
+        case .ps3: return ["iso"]
         default: return []
         }
     }
@@ -272,6 +274,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     var compressedFormat: CompressedFormat? {
         switch hardware {
         case .dreamcast, .ps1, .ps2, .psp, .segacd, .pcenginecd: return .chd
+        case .ps3: return PS3Kit.isEmbedded ? .chd : nil
         case .gamecube, .wii: return GCKit.isEmbedded ? .rvz : nil
         default: return nil
         }

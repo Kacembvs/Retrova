@@ -1,10 +1,11 @@
-import Foundation
+import UIKit
 
 /// Ajout de jeux et de BIOS, conversion CHD, suppression
 extension GameLibrary {
     /// Convertit en .chd les jeux déjà présents (.cue/.gdi/.iso rangés dans leur dossier).
     func convertExistingToCHD() {
         isImporting = true
+        UIApplication.shared.isIdleTimerDisabled = true   // un gros jeu prend du temps : l'écran reste allumé
         Task.detached(priority: .userInitiated) {
             let fm = FileManager.default
             var result = CHDConverter.Result()
@@ -23,6 +24,15 @@ extension GameLibrary {
             let loose = ((try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? [])
                 .filter { console.chdConvertible.contains($0.pathExtension.lowercased()) && DiscSheet.missingFiles(for: $0).isEmpty }
             for sheet in loose {
+                if console == .ps3 {
+                    switch CHDConverter.convertPS3(sheet, progress: report) {
+                    case .success(let gained):
+                        result.converted += 1
+                        result.savedBytes += gained
+                    case .failure(let error): result.errors.append("\(sheet.lastPathComponent) : \(error.localizedDescription)")
+                    }
+                    continue
+                }
                 let name = sheet.deletingPathExtension().lastPathComponent
                 let output = root.appendingPathComponent(name + ".chd")
                 let refs = DiscSheet.referencedFiles(in: sheet).map { sheet.deletingLastPathComponent().appendingPathComponent($0) }
@@ -43,6 +53,7 @@ extension GameLibrary {
             if !result.errors.isEmpty { message += "\n\n" + result.errors.joined(separator: "\n") }
             await MainActor.run {
                 self.isImporting = false
+                UIApplication.shared.isIdleTimerDisabled = false
                 self.lastImportMessage = message
                 self.refresh()
             }
@@ -60,6 +71,7 @@ extension GameLibrary {
         }
         let formats = Set(candidates.compactMap { $0.console.compressedFormat?.label }).sorted().joined(separator: " / ")
         isImporting = true
+        UIApplication.shared.isIdleTimerDisabled = true
         Task.detached(priority: .userInitiated) {
             let report: @Sendable (String) -> Void = { text in Task { @MainActor in self.progressText = text.isEmpty ? nil : text } }
             var converted: [(old: Game, new: URL)] = []
@@ -92,6 +104,7 @@ extension GameLibrary {
                     Storage.renameStates(from: old.fileName, to: renamed.fileName)
                 }
                 self.isImporting = false
+                UIApplication.shared.isIdleTimerDisabled = false
                 self.lastImportMessage = message
                 self.refresh()
             }

@@ -374,13 +374,11 @@ private:
 
 } // namespace
 
-// Convertit une image .iso de DVD (PS2) en .chd DVD, avec les réglages par défaut de « chdman createdvd » :
-// secteurs de 2048 octets, blocs de 4096 octets, compression LZMA / zlib / Huffman / FLAC.
-extern "C" int retrova_chd_create_dvd(const char *input, const char *output,
-                                      retrova_chd_progress progress, void *context,
-                                      char *err, size_t errlen)
+// Convertit une image .iso en .chd « DVD » (secteurs de 2048 octets), avec la taille de bloc et les compressions données.
+static int create_dvd(const char *input, const char *output, uint32_t hunk, const chd_codec_type (&compression)[4],
+                      retrova_chd_progress progress, void *context, char *err, size_t errlen)
 {
-	constexpr uint32_t sector = 2048, hunk = 2 * sector;
+	constexpr uint32_t sector = 2048;
 	FILE *src = fopen(input, "rb");
 	if (!src) { set_error(err, errlen, "Image .iso illisible."); return -1; }
 	fseeko(src, 0, SEEK_END);
@@ -391,7 +389,6 @@ extern "C" int retrova_chd_create_dvd(const char *input, const char *output,
 		set_error(err, errlen, "Image .iso inattendue (taille qui n'est pas un multiple de 2048 octets).");
 		return -1;
 	}
-	const chd_codec_type compression[4] = { CHD_CODEC_LZMA, CHD_CODEC_ZLIB, CHD_CODEC_HUFFMAN, CHD_CODEC_FLAC };
 	auto chd = std::make_unique<dvd_compressor>(src, size);
 	std::error_condition e = chd->create(output, size, hunk, sector, compression);
 	if (e) { fclose(src); set_error(err, errlen, "Création du .chd impossible : " + e.message()); return -1; }
@@ -425,6 +422,25 @@ extern "C" int retrova_chd_create_dvd(const char *input, const char *output,
 	}
 	if (progress) progress(context, 1.0, ratio);
 	return 0;
+}
+
+// PS2, PSP : réglages par défaut de « chdman createdvd » (blocs de 4096 octets, LZMA / zlib / Huffman / FLAC).
+extern "C" int retrova_chd_create_dvd(const char *input, const char *output,
+                                      retrova_chd_progress progress, void *context,
+                                      char *err, size_t errlen)
+{
+	const chd_codec_type compression[4] = { CHD_CODEC_LZMA, CHD_CODEC_ZLIB, CHD_CODEC_HUFFMAN, CHD_CODEC_FLAC };
+	return create_dvd(input, output, 4096, compression, progress, context, err, errlen);
+}
+
+// PS3 : Zstandard seul, bien plus rapide à relire que LZMA (le jeu lit beaucoup en continu, et le moteur décompresse
+// un bloc à la fois) ; blocs de 32 Ko, qui compensent la compression un peu moins forte.
+extern "C" int retrova_chd_create_bluray(const char *input, const char *output,
+                                         retrova_chd_progress progress, void *context,
+                                         char *err, size_t errlen)
+{
+	const chd_codec_type compression[4] = { CHD_CODEC_ZSTD, CHD_CODEC_NONE, CHD_CODEC_NONE, CHD_CODEC_NONE };
+	return create_dvd(input, output, 32 * 1024, compression, progress, context, err, errlen);
 }
 
 extern "C" int retrova_chd_create_cd(const char *input, const char *output,

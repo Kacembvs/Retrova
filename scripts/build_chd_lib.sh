@@ -25,6 +25,11 @@ git -C "$SRC" checkout -q -f FETCH_HEAD
 perl -0pi -e 's/if \(!FLAC__stream_decoder_process_single\(m_decoder\)\)/if (!FLAC__stream_decoder_process_single(m_decoder) || FLAC__stream_decoder_get_state(m_decoder) >= FLAC__STREAM_DECODER_END_OF_STREAM)/g' "$SRC/src/lib/util/flac.cpp"
 grep -q "FLAC__STREAM_DECODER_END_OF_STREAM" "$SRC/src/lib/util/flac.cpp"
 
+# Zstandard (CHD des jeux PS3, plusieurs Go) : niveau 13 au lieu du maximum. Presque la même taille, bien plus rapide
+# à produire sur un iPhone ; la relecture en jeu est la même.
+perl -0pi -e 's/ZSTD_initCStream\(m_stream, ZSTD_maxCLevel\(\)\)/ZSTD_initCStream(m_stream, 13)/' "$SRC/src/lib/util/chdcodec.cpp"
+grep -q "ZSTD_initCStream(m_stream, 13)" "$SRC/src/lib/util/chdcodec.cpp"
+
 rm -rf "$OBJ"; mkdir -p "$OBJ" "$OUT"
 M="$SRC"
 COMMON="-O2 -fPIC -DNDEBUG $EXTRA"
