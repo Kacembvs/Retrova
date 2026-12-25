@@ -216,19 +216,27 @@ namespace
 	// Réglages conseillés par le wiki de RPCS3 pour un jeu précis, écrits dans la configuration de ce jeu
 	void apply_title_fixes(const std::string& content)
 	{
-		static NSDictionary<NSString*, NSArray<NSString*>*>* const fixes = @{
-			// Call of Duty 3 : l'anticrénelage de la PS3 abîme l'image (menus et jeu)
-			@"BLES00016": @[@"Video@@MSAA", @"Disabled"], @"BLES00017": @[@"Video@@MSAA", @"Disabled"],
-			@"BLES00021": @[@"Video@@MSAA", @"Disabled"], @"BLJM60027": @[@"Video@@MSAA", @"Disabled"],
-			@"BLUS30012": @[@"Video@@MSAA", @"Disabled"],
+		// Call of Duty 3 : objets et textures qui clignotent (RPCS3 #17171, #17010)
+		static NSDictionary<NSString*, NSString*>* const callOfDuty3 = @{
+			@"Video@@MSAA": @"Disabled",
+			// Les SPU attendent leurs données éveillés : endormis, ils ratent le réveil et l'image part avec d'anciennes données
+			@"Core@@Disable SPU GETLLAR Spin Optimization": @"true",
+			@"Video@@Disable Asynchronous Memory Manager": @"true",
+			@"Video@@Disable Vertex Cache": @"true",
+		};
+		static NSDictionary<NSString*, NSDictionary<NSString*, NSString*>*>* const fixes = @{
+			@"BLES00016": callOfDuty3, @"BLES00017": callOfDuty3, @"BLES00021": callOfDuty3,
+			@"BLJM60027": callOfDuty3, @"BLUS30012": callOfDuty3, @"BLKS20006": callOfDuty3,
 		};
 		const std::string serial = armsx3::bridge::abi_internal::boot_serial(content);
-		NSArray<NSString*>* fix = fixes[@(serial.c_str())];
+		NSDictionary<NSString*, NSString*>* fix = fixes[@(serial.c_str())];
 		NSLog(@"[Retrova PS3] jeu %s%@", serial.c_str(), fix ? @" (réglages adaptés)" : @"");
-		if (!fix) return;
-		int32_t live = 0;
-		const Rpcs3IOS_Status status = Rpcs3IOS_SettingsSet(serial.c_str(), fix[0].UTF8String, fix[1].UTF8String, gConfig.c_str(), &live);
-		if (status != RPCS3_IOS_STATUS_OK) NSLog(@"[Retrova PS3] réglage du jeu refusé (%d)", status);
+		for (NSString* path in fix)
+		{
+			int32_t live = 0;
+			const Rpcs3IOS_Status status = Rpcs3IOS_SettingsSet(serial.c_str(), path.UTF8String, fix[path].UTF8String, gConfig.c_str(), &live);
+			if (status != RPCS3_IOS_STATUS_OK) NSLog(@"[Retrova PS3] réglage %@ refusé (%d)", path, status);
+		}
 	}
 
 	void send_pad()

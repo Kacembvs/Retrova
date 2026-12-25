@@ -46,7 +46,7 @@ static atomic_t<bool> g_ppu_notify_uncounted{false};
 
 static bool ppu_notify_uncounted_title(std::string_view title)
 {
-	return title == "BLES00016"sv || title == "BLES00017"sv || title == "BLES00021"sv || title == "BLJM60027"sv || title == "BLUS30012"sv;
+	return title == "BLES00016"sv || title == "BLES00017"sv || title == "BLES00021"sv || title == "BLJM60027"sv || title == "BLUS30012"sv || title == "BLKS20006"sv;
 }
 
 static bool ppu_res_cache_upstream_title(std::string_view title)

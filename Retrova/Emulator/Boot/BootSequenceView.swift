@@ -349,6 +349,9 @@ struct DiscView: View {
     let underside: Color
     let title: String
     var spin: Double = 0
+    /// Rotation confiée à Core Animation (écran de lancement), à la place de l'angle `spin`
+    var coreSpin: DiscSpin? = nil
+    var usesCoreSpin = false
     /// Console du jeu : sans jaquette, on montre un disque neutre avec son logo
     var console: Console? = nil
     /// Proportions d'un DVD : trou de 15 mm et anneau central d'environ 46 mm sur 120 mm
@@ -361,25 +364,11 @@ struct DiscView: View {
             ZStack {
                 Circle().fill(underside).offset(y: d * 0.025)
                 Circle().fill(LinearGradient(colors: [Color(white: 0.85), Color(white: 0.6)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                Group {
-                    if let cover {
-                        Image(uiImage: cover).resizable().aspectRatio(contentMode: .fill)
-                    } else {
-                        ZStack {
-                            Color(white: 0.12)
-                            if let console {
-                                ConsoleEmblem(console: console, height: d * 0.14, alignment: .center).opacity(0.9)
-                                    .rotationEffect(.degrees(-spin))
-                            } else {
-                                Text(title).font(.system(size: d * 0.07, weight: .bold)).foregroundStyle(.white)
-                                    .multilineTextAlignment(.center).padding(d * 0.2)
-                            }
-                        }
-                    }
+                if usesCoreSpin {
+                    CoreSpin(spin: coreSpin) { label(d) }.frame(width: d * 0.96, height: d * 0.96)
+                } else {
+                    label(d).rotationEffect(.degrees(spin))
                 }
-                .frame(width: d * 0.96, height: d * 0.96)
-                .clipShape(Circle())
-                .rotationEffect(.degrees(spin))
                 // Reflet : la lumière reste fixe pendant que le disque tourne dessous
                 Circle().fill(AngularGradient(colors: [.clear, .white.opacity(0.28), .clear, .clear, .white.opacity(0.18), .clear],
                                               center: .center))
@@ -390,6 +379,29 @@ struct DiscView: View {
             }
             .frame(width: d, height: d)
         }
+    }
+
+    /// Étiquette : la jaquette, sinon un disque neutre avec le logo de la console. Le logo tourne avec le disque :
+    /// tenu droit, rien ne bougeait et le disque passait pour une image fixe
+    private func label(_ d: CGFloat) -> some View {
+        Group {
+            if let cover {
+                Image(uiImage: cover).resizable().aspectRatio(contentMode: .fill)
+            } else {
+                ZStack {
+                    Color(white: 0.12)
+                    if let console {
+                        ConsoleEmblem(console: console, height: d * 0.14, alignment: .center).opacity(0.9)
+                            .offset(y: -d * 0.32)
+                    } else {
+                        Text(title).font(.system(size: d * 0.07, weight: .bold)).foregroundStyle(.white)
+                            .multilineTextAlignment(.center).padding(d * 0.2)
+                    }
+                }
+            }
+        }
+        .frame(width: d * 0.96, height: d * 0.96)
+        .clipShape(Circle())
     }
 }
 

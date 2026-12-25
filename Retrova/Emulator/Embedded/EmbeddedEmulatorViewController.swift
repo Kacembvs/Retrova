@@ -31,6 +31,8 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
     /// Au-delà, l'ancien jeu ne s'est pas arrêté ou le nouveau n'a pas démarré : on le dit au lieu de
     /// rester sur un écran noir
     private static let stopTimeout: TimeInterval = 15
+    /// Arrivée du disque sur l'écran de lancement (LaunchCard), avant de retenir le fil principal
+    private static let launchArrival: TimeInterval = 1
     private var monitor: CADisplayLink?
     /// Le jeu est en pause (menu ouvert) : les réglages changés attendent la reprise pour s'appliquer
     private var paused = false
@@ -57,11 +59,11 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
         guard !booted else { return }
         booted = true
         // Un moteur qui retient le fil principal pendant son chargement (PS3) l'annonce d'abord à l'écran :
-        // on commence quand cette image est partie à l'affichage
+        // on commence quand cette image est partie à l'affichage et que le disque du jeu a fini d'arriver
         guard engine.bootStatus != nil else { start(); return }
         CATransaction.begin()
         CATransaction.setCompletionBlock { [weak self] in
-            DispatchQueue.main.async { if let self, !self.stopped { self.start() } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.launchArrival) { if let self, !self.stopped { self.start() } }
         }
         view.setNeedsLayout()
         CATransaction.commit()

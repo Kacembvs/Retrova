@@ -620,9 +620,9 @@ struct LaunchCard: View {
 
     @State private var cover: UIImage?
     @State private var arrived = false
-    /// Début de la rotation (fin de l'image figée) ; la rotation est calculée à chaque image d'après l'heure, elle ne
-    /// dépend donc d'aucune animation SwiftUI (build-142 : le disque restait figé quand la jaquette arrivait)
-    @State private var spinStart: Date?
+    /// Rotation prévue dès l'arrivée du disque et confiée à Core Animation : elle ne dépend ni d'une animation SwiftUI
+    /// (build-142 : disque figé quand la jaquette arrivait) ni du fil principal (disque figé pendant le chargement PS3)
+    @State private var spin: DiscSpin?
     @State private var inserted = false
     @State private var sheen: CGFloat = -1
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -711,10 +711,8 @@ struct LaunchCard: View {
     }
 
     private func disc(_ size: CGFloat) -> some View {
-        TimelineView(.animation(paused: spinStart == nil)) { timeline in
-            DiscView(cover: discCover, underside: underside, title: game.title, spin: spinAngle(at: timeline.date),
-                     console: game.console)
-        }
+        DiscView(cover: discCover, underside: underside, title: game.title, coreSpin: spin, usesCoreSpin: true,
+                 console: game.console)
             .frame(width: size, height: size)
             .shadow(color: .black.opacity(0.6), radius: size * 0.08, y: size * 0.05)
             // Arrivée : le disque descend en tournant, incliné, et se pose à plat
@@ -840,26 +838,17 @@ struct LaunchCard: View {
         return "Chargement…"
     }
 
-    /// Angle du disque : immobile, puis il démarre en douceur et tourne lentement, à vitesse constante
-    private func spinAngle(at date: Date) -> Double {
-        guard let spinStart else { return 0 }
-        let t = max(0, date.timeIntervalSince(spinStart))
-        let speed = 360 / Self.spinPeriod
-        let ramp = Self.spinRamp
-        return t < ramp ? speed * t * t / (2 * ramp) : speed * (t - ramp / 2)
-    }
-
     private func start() {
         if reduceMotion {
             arrived = true
             inserted = true
             return
         }
+        if isDisc { spin = DiscSpin(begin: CACurrentMediaTime() + Self.stillDuration, period: Self.spinPeriod, ramp: Self.spinRamp) }
         withAnimation(.spring(response: Self.arrivalDuration, dampingFraction: 0.78)) { arrived = true }
         // Image figée le temps de bien voir le disque, puis il se met à tourner jusqu'à la fin du chargement
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.stillDuration) {
             inserted = true
-            if isDisc { spinStart = Date() }
         }
         withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: false).delay(Self.arrivalDuration)) { sheen = 1 }
     }
