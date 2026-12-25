@@ -107,6 +107,8 @@ extension GameLibrary {
     func importBIOS(_ urls: [URL]) {
         isImporting = true
         Task.detached(priority: .userInitiated) {
+            // Le dossier est retenu : un BIOS ajouté plus tard y sera cherché sans rien redemander
+            BIOSFolders.remember(urls)
             let message = BIOSScanner.run(urls) { text in
                 Task { @MainActor in self.progressText = text.isEmpty ? nil : text }
             }

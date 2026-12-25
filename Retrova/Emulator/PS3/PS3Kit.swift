@@ -102,11 +102,12 @@ enum PS3Kit {
 
     // MARK: Avant un lancement
 
-    /// Ce qui empêche de lancer un jeu PS3, vérifié avant d'activer le JIT (nil = rien)
-    static func preflightProblem() -> String? {
-        if firmwareVersion == nil && firmwareFile == nil {
-            return "La PlayStation 3 a besoin de son logiciel système : le fichier PS3UPDAT.PUP (environ 200 Mo), gratuit sur playstation.com (« Mise à jour du logiciel système PS3 », version pour ordinateur).\n\nTélécharge-le sur l'iPhone, puis touche « BIOS manquant » sur l'écran PlayStation 3 et choisis-le : Rétrova le range et l'installe tout seul au premier lancement."
-        }
+    static var firmwareMissing: Bool { firmwareVersion == nil && firmwareFile == nil }
+
+    static let firmwareHelp = "La PlayStation 3 a besoin de son logiciel système : le fichier PS3UPDAT.PUP (environ 200 Mo), gratuit sur playstation.com (« Mise à jour du logiciel système PS3 », version pour ordinateur). Rétrova l'a cherché dans tes dossiers BIOS sans le trouver.\n\nMets-le dans ton dossier BIOS, puis relance le jeu : Rétrova ira le prendre et l'installera toute seule. S'il n'est toujours pas trouvé, touche « BIOS manquant » sur l'écran PlayStation 3 et choisis ce dossier une fois : Rétrova le retiendra."
+
+    /// Mémoire refusée par iOS (nil = tout va bien)
+    static func memoryProblem() -> String? {
         if !isLoaded && !RetrovaCanReservePS3Memory() {
             if RetrovaHasIncreasedMemoryLimit() {
                 return "Il n'y a plus assez de place en mémoire pour démarrer la PlayStation 3 après les autres consoles. Ferme Rétrova complètement (Réglages › À propos › Quitter Rétrova), rouvre-la et lance le jeu PS3 en premier."
@@ -115,6 +116,9 @@ enum PS3Kit {
         }
         return nil
     }
+
+    /// Ce qui empêche de lancer un jeu PS3, vérifié avant d'activer le JIT (nil = rien)
+    static func preflightProblem() -> String? { firmwareMissing ? firmwareHelp : memoryProblem() }
 
     /// Bouton Rétrova (position libretro) → bouton de la manette PS3 (ordre RPCS3_IOS_PAD_BUTTON_*)
     static func padButton(_ button: Int) -> Int32? {

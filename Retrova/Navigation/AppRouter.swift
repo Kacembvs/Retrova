@@ -251,9 +251,9 @@ final class AppRouter: ObservableObject {
             library.lastImportMessage = "La PlayStation 2 a besoin du BIOS de ta console (fichier scph….bin de 4 Mo). Touche la pastille « BIOS manquant » de l'écran PlayStation 2 et choisis le fichier ou le dossier qui le contient : Rétrova le reconnaît et le range tout seul."
             return
         }
-        if game.console == .ps3, let problem = PS3Kit.preflightProblem() {
-            library.lastImportMessage = problem
-            return
+        if game.console == .ps3 {
+            if let problem = PS3Kit.memoryProblem() { library.lastImportMessage = problem; return }
+            if PS3Kit.firmwareMissing { findPS3Firmware(then: game); return }
         }
         refreshJIT()
         // JIT utilisable maintenant (script encore actif) : sinon on le (ré)active, puis le jeu se lance
@@ -289,6 +289,20 @@ final class AppRouter: ObservableObject {
                     BuiltInJIT.trace("Moteur \(engine.rawValue) démarré (déjà actifs : \(startedEngines.map(\.rawValue).sorted().joined(separator: ", ")))")
                 }
                 playing = ready
+            }
+        }
+    }
+
+    /// Logiciel système PS3 absent : pris dans les dossiers BIOS du joueur, puis le jeu se lance
+    private func findPS3Firmware(then game: Game) {
+        Task {
+            switch await library.fetchPS3Firmware() {
+            case .ready:
+                library.refresh()
+                launch(game)
+            case .notFound: library.lastImportMessage = PS3Kit.firmwareHelp
+            case .failed(let reason): library.lastImportMessage = "Le logiciel système PS3 a été trouvé, mais sa copie a échoué : \(reason)"
+            case .cancelled: break
             }
         }
     }
