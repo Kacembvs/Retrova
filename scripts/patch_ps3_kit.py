@@ -32,3 +32,7 @@ patch("ios/bridge/icon_link.h",
 patch("buildfiles/cmake/ConfigureCompiler.cmake",
       "	add_compile_options(-Werror=return-type)\n",
       "	add_compile_options(-Wno-error=return-type)\n")
+# Même fausse alerte dans un « switch » (PPUThread.cpp : un cas qui finit par throw_exception)
+patch("buildfiles/cmake/ConfigureCompiler.cmake",
+      "	add_compile_options(-Werror=implicit-fallthrough)\n",
+      "	add_compile_options(-Wno-error=implicit-fallthrough)\n")
