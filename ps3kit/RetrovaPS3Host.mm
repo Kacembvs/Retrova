@@ -9,12 +9,14 @@
 
 #include "ios_frame.h"
 #include "ios_host.h"
+#include "ios_jit_dual_map.h"
 #include "rpcs3_ios_abi.h"
 
 #include <atomic>
 #include <cmath>
 #include <mutex>
 #include <string>
+#include <string_view>
 
 #define RETROVA_EXPORT extern "C" __attribute__((used, visibility("default")))
 
@@ -278,17 +280,32 @@ RETROVA_EXPORT void* retrova_ps3_game_view(void)
 	return (__bridge void*)gView;
 }
 
+// Zone JIT préparée au chargement ? `reason` décrit ce qui a été obtenu (message et journal).
 RETROVA_EXPORT bool retrova_ps3_jit_ready(char* reason, uint32_t cap)
 {
-	__block int32_t state = RPCS3_IOS_JIT_OFF;
+	__block int32_t status = 0, state = RPCS3_IOS_JIT_OFF;
 	__block std::string word;
-	dispatch_sync(core_queue(), ^{
+	// Pas de dispatch_sync ici : il exécute le bloc sur le fil appelant (le principal), que le moteur refuse
+	dispatch_semaphore_t answered = dispatch_semaphore_create(0);
+	dispatch_async(core_queue(), ^{
 		char text[64] = {0};
-		Rpcs3IOS_GetJitState(&state, text, sizeof(text));
+		status = Rpcs3IOS_GetJitState(&state, text, sizeof(text));
 		word = text;
+		dispatch_semaphore_signal(answered);
 	});
-	if (reason && cap) snprintf(reason, cap, "%s", word.c_str());
-	return state == RPCS3_IOS_JIT_ON;
+	dispatch_semaphore_wait(answered, DISPATCH_TIME_FOREVER);
+
+	utils::jit_dual_map_report map{};
+	utils::jit_dual_map_report_pool(utils::jit_pool::asmjit_arena, &map);
+	const bool walked = map.script_outcome && std::string_view(map.script_outcome) == "finished" && map.script_pages_ok > 0;
+	if (reason && cap)
+	{
+		snprintf(reason, cap, "%s, réponse %d, script %s, pages %lld/%lld refusées, %lld ms, limite %lld",
+			word.empty() ? "aucune raison" : word.c_str(), status, map.script_outcome ? map.script_outcome : "?",
+			map.script_pages_ok, map.script_pages_refused, map.script_elapsed_ms, map.script_budget_hit);
+	}
+	// Sans pages préparées, le premier code compilé fermerait l'app : on préfère un message
+	return state == RPCS3_IOS_JIT_ON && walked;
 }
 
 RETROVA_EXPORT void retrova_ps3_boot(const char* gamePath, const char* pupPath)

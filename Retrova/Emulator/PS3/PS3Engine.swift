@@ -14,10 +14,12 @@ final class PS3Engine: EmbeddedEngine {
         BuiltInJIT.trace("Moteur PS3 : chargement (mémoire augmentée \(RetrovaHasIncreasedMemoryLimit() ? "accordée" : "absente"), \(RetrovaMemorySnapshot()))")
         let start = Date()
         guard let api = PS3Kit.load() else { return PS3Kit.loadError ?? "Le moteur PS3 est indisponible." }
-        var reason = [CChar](repeating: 0, count: 64)
+        var reason = [CChar](repeating: 0, count: 256)
         let ready = api.jitReady(&reason, UInt32(reason.count))
         BuiltInJIT.trace(String(format: "Moteur PS3 : prêt en %.1f s, JIT %@ (%@)", Date().timeIntervalSince(start),
                                 ready ? "oui" : "non", String(cString: reason)))
+        // Dès maintenant : le moteur s'initialise avec les réglages, avant même le démarrage du jeu
+        if ready { RetrovaPS3SignalsActivate(true) }
         return ready ? nil : "Le moteur PS3 n'a pas obtenu sa zone JIT (\(String(cString: reason))). Ferme Rétrova complètement, rouvre-la et lance le jeu PS3 en premier."
     }
 
