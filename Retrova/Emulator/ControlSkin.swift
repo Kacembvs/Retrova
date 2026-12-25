@@ -87,7 +87,8 @@ struct SkinControlsView: View {
     @AppStorage(SettingKey.controlsScale) private var scale = 1.0
     @AppStorage private var useStick: Bool
     @State private var pressed: Set<Int> = []
-    @State private var stick: CGSize = .zero
+    /// Décalage de chaque champignon de stick, par nom (« analog_left », « analog_right »)
+    @State private var sticks: [String: CGSize] = [:]
 
     init(skin: ControlSkin, console: Console) {
         self.skin = skin
@@ -98,25 +99,26 @@ struct SkinControlsView: View {
     var body: some View {
         GeometryReader { geo in
             let metrics = SkinMetrics(size: geo.size, scale: CGFloat(scale))
-            let overlay = skin.overlay(landscape: metrics.landscape, analog: useStick && console.hardware == .n64)
+            let overlay = skin.overlay(landscape: metrics.landscape, analog: useStick)
             ZStack(alignment: .topLeading) {
                 ForEach(Array(overlay.descs.enumerated()), id: \.offset) { index, desc in
                     if let name = desc.image, let image = ControlSkin.image(name) {
                         let half = metrics.half(desc), center = metrics.center(desc)
                         let down = pressed.contains(index)
+                        let shift = desc.analog ? sticks[desc.names.first ?? "", default: .zero] : .zero
                         Image(uiImage: image)
                             .resizable()
                             .frame(width: half.width * 2, height: half.height * 2)
                             .scaleEffect(down ? 0.92 : 1)
                             .opacity(down ? 1 : 0.8)
-                            .offset(x: center.x - half.width + (desc.analog ? stick.width : 0),
-                                    y: center.y - half.height + (desc.analog ? stick.height : 0))
+                            .offset(x: center.x - half.width + shift.width,
+                                    y: center.y - half.height + shift.height)
                     }
                 }
                 .allowsHitTesting(false)
-                SkinTouchSurface(overlay: overlay, metrics: metrics) { pressed, stick in
+                SkinTouchSurface(overlay: overlay, metrics: metrics, drivesDpad: console.stickDrivesDpad) { pressed, sticks in
                     self.pressed = pressed
-                    self.stick = stick
+                    self.sticks = sticks
                 }
             }
             .opacity(opacity)
@@ -130,7 +132,8 @@ struct SkinControlsView: View {
 struct SkinTouchSurface: UIViewRepresentable {
     let overlay: ControlSkin.Overlay
     let metrics: SkinMetrics
-    let onChange: (Set<Int>, CGSize) -> Void
+    let drivesDpad: Bool
+    let onChange: (Set<Int>, [String: CGSize]) -> Void
 
     func makeUIView(context: Context) -> SkinTouchUIView {
         let view = SkinTouchUIView()
@@ -143,6 +146,7 @@ struct SkinTouchSurface: UIViewRepresentable {
         if view.descs.count != overlay.descs.count || view.metrics.size != metrics.size || view.metrics.scale != metrics.scale { view.releaseAll() }
         view.descs = overlay.descs
         view.metrics = metrics
+        view.drivesDpad = drivesDpad
         view.onChange = onChange
     }
 
@@ -152,13 +156,17 @@ struct SkinTouchSurface: UIViewRepresentable {
 final class SkinTouchUIView: UIView {
     var descs: [ControlSkin.Desc] = []
     var metrics = SkinMetrics(size: .zero)
-    var onChange: ((Set<Int>, CGSize) -> Void)?
+    var onChange: ((Set<Int>, [String: CGSize]) -> Void)?
 
     private var touchDesc: [UITouch: Int] = [:]      // bouton sous chaque doigt
-    private var stickTouch: UITouch?
-    private var stickVector: CGSize = .zero
+    /// Sticks tenus : le doigt de chacun, son bouton dans `descs` et son inclinaison (-1 à 1)
+    private struct Stick { let index: Int; var vector: CGSize = .zero }
+    private var sticks: [UITouch: Stick] = [:]
     private var sent: Set<String> = []
-    private var sentStick = false
+    /// Dernière valeur envoyée à chaque stick (0 gauche, 1 droit) : seuls les changements partent
+    private var sentSticks: [CGSize] = [.zero, .zero]
+    /// Consoles sans stick utile : le stick gauche appuie aussi sur la croix
+    var drivesDpad = false
 
     // MARK: Zones tactiles
 
@@ -188,7 +196,7 @@ final class SkinTouchUIView: UIView {
     /// Seuls les boutons reçoivent les touchers : le reste de l'écran laisse passer le toucher qui fait apparaître
     /// pause, avance rapide et réglages (en haut de l'écran de jeu)
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        if stickTouch != nil || !touchDesc.isEmpty { return super.hitTest(point, with: event) }
+        if !sticks.isEmpty || !touchDesc.isEmpty { return super.hitTest(point, with: event) }
         return analogIndex(at: point) != nil || buttonIndex(at: point) != nil ? self : nil
     }
 
@@ -200,15 +208,14 @@ final class SkinTouchUIView: UIView {
     private func update(_ touches: Set<UITouch>) {
         for touch in touches {
             let p = touch.location(in: self)
-            if touch === stickTouch || (stickTouch == nil && touchDesc[touch] == nil && analogIndex(at: p) != nil) {
-                if let i = analogIndex(at: p) ?? descs.indices.first(where: { descs[$0].analog }) {
-                    stickTouch = touch
-                    let c = metrics.center(descs[i]), h = metrics.half(descs[i])
-                    var dx = (p.x - c.x) / h.width, dy = (p.y - c.y) / h.height
-                    let len = (dx * dx + dy * dy).squareRoot()
-                    if len > 1 { dx /= len; dy /= len }
-                    stickVector = CGSize(width: dx, height: dy)
-                }
+            if sticks[touch] == nil, touchDesc[touch] == nil, let i = analogIndex(at: p),
+               !sticks.values.contains(where: { $0.index == i }) { sticks[touch] = Stick(index: i) }
+            if let i = sticks[touch]?.index {
+                let c = metrics.center(descs[i]), h = metrics.half(descs[i])
+                var dx = (p.x - c.x) / h.width, dy = (p.y - c.y) / h.height
+                let len = (dx * dx + dy * dy).squareRoot()
+                if len > 1 { dx /= len; dy /= len }
+                sticks[touch]?.vector = CGSize(width: dx, height: dy)
             } else if let i = buttonIndex(at: p) { touchDesc[touch] = i } else { touchDesc[touch] = nil }
         }
         push()
@@ -217,13 +224,13 @@ final class SkinTouchUIView: UIView {
     private func finish(_ touches: Set<UITouch>) {
         for touch in touches {
             touchDesc[touch] = nil
-            if touch === stickTouch { stickTouch = nil; stickVector = .zero }
+            sticks[touch] = nil
         }
         push()
     }
 
     func releaseAll() {
-        touchDesc.removeAll(); stickTouch = nil; stickVector = .zero
+        touchDesc.removeAll(); sticks.removeAll()
         push()
     }
 
@@ -233,26 +240,38 @@ final class SkinTouchUIView: UIView {
         let active = Set(touchDesc.values)
         var names = Set<String>()
         for i in active { descs[i].names.forEach { names.insert($0) } }
+        var vectors: [String: CGSize] = [:]
+        for stick in sticks.values { vectors[descs[stick.index].names.first ?? ""] = stick.vector }
+        if drivesDpad, let v = vectors["analog_left"] {
+            if v.width < -Self.dpadThreshold { names.insert("left") }
+            if v.width > Self.dpadThreshold { names.insert("right") }
+            if v.height < -Self.dpadThreshold { names.insert("up") }
+            if v.height > Self.dpadThreshold { names.insert("down") }
+        }
         for name in sent.subtracting(names) { apply(name, false) }
         for name in names.subtracting(sent) { apply(name, true) }
-        if !names.subtracting(sent).isEmpty { Haptics.tap() }
+        if active.contains(where: { i in descs[i].names.contains { !sent.contains($0) } }) { Haptics.tap() }
         sent = names
 
-        // Stick droit (boutons C de la N64) : chaque direction pousse le stick, plusieurs s'additionnent
+        // Stick droit : le vrai, ou les boutons C de la N64 (chaque direction pousse le stick, plusieurs s'additionnent)
         let rx = (names.contains("r_x_plus") ? 1 : 0) - (names.contains("r_x_minus") ? 1 : 0)
         let ry = (names.contains("r_y_plus") ? 1 : 0) - (names.contains("r_y_minus") ? 1 : 0)
-        RetrovaSetAnalog(0, 1, Float(rx), Float(ry))
-
-        // Stick gauche
-        if stickTouch != nil || sentStick {
-            RetrovaSetAnalog(0, 0, Float(stickVector.width), Float(stickVector.height))
-            sentStick = stickTouch != nil
+        let values = [vectors["analog_left"] ?? .zero, vectors["analog_right"] ?? CGSize(width: rx, height: ry)]
+        for (i, value) in values.enumerated() where value != sentSticks[i] {
+            sentSticks[i] = value
+            RetrovaSetAnalog(0, i, Float(value.width), Float(value.height))
         }
 
-        let range = descs.first(where: { $0.analog }).map { min(metrics.half($0).width, metrics.half($0).height) * 0.45 } ?? 0
-        let offset = CGSize(width: stickVector.width * range, height: stickVector.height * range)
-        onChange?(active, offset)
+        var offsets: [String: CGSize] = [:]
+        for stick in sticks.values {
+            let half = metrics.half(descs[stick.index]), range = min(half.width, half.height) * 0.45
+            offsets[descs[stick.index].names.first ?? ""] = CGSize(width: stick.vector.width * range, height: stick.vector.height * range)
+        }
+        onChange?(active, offsets)
     }
+
+    /// Inclinaison du stick qui compte comme un appui sur la croix
+    private static let dpadThreshold: CGFloat = 0.45
 
     private func apply(_ name: String, _ down: Bool) {
         switch name {

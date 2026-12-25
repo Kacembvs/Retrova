@@ -1428,6 +1428,7 @@ static void applyRecommendedOptions(void)
         BOOL logo = [d objectForKey:@"retrova.ps1.bootLogo"] ? [d boolForKey:@"retrova.ps1.bootLogo"] : YES;
         setOption("beetle_psx_hw_skip_bios", logo ? "disabled" : "enabled");
         setOption("beetle_psx_hw_cd_access_method", "async");
+        setOption("beetle_psx_hw_analog_toggle", "enabled");   // sinon la DualShock est bloquée en analogique
         retrovaLog("Réglages PS1 (Beetle) : définition %s, logo %s", res.UTF8String, logo ? "oui" : "non");
         return;
     }
@@ -1769,9 +1770,13 @@ static bool environment(unsigned cmd, void *data)
         if (gHW.context_reset) gHW.context_reset();
     }
 
+    // PS1 : manette DualShock (même numéro dans les deux cœurs), avec ses deux sticks. Elle démarre en numérique,
+    // comme la vraie : les jeux qui connaissent les sticks les activent, les plus anciens voient la manette d'origine.
+    BOOL dualShock = coreIs("BeetlePSXHW") || coreIs("PCSXReARMed");
+    unsigned pad = dualShock ? RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, 1) : RETRO_DEVICE_JOYPAD;
     // Le cœur n'applique manettes et cartes mémoire qu'une fois LES 4 ports déclarés.
     for (unsigned port = 0; port < 4; port++)
-        gCore.set_controller_port_device(port, port == 0 ? RETRO_DEVICE_JOYPAD : RETRO_DEVICE_NONE);
+        gCore.set_controller_port_device(port, port == 0 ? pad : RETRO_DEVICE_NONE);
     retrovaLog("Ports manette déclarés (port 1 = manette)");
     // Les fautes mémoire volontaires ne concernent que les cœurs à JIT (Flycast)
     if (self.requiresJIT && coreIs("Flycast")) installMachFaultBridge();
