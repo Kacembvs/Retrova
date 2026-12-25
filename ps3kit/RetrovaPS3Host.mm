@@ -184,8 +184,9 @@ namespace
 		NSMutableDictionary* index = [NSMutableDictionary dictionaryWithContentsOfFile:indexPath] ?: [NSMutableDictionary dictionary];
 		char hdd[1024] = {0};
 		Rpcs3IOS_GetHdd0Dir(hdd, sizeof(hdd));
+		NSString* disk = @(hdd);
 		NSString* (^eboot)(NSString*) = ^NSString*(NSString* title) {
-			return [NSString stringWithFormat:@"%sgame/%@/USRDIR/EBOOT.BIN", hdd, title];
+			return [NSString stringWithFormat:@"%@game/%@/USRDIR/EBOOT.BIN", disk, title];
 		};
 		NSString* folder = pkg.stringByDeletingLastPathComponent;
 		NSString* known = index[pkg.lastPathComponent];
@@ -469,7 +470,7 @@ RETROVA_EXPORT void retrova_ps3_capture(RetrovaPS3Image done, void* context)
 			Rpcs3IOS_CaptureScreenshot([](void* target, const uint8_t* rgba, uint32_t width, uint32_t height) {
 				CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
 				CGContextRef bitmap = CGBitmapContextCreate(const_cast<uint8_t*>(rgba), width, height, 8, size_t(width) * 4, space,
-					kCGImageAlphaNoneSkipLast | kCGBitmapByteOrder32Big);
+					uint32_t(kCGImageAlphaNoneSkipLast) | uint32_t(kCGBitmapByteOrder32Big));
 				if (CGImageRef image = bitmap ? CGBitmapContextCreateImage(bitmap) : nullptr)
 				{
 					*static_cast<CFDataRef*>(target) = static_cast<CFDataRef>(CFBridgingRetain(UIImagePNGRepresentation([UIImage imageWithCGImage:image])));
