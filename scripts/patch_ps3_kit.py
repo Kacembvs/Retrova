@@ -25,3 +25,10 @@ patch("ios/bridge/icon_link.h",
 		static const int anchor = 0;
 		Dl_info info{};
 		return ::dladdr(&anchor, &info) != 0 && info.dli_fname != nullptr ? std::string(info.dli_fname) : std::string();""")
+
+# fmt::throw_exception ne revient jamais, mais Clang 17 d'Apple (Xcode 26.3) ne le voit pas dans son analyse et
+# signale un « return » manquant après lui. Le code produit est bon : l'avertissement ne doit pas bloquer.
+# À retirer quand la CI aura un Xcode plus récent.
+patch("buildfiles/cmake/ConfigureCompiler.cmake",
+      "	add_compile_options(-Werror=return-type)\n",
+      "	add_compile_options(-Wno-error=return-type)\n")

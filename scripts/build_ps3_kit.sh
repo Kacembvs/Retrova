@@ -28,7 +28,7 @@ run() {  # commande longue : journal complet dans un fichier, erreurs utiles à 
   echo "== $*"
   if ! "$@" >> "$LOG" 2>&1; then
     echo "== Échec, erreurs :" >&2
-    grep -E -A8 "error:|fatal error|Undefined symbols|ld: |CMake Error|FAILED:" "$LOG" | tail -n 250 >&2 || true
+    grep -E -A8 "error:|fatal error|Undefined symbols|ld: |CMake Error" "$LOG" | tail -n 250 >&2 || true
     tail -n 60 "$LOG" >&2
     exit 1
   fi
@@ -73,7 +73,8 @@ FLAGS=(-arch arm64 -isysroot "$SDK" -miphoneos-version-min=17.4 -O2 -std=gnu++20
        -I"$SRC" -I"$SRC/rpcs3" -I"$IOS/bridge" -I"$IOS/core" -I"$IOS/core/render" -I"$MVK/include" -I"$B/exports")
 run "$CXX" "${FLAGS[@]}" -fobjc-arc -c "$ROOT/ps3kit/RetrovaPS3Host.mm" -o "$OBJ/host.o"
 run "$CXX" "${FLAGS[@]}" -c "$IOS/app/Support/frontend_symbols.cpp" -o "$OBJ/frontend.o"
-run cmake --build "$B" --target rpcs3_emu armsx3_bridge armsx3_ios_render -- -j "$JOBS"
+# -k 0 : continuer malgré une erreur, pour les voir toutes en un seul essai
+run cmake --build "$B" --target rpcs3_emu armsx3_bridge armsx3_ios_render -- -k 0 -j "$JOBS"
 run bash "$IOS/scripts/collect-ios-archives.sh" ios-llvm
 
 echo "== Framework"
