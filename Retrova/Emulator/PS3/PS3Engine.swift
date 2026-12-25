@@ -142,8 +142,8 @@ final class PS3Engine: EmbeddedEngine {
         RetrovaSetInputListeners({ button, pressed in
             guard let api = PS3Kit.api, let pad = PS3Kit.padButton(button) else { return }
             api.setButton(pad, pressed.boolValue)
-            if button == .thumbL { PS3Engine.shared.motion.stickButton(0, pressed: pressed.boolValue) }
-            if button == .thumbR { PS3Engine.shared.motion.stickButton(1, pressed: pressed.boolValue) }
+            if button == RetrovaPadButton.thumbL.rawValue { PS3Engine.shared.motion.stickButton(0, pressed: pressed.boolValue) }
+            if button == RetrovaPadButton.thumbR.rawValue { PS3Engine.shared.motion.stickButton(1, pressed: pressed.boolValue) }
         }, { stick, x, y in
             PS3Kit.api?.setStick(Int32(stick), x, y)
         })
