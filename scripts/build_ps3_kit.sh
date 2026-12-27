@@ -87,6 +87,15 @@ run "$CXX" -arch arm64 -isysroot "$SDK" -miphoneos-version-min=17.4 -dynamiclib 
              AVFoundation CoreMedia CoreVideo Accelerate; do printf -- '-framework %s ' "$f"; done) \
   -o "$OUT/ARMSX3Kit"
 xcrun strip -x "$OUT/ARMSX3Kit"
+# Correctifs de jeux d'ARMSX3 et la liste de ceux que son app met en route (voir apply_game_patches dans l'hôte)
+cp "$SRC/android/armsx3-ui/app/src/main/assets/canary_patches.yml" "$OUT/game-patches.yml"
+python3 - "$IOS/app/Settings/BundledPatches.swift" "$OUT/game-patches.tsv" <<'PY'
+import re, sys
+entries = re.findall(r'Entry\(hash: "([^"]+)", name: "([^"]+)", serial: "([^"]+)", appVersion: "([^"]+)"', open(sys.argv[1], encoding="utf-8").read())
+if len(entries) < 50: sys.exit("liste des correctifs PS3 illisible")
+open(sys.argv[2], "w", encoding="utf-8").write("".join("\t".join(e) + "\n" for e in entries))
+print(len(entries), "correctifs de jeux PS3")
+PY
 mkdir -p "$OUT/Icons"; cp -R "$SRC/bin/Icons/ui" "$OUT/Icons/"
 cp "$SRC/LICENSE" "$OUT/LICENSE-ARMSX3.txt"
 cat > "$OUT/Info.plist" <<'PL'

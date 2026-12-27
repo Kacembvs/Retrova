@@ -26,6 +26,9 @@ enum PS3Settings {
                       ], defaultValue: "0", prefix: prefix),
         EngineSetting(id: "wcb", title: "Effets de couleur exacts", icon: "paintpalette", section: "Video", key: "Write Color Buffers",
                       kind: .bool, defaultValue: "false", prefix: prefix, needsRelaunch: true),
+        // Réglage de Rétrova : correctifs livrés avec le moteur, pour le jeu lancé (apply_game_patches dans l'hôte)
+        EngineSetting(id: "gameFixes", title: "Correctifs de jeux", icon: "bandage", section: "Retrova", key: "Game Fixes",
+                      kind: .bool, defaultValue: "true", prefix: prefix, needsRelaunch: true),
         // Réglage de Rétrova, pas du moteur : lu par l'hôte (apply_title_fixes) au lancement de Call of Duty 3
         EngineSetting(id: "cod3Flicker", title: "Call of Duty 3 : éclairs rouges", icon: "bolt.trianglebadge.exclamationmark",
                       section: "Retrova", key: "Call of Duty 3 Flicker Fix", kind: .int, options: [
@@ -48,7 +51,7 @@ enum PS3Settings {
         EngineSetting(id: "compatibleStates", group: .messages, title: "Favoriser les sauvegardes d'état", icon: "square.and.arrow.down",
                       section: "Savestate", key: "Compatible Savestate Mode", kind: .bool, defaultValue: "false", prefix: prefix, needsRelaunch: true)
     ], footers: [
-        .image: "Si un jeu rame, baisse d'abord la définition. « Effets de couleur exacts » corrige des images noires ou incomplètes dans certains jeux, mais coûte cher. « Call of Duty 3 : éclairs rouges » ne concerne que ce jeu. Le rendu CRT n'existe pas encore pour la PS3 : il donne le même résultat que « Lissé ».",
+        .image: "Si un jeu rame, baisse d'abord la définition. « Effets de couleur exacts » corrige des images noires ou incomplètes dans certains jeux, mais coûte cher. « Correctifs de jeux » corrige des blocages connus dans certains jeux : à couper seulement si un jeu marche moins bien avec. « Call of Duty 3 : éclairs rouges » ne concerne que ce jeu. Le rendu CRT n'existe pas encore pour la PS3 : il donne le même résultat que « Lissé ».",
         .speed: "Pour vérifier la vitesse : Réglages › Affichage en jeu › Afficher les statistiques. Il n'y a pas d'avance rapide sur PS3. « Blocs du processeur Cell » : ce réglage prend effet au prochain lancement et fait recompiler le jeu.",
         .messages: "Sauvegardes d'état PS3 : encore expérimentales, garde aussi celles du jeu. Si le moteur refuse d'en créer une, active « Favoriser les sauvegardes d'état », puis relance le jeu (un peu plus lent)."
     ], render: { filter in

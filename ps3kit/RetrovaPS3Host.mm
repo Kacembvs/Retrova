@@ -222,6 +222,37 @@ namespace
 	int gFlickerFix = 1;
 	const char* const kFlickerFixKey = "Retrova@@Call of Duty 3 Flicker Fix";
 
+	// Correctifs de jeux livrés avec ARMSX3 (blocages, collisions, images lentes) : l'app d'origine les installe dans son
+	// interface, que Rétrova n'a pas. Seuls ceux du jeu lancé sont mis en route, ou coupés si le joueur n'en veut pas.
+	bool gGameFixes = true;
+	const char* const kGameFixesKey = "Retrova@@Game Fixes";
+
+	void apply_game_patches(const std::string& serial)
+	{
+		NSString* folder = [NSBundle.mainBundle.privateFrameworksPath stringByAppendingPathComponent:@"ARMSX3Kit.framework"];
+		static bool written = false;
+		if (!written)
+		{
+			NSString* yaml = [NSString stringWithContentsOfFile:[folder stringByAppendingPathComponent:@"game-patches.yml"]
+			                                           encoding:NSUTF8StringEncoding error:nil];
+			const Rpcs3IOS_Status status = yaml ? Rpcs3IOS_PatchesWrite("armsx3_patch.yml", yaml.UTF8String) : RPCS3_IOS_STATUS_NULL_ARGUMENT;
+			if (status != RPCS3_IOS_STATUS_OK) { NSLog(@"[Retrova PS3] correctifs de jeux non installés (%d)", status); return; }
+			written = true;
+		}
+		NSString* list = [NSString stringWithContentsOfFile:[folder stringByAppendingPathComponent:@"game-patches.tsv"]
+		                                           encoding:NSUTF8StringEncoding error:nil];
+		int applied = 0;
+		for (NSString* line in [list componentsSeparatedByString:@"\n"])
+		{
+			NSArray<NSString*>* f = [line componentsSeparatedByString:@"\t"];
+			if (f.count != 4 || serial != f[2].UTF8String) continue;
+			const Rpcs3IOS_Status status = Rpcs3IOS_PatchSetEnabled(f[0].UTF8String, f[1].UTF8String, f[2].UTF8String, f[3].UTF8String, gGameFixes ? 1 : 0);
+			if (status == RPCS3_IOS_STATUS_OK) applied++;
+			else NSLog(@"[Retrova PS3] correctif « %@ » refusé (%d)", f[1], status);
+		}
+		NSLog(@"[Retrova PS3] %d correctif(s) %s pour %s", applied, gGameFixes ? "actifs" : "coupés", serial.c_str());
+	}
+
 	void apply_title_fixes(const std::string& content)
 	{
 		static NSSet<NSString*>* const callOfDuty3 = [NSSet setWithArray:@[
@@ -243,6 +274,7 @@ namespace
 			{99, "Video@@Disable Vertex Cache", ""},
 		};
 		const std::string serial = armsx3::bridge::abi_internal::boot_serial(content);
+		apply_game_patches(serial);
 		const bool fix = [callOfDuty3 containsObject:@(serial.c_str())];
 		gRetrovaWakeNow.store(fix && gFlickerFix >= 1);
 		NSLog(@"[Retrova PS3] jeu %s, correction %d", serial.c_str(), fix ? gFlickerFix : 0);
@@ -475,6 +507,7 @@ RETROVA_EXPORT void retrova_ps3_set_setting(const char* path, const char* value)
 {
 	const std::string key = path ?: "", text = value ?: "";
 	dispatch_async(core_queue(), ^{
+		if (key == kGameFixesKey) { gGameFixes = text == "true"; return; }
 		if (key == kFlickerFixKey) { gFlickerFix = std::atoi(text.c_str()); return; }
 		if (!initialize()) return;
 		int32_t live = 0;
