@@ -1,0 +1,87 @@
+name: Build Xbox engine (xemu intégré)
+
+# Construit XboxKit, XboxCore (xemu) et MoltenVK dans Vendor/ et les met en cache :
+# le workflow de l'IPA le reprend sous la même clé.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - scripts/build_xbox_kit.sh
+      - xboxkit/**
+      - .github/workflows/build-xbox-kit.yml
+
+concurrency:
+  group: xbox-kit
+  cancel-in-progress: true
+
+jobs:
+  kit:
+    runs-on: macos-15-intel
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Framework déjà construit ?
+        id: kit
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            Vendor/XboxKit.framework
+            Vendor/XboxCore.framework
+            Vendor/MoltenVK.framework
+          key: xbox-kit-${{ hashFiles('scripts/build_xbox_kit.sh', 'xboxkit/**') }}
+          lookup-only: true
+      - name: Outils
+        if: steps.kit.outputs.cache-hit != 'true'
+        run: |
+          X="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"; [ -z "$X" ] || sudo xcode-select -s "$X"
+          xcodebuild -version
+          cmake --version; ninja --version
+          # Déjà sur la machine ou presque : brew ne sert qu'à ce qui manque
+          for t in pkg-config:pkgconf autoconf:autoconf automake:automake glibtoolize:libtool; do
+            command -v "${t%%:*}" >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 brew install "${t##*:}"
+          done
+          python3 -m pip install --user --break-system-packages 'meson==1.9.1' setuptools
+          python3 -m site --user-base; echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
+          # ccache : binaire officiel (brew le compilerait avec toutes ses dépendances)
+          curl -fsSL --retry 3 -o /tmp/ccache.tgz https://github.com/ccache/ccache/releases/download/v4.11.3/ccache-4.11.3-darwin.tar.gz
+          echo "6f187a79fc57864d900aff28f9c3f93d020ed7a849be2f2ead6799959ccf30b0  /tmp/ccache.tgz" | shasum -a 256 -c
+          tar xzf /tmp/ccache.tgz -C /tmp
+          echo "/tmp/ccache-4.11.3-darwin" >> "$GITHUB_PATH"; export PATH="/tmp/ccache-4.11.3-darwin:$PATH"
+          ccache --set-config=max_size=1000M
+          ccache --set-config=cache_dir="$PWD/build/xbox-ccache"
+          ccache --set-config=compiler_check=content
+      - uses: actions/cache@v4
+        if: steps.kit.outputs.cache-hit != 'true'
+        with:
+          path: build/xbox/vcpkg-cache
+          key: xbox-vcpkg-v1
+      # Objets déjà compilés : une nouvelle tentative ne recompile que ce qui a changé
+      - uses: actions/cache/restore@v4
+        if: steps.kit.outputs.cache-hit != 'true'
+        with:
+          path: build/xbox-ccache
+          key: xbox-ccache-${{ github.run_id }}
+          restore-keys: xbox-ccache-
+      - name: Compiler les frameworks Xbox
+        if: steps.kit.outputs.cache-hit != 'true'
+        run: bash scripts/build_xbox_kit.sh
+      - uses: actions/cache/save@v4
+        if: always() && steps.kit.outputs.cache-hit != 'true'
+        with:
+          path: build/xbox-ccache
+          key: xbox-ccache-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Mettre le framework en cache (pour l'IPA)
+        if: steps.kit.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            Vendor/XboxKit.framework
+            Vendor/XboxCore.framework
+            Vendor/MoltenVK.framework
+          key: xbox-kit-${{ hashFiles('scripts/build_xbox_kit.sh', 'xboxkit/**') }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: xbox-kit-log
+          path: build/xbox/logs

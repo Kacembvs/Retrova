@@ -7,10 +7,13 @@ on:
     paths-ignore:
       - vitakit/**
       - x360kit/**
+      - xboxkit/**
       - scripts/*vita_kit*
       - scripts/*x360_kit*
+      - scripts/*xbox_kit*
       - .github/workflows/build-vita-kit.yml
       - .github/workflows/build-x360-kit.yml
+      - .github/workflows/build-xbox-kit.yml
   workflow_dispatch:
   # Le moteur PS2 vient d'être reconstruit : l'IPA est publiée avec lui
   workflow_run:
