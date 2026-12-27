@@ -970,6 +970,13 @@ RETROVA_EXPORT void retrova_x360_set_button(uint32_t mask, bool down) {
   else gButtons.fetch_and(~(mask & 0xFFFF));
   ++gPacket;
 }
+// Gâchettes analogiques (accélérateur des jeux de course) : de 0 à 1
+RETROVA_EXPORT void retrova_x360_set_trigger(int32_t right, float value) {
+  const uint32_t level = uint32_t(std::lround(std::clamp(value, 0.f, 1.f) * 255));
+  uint32_t old = gTriggers;
+  while (!gTriggers.compare_exchange_weak(old, right ? (old & 0x00FFu) | level << 8 : (old & 0xFF00u) | level)) {}
+  ++gPacket;
+}
 // x et y de -1 à 1, y vers le bas
 RETROVA_EXPORT void retrova_x360_set_stick(int32_t stick, float x, float y) {
   const auto axis = [](float v) { return int32_t(std::lround(std::clamp(v, -1.f, 1.f) * 32767)); };

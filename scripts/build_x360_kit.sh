@@ -87,5 +87,5 @@ cat > "$OUT/Info.plist" <<'PL'
 PL
 du -sh "$OUT"
 otool -L "$OUT/X360Kit"
-nm -gU "$OUT/X360Kit" | grep -c retrova_x360_ | grep -qx 16 || { nm -gU "$OUT/X360Kit"; echo "fonctions retrova_x360_* : nombre inattendu" >&2; exit 1; }
+nm -gU "$OUT/X360Kit" | grep -c retrova_x360_ | grep -qx 17 || { nm -gU "$OUT/X360Kit"; echo "fonctions retrova_x360_* : nombre inattendu" >&2; exit 1; }
 echo "== OK"
