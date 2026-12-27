@@ -289,6 +289,8 @@ void commit_settings() {
 // ---- Initialisation (une fois par session de Rétrova) ----
 fs::path storage() { return fs::path(retrova::documents_path()) / "vita3k"; }
 
+void on_activity(bool active);
+
 bool initialize() {
     if (gEmu)
         return true;

@@ -4,6 +4,7 @@
 set -euo pipefail
 
 XENIOS_SHA="c746871b762dc5464e6cfdddca658ea945dac78b"   # 2.4.9
+PATCHES_SHA=d361717e883226a8db4e6955cecaf9be442dcd6b
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SRC="$ROOT/build/xenios-src"
 B="$ROOT/build/xenios-build"
@@ -38,6 +39,14 @@ while read -r path; do
 done < <(git -C "$SRC" config -f .gitmodules --get-regexp '\.path$' | cut -d' ' -f2-)
 run git -C "$SRC" submodule update --init --depth=1 -j8 -- "${MODULES[@]}"
 run git -C "$SRC" submodule update --init --recursive --depth=1 -j8 -- third_party/wxWidgets
+# Correctifs par jeu de XeniOS et table de leur assembleur (même commit que xenia-build.py)
+PATCHES="$SRC/build/data_repos/game-patches"
+if [ ! -f "$PATCHES/patch.py" ]; then
+  mkdir -p "$PATCHES"
+  git -C "$PATCHES" init -q
+  git -C "$PATCHES" fetch -q --depth 1 https://github.com/xenios-jp/game-patches.git "$PATCHES_SHA"
+  git -C "$PATCHES" checkout -q -f FETCH_HEAD
+fi
 python3 "$ROOT/scripts/patch_x360_kit.py" "$SRC" "$ROOT/x360kit"
 cd "$SRC"
 [ -n "$(ls -d .slang/*/bin/slangc 2>/dev/null)" ] || run ./xenia-build.py slang
