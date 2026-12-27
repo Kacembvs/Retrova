@@ -37,34 +37,25 @@ patch("buildfiles/cmake/ConfigureCompiler.cmake",
       "	add_compile_options(-Werror=implicit-fallthrough)\n",
       "	add_compile_options(-Wno-error=implicit-fallthrough)\n")
 
-# Call of Duty 3 : textures qui clignotent (RPCS3 #17171). Des SPU ratent leur réveil quand aucun n'est encore
-# compté en attente ; le correctif proposé dans ce rapport les réveille aussi dans ce cas. Limité à ce jeu.
+# Call of Duty 3 : objets qui clignotent (RPCS3 #17171, apparu avec #15759). Le PPU remet à plus tard certains réveils
+# de SPU, et un réveil remis est perdu si la ligne a encore changé entre-temps : la tâche finit en retard et l'image
+# part avec d'anciennes données. Avec gRetrovaWakeNow (posé par l'hôte pour ce jeu), chaque réveil part tout de suite.
 PPU = "rpcs3/Emu/Cell/PPUThread.cpp"
 patch(PPU, "static bool ppu_res_cache_upstream_title(std::string_view title)\n",
-      """// Rétrova : Call of Duty 3
-static atomic_t<bool> g_ppu_notify_uncounted{false};
-
-static bool ppu_notify_uncounted_title(std::string_view title)
-{
-	return title == "BLES00016"sv || title == "BLES00017"sv || title == "BLES00021"sv || title == "BLJM60027"sv || title == "BLUS30012"sv || title == "BLKS20006"sv;
-}
+      """// Rétrova : réveils immédiats des SPU, demandés par l'hôte pour certains jeux
+#include <atomic>
+std::atomic<bool> gRetrovaWakeNow{false};
 
 static bool ppu_res_cache_upstream_title(std::string_view title)
 """)
 patch(PPU, """				// Nothing to do
 				break;
 """, """				// Nothing to do
-				if (g_ppu_notify_uncounted.observe())
+				if (gRetrovaWakeNow.load(std::memory_order_relaxed))
 				{
 					vm::reservation_notifier_notify(addr, rtime);
 				}
 				break;
 """)
-path = root / PPU
-text = path.read_text()
-line = "	g_ppu_res_cache_upstream = ppu_res_cache_upstream_title(Emu.GetTitleID());\n"
-extra = "	g_ppu_notify_uncounted = ppu_notify_uncounted_title(Emu.GetTitleID());\n"
-if extra not in text:
-    if text.count(line) != 2:
-        sys.exit("patch_ps3_kit : création des fils PPU modifiée dans PPUThread.cpp")
-    path.write_text(text.replace(line, line + extra))
+patch(PPU, "				if (!s_no_postpone && ppu.res_notify_postpone_streak <= 4)\n",
+      "				if (!s_no_postpone && !gRetrovaWakeNow.load(std::memory_order_relaxed) && ppu.res_notify_postpone_streak <= 4)\n")

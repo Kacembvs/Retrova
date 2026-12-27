@@ -26,6 +26,14 @@ enum PS3Settings {
                       ], defaultValue: "0", prefix: prefix),
         EngineSetting(id: "wcb", title: "Effets de couleur exacts", icon: "paintpalette", section: "Video", key: "Write Color Buffers",
                       kind: .bool, defaultValue: "false", prefix: prefix),
+        // Réglage de Rétrova, pas du moteur : lu par l'hôte (apply_title_fixes) au lancement de Call of Duty 3
+        EngineSetting(id: "cod3Flicker", title: "Call of Duty 3 : éclairs rouges", icon: "bolt.trianglebadge.exclamationmark",
+                      section: "Retrova", key: "Call of Duty 3 Flicker Fix", kind: .int, options: [
+                        SettingOption(value: "0", label: "Aucune correction"),
+                        SettingOption(value: "1", label: "Niveau 1 : réveils immédiats"),
+                        SettingOption(value: "2", label: "Niveau 2 : attente éveillée (chauffe plus)"),
+                        SettingOption(value: "3", label: "Niveau 3 : mémoire stricte (le plus lent)")
+                      ], defaultValue: "1", prefix: prefix),
         EngineSetting(id: "limit", group: .speed, title: "Limite d'images", icon: "metronome", section: "Video", key: "Frame limit",
                       kind: .string, options: [
                         SettingOption(value: "Auto", label: "Automatique (comme la console)"),
@@ -40,7 +48,7 @@ enum PS3Settings {
         EngineSetting(id: "compatibleStates", group: .messages, title: "Favoriser les sauvegardes d'état", icon: "square.and.arrow.down",
                       section: "Savestate", key: "Compatible Savestate Mode", kind: .bool, defaultValue: "false", prefix: prefix)
     ], footers: [
-        .image: "Si un jeu rame, baisse d'abord la définition. « Effets de couleur exacts » corrige des images noires ou incomplètes dans certains jeux, mais coûte cher. Le rendu CRT n'existe pas encore pour la PS3 : il donne le même résultat que « Lissé ».",
+        .image: "Si un jeu rame, baisse d'abord la définition. « Effets de couleur exacts » corrige des images noires ou incomplètes dans certains jeux, mais coûte cher. « Call of Duty 3 : éclairs rouges » ne concerne que ce jeu : quitte-le puis relance-le après un changement de niveau. Le rendu CRT n'existe pas encore pour la PS3 : il donne le même résultat que « Lissé ».",
         .speed: "Pour vérifier la vitesse : Réglages › Affichage en jeu › Afficher les statistiques. Il n'y a pas d'avance rapide sur PS3. « Blocs du processeur Cell » : ce réglage prend effet au prochain lancement et fait recompiler le jeu.",
         .messages: "Sauvegardes d'état PS3 : encore expérimentales, garde aussi celles du jeu. Si le moteur refuse d'en créer une, active « Favoriser les sauvegardes d'état », puis relance le jeu (un peu plus lent)."
     ], render: { filter in

@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cmath>
 #include <mutex>
+#include <cstdlib>
 #include <string>
 #include <string_view>
 
@@ -27,6 +28,9 @@ namespace armsx3::bridge::abi_internal { std::string boot_serial(const std::stri
 // Sons de l'interface du moteur et micro : Rétrova ne s'en sert pas (sa session audio reste la sienne).
 extern "C" void armsx3_play_sound(const char*, float) {}
 extern "C" int armsx3_audio_session_set_recording(int) { return 0; }
+
+// PPUThread.cpp (patch_ps3_kit.py) : les réveils des SPU partent tout de suite, jamais remis à plus tard
+extern std::atomic<bool> gRetrovaWakeNow;
 
 namespace
 {
@@ -213,29 +217,44 @@ namespace
 		return eboot(known).fileSystemRepresentation;
 	}
 
-	// Réglages conseillés par le wiki de RPCS3 pour un jeu précis, écrits dans la configuration de ce jeu
+	// Correction des objets qui clignotent dans Call of Duty 3 (RPCS3 #17171, #17010, toujours ouvert sur PC), choisie
+	// dans les réglages PlayStation 3 : 0 = aucune, 1 à 3 = de plus en plus stricte. Lue au lancement du jeu.
+	int gFlickerFix = 1;
+	const char* const kFlickerFixKey = "Retrova@@Call of Duty 3 Flicker Fix";
+
 	void apply_title_fixes(const std::string& content)
 	{
-		// Call of Duty 3 : objets et textures qui clignotent (RPCS3 #17171, #17010)
-		static NSDictionary<NSString*, NSString*>* const callOfDuty3 = @{
-			@"Video@@MSAA": @"Disabled",
-			// Les SPU attendent leurs données éveillés : endormis, ils ratent le réveil et l'image part avec d'anciennes données
-			@"Core@@Disable SPU GETLLAR Spin Optimization": @"true",
-			@"Video@@Disable Asynchronous Memory Manager": @"true",
-			@"Video@@Disable Vertex Cache": @"true",
-		};
-		static NSDictionary<NSString*, NSDictionary<NSString*, NSString*>*>* const fixes = @{
-			@"BLES00016": callOfDuty3, @"BLES00017": callOfDuty3, @"BLES00021": callOfDuty3,
-			@"BLJM60027": callOfDuty3, @"BLUS30012": callOfDuty3, @"BLKS20006": callOfDuty3,
+		static NSSet<NSString*>* const callOfDuty3 = [NSSet setWithArray:@[
+			@"BLES00016", @"BLES00017", @"BLES00021", @"BLJM60027", @"BLUS30012", @"BLKS20006"]];
+		struct step { int level; const char* path; const char* value; };
+		static const step steps[] = {
+			// 1 : anticrénelage coupé (conseil du wiki de RPCS3) ; les réveils immédiats sont dans gRetrovaWakeNow
+			{1, "Video@@MSAA", "Disabled"},
+			// 2 : les SPU attendent leurs données sans s'endormir
+			{2, "Core@@Disable SPU GETLLAR Spin Optimization", "true"},
+			{2, "Core@@SPU Reservation Busy Waiting Enabled", "true"},
+			// 3 : échanges mémoire stricts entre PPU, SPU et RSX
+			{3, "Core@@Accurate SPU DMA", "true"},
+			{3, "Core@@Accurate RSX reservation access", "true"},
+			{3, "Core@@Accurate PPU 128-byte Reservation Op Max Length", "-1"},
+			{3, "Video@@Write Color Buffers", "true"},
+			// Essayés dans le build 281, sans effet : retirés de la configuration du jeu
+			{99, "Video@@Disable Asynchronous Memory Manager", ""},
+			{99, "Video@@Disable Vertex Cache", ""},
 		};
 		const std::string serial = armsx3::bridge::abi_internal::boot_serial(content);
-		NSDictionary<NSString*, NSString*>* fix = fixes[@(serial.c_str())];
-		NSLog(@"[Retrova PS3] jeu %s%@", serial.c_str(), fix ? @" (réglages adaptés)" : @"");
-		for (NSString* path in fix)
+		const bool fix = [callOfDuty3 containsObject:@(serial.c_str())];
+		gRetrovaWakeNow.store(fix && gFlickerFix >= 1);
+		NSLog(@"[Retrova PS3] jeu %s, correction %d", serial.c_str(), fix ? gFlickerFix : 0);
+		if (!fix) return;
+		for (const step& s : steps)
 		{
 			int32_t live = 0;
-			const Rpcs3IOS_Status status = Rpcs3IOS_SettingsSet(serial.c_str(), path.UTF8String, fix[path].UTF8String, gConfig.c_str(), &live);
-			if (status != RPCS3_IOS_STATUS_OK) NSLog(@"[Retrova PS3] réglage %@ refusé (%d)", path, status);
+			// Hors du niveau choisi : le jeu reprend le réglage du joueur
+			const Rpcs3IOS_Status status = s.level <= gFlickerFix
+				? Rpcs3IOS_SettingsSet(serial.c_str(), s.path, s.value, gConfig.c_str(), &live)
+				: Rpcs3IOS_SettingsReset(serial.c_str(), &s.path, 1, gConfig.c_str(), &live);
+			if (status != RPCS3_IOS_STATUS_OK) NSLog(@"[Retrova PS3] réglage %s refusé (%d)", s.path, status);
 		}
 	}
 
@@ -456,6 +475,7 @@ RETROVA_EXPORT void retrova_ps3_set_setting(const char* path, const char* value)
 {
 	const std::string key = path ?: "", text = value ?: "";
 	dispatch_async(core_queue(), ^{
+		if (key == kFlickerFixKey) { gFlickerFix = std::atoi(text.c_str()); return; }
 		if (!initialize()) return;
 		int32_t live = 0;
 		const Rpcs3IOS_Status status = Rpcs3IOS_SettingsSet("", key.c_str(), text.c_str(), gConfig.c_str(), &live);
