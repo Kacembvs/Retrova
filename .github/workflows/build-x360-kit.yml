@@ -1,0 +1,81 @@
+name: Build Xbox 360 engine (XeniOS intégré)
+
+# Construit Vendor/X360Kit.framework (moteur Xbox 360 de XeniOS + hôte Rétrova) et le met en cache :
+# le workflow de l'IPA le reprend sous la même clé.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - scripts/build_x360_kit.sh
+      - scripts/patch_x360_kit.py
+      - x360kit/**
+      - .github/workflows/build-x360-kit.yml
+
+concurrency:
+  group: x360-kit
+  cancel-in-progress: true
+
+jobs:
+  kit:
+    runs-on: macos-15-intel
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Framework déjà construit ?
+        id: kit
+        uses: actions/cache/restore@v4
+        with:
+          path: Vendor/X360Kit.framework
+          key: x360-kit-${{ hashFiles('scripts/build_x360_kit.sh', 'scripts/patch_x360_kit.py', 'x360kit/**') }}
+          lookup-only: true
+      - name: Outils
+        if: steps.kit.outputs.cache-hit != 'true'
+        run: |
+          X="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"; [ -z "$X" ] || sudo xcode-select -s "$X"
+          xcodebuild -version
+          cmake --version; ninja --version   # déjà sur la machine : brew les recompilerait (20 min)
+          # ccache : binaire officiel (brew le compilerait avec toutes ses dépendances)
+          curl -fsSL --retry 3 -o /tmp/ccache.tgz https://github.com/ccache/ccache/releases/download/v4.11.3/ccache-4.11.3-darwin.tar.gz
+          echo "6f187a79fc57864d900aff28f9c3f93d020ed7a849be2f2ead6799959ccf30b0  /tmp/ccache.tgz" | shasum -a 256 -c
+          tar xzf /tmp/ccache.tgz -C /tmp
+          echo "/tmp/ccache-4.11.3-darwin" >> "$GITHUB_PATH"; export PATH="/tmp/ccache-4.11.3-darwin:$PATH"
+          ccache --set-config=max_size=1500M
+          ccache --set-config=cache_dir="$PWD/build/x360-ccache"
+          ccache --set-config=compiler_check=content
+          # Compilateur Metal : à part depuis Xcode 26, et le catalogue d'Apple répond parfois mal
+          for i in 1 2 3 4 5; do sudo xcodebuild -downloadComponent MetalToolchain && break; sleep $((i * 30)); done
+          xcrun --sdk iphoneos metal --version
+      - uses: actions/cache@v4
+        if: steps.kit.outputs.cache-hit != 'true'
+        with:
+          path: |
+            build/xenios-host-tool
+            build/xenios-src/.slang
+          key: x360-host-tool-c746871b-v1
+      # Objets déjà compilés : une nouvelle tentative ne recompile que ce qui a changé
+      - uses: actions/cache/restore@v4
+        if: steps.kit.outputs.cache-hit != 'true'
+        with:
+          path: build/x360-ccache
+          key: x360-ccache-${{ github.run_id }}
+          restore-keys: x360-ccache-
+      - name: Compiler X360Kit.framework
+        if: steps.kit.outputs.cache-hit != 'true'
+        run: bash scripts/build_x360_kit.sh
+      - uses: actions/cache/save@v4
+        if: always() && steps.kit.outputs.cache-hit != 'true'
+        with:
+          path: build/x360-ccache
+          key: x360-ccache-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Mettre le framework en cache (pour l'IPA)
+        if: steps.kit.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: Vendor/X360Kit.framework
+          key: x360-kit-${{ hashFiles('scripts/build_x360_kit.sh', 'scripts/patch_x360_kit.py', 'x360kit/**') }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: x360-kit-log
+          path: build/x360-kit.log
