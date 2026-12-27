@@ -43,9 +43,24 @@ jobs:
           ccache --set-config=max_size=1500M
           ccache --set-config=cache_dir="$PWD/build/x360-ccache"
           ccache --set-config=compiler_check=content
-          # Compilateur Metal : à part depuis Xcode 26, et le catalogue d'Apple répond parfois mal
-          for i in 1 2 3 4 5; do sudo xcodebuild -downloadComponent MetalToolchain && break; sleep $((i * 30)); done
-          xcrun --sdk iphoneos metal --version
+      - name: Compilateur Metal
+        if: steps.kit.outputs.cache-hit != 'true'
+        run: |
+          # À part depuis Xcode 26. Selon l'image, il n'est pas vu tout de suite après son téléchargement
+          ok() { xcrun --sdk iphoneos metal --version; }
+          ok && exit 0
+          for i in 1 2 3; do
+            xcodebuild -downloadComponent MetalToolchain || sudo xcodebuild -downloadComponent MetalToolchain || sleep $((i * 20))
+            for j in 1 2 3 4 5 6; do ok && exit 0; sleep 5; done
+            xcodebuild -showComponent MetalToolchain || true
+            ls /private/var/run/com.apple.security.cryptexd/mnt 2>/dev/null || true
+            rm -rf /tmp/metal-export; mkdir -p /tmp/metal-export
+            xcodebuild -downloadComponent MetalToolchain -exportPath /tmp/metal-export || true
+            ls /tmp/metal-export
+            for f in /tmp/metal-export/*; do sudo xcodebuild -importComponent metalToolchain -importPath "$f" || true; done
+            ok && exit 0
+          done
+          exit 1
       - uses: actions/cache@v4
         if: steps.kit.outputs.cache-hit != 'true'
         with:
