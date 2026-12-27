@@ -98,10 +98,14 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
             onError?(message)
             return
         }
-        if let error = engine.prepare(scene: view.window?.windowScene) ?? engine.checkBeforeBoot() {
-            onError?(error)
-            return
+        engine.prepare(scene: view.window?.windowScene) { [weak self] error in
+            guard let self, !self.stopped else { return }
+            if let error = error ?? self.engine.checkBeforeBoot() { self.onError?(error) } else { self.begin() }
         }
+    }
+
+    /// Moteur prêt : sa vue, la manette, puis le démarrage du jeu
+    private func begin() {
         engine.applySettings()
         if let gameView = engine.gameView {
             view.addSubview(gameView)

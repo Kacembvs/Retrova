@@ -86,6 +86,70 @@ enum VitaKit {
         return jitReady ? nil : text
     }
 
+    // MARK: Préparation en arrière-plan (fil principal pour tout l'état ci-dessous)
+
+    /// Étape en cours, montrée au joueur
+    private(set) static var preparationStep: String?
+    private static var waiting: [(String?) -> Void] = []
+    /// L'étape a dépassé son délai : son fil attend encore, seule une réouverture de Rétrova le libère
+    private static var stuckStep: String?
+    private static let stepTimeout: TimeInterval = 30
+
+    static func prepareInBackground(done: @escaping (String?) -> Void) {
+        if jitReady { done(nil); return }
+        if let stuckStep { done(stuckMessage(stuckStep)); return }
+        waiting.append(done)
+        guard waiting.count == 1 else { return }   // déjà en cours : même réponse pour tous
+        begin("Chargement du moteur PS Vita…")
+        DispatchQueue.global(qos: .userInitiated).async {
+            let start = Date()
+            let loaded = load()
+            BuiltInJIT.trace(String(format: "Moteur PS Vita : bibliothèque %@ en %.1f s", loaded == nil ? "refusée" : "chargée", Date().timeIntervalSince(start)))
+            guard let loaded else {
+                DispatchQueue.main.async { finish(loadError ?? "Le moteur PS Vita est indisponible.") }
+                return
+            }
+            DispatchQueue.main.async {
+                guard stuckStep == nil else { return }
+                begin("Préparation de la mémoire JIT…")
+                DispatchQueue.global(qos: .userInitiated).async {
+                    var reason = [CChar](repeating: 0, count: 512)
+                    let ready = loaded.jitReady(&reason, UInt32(reason.count))
+                    let text = String(cString: reason)
+                    BuiltInJIT.trace("Moteur PS Vita : JIT \(ready ? "prêt" : "refusé") (\(text))")
+                    DispatchQueue.main.async {
+                        jitReady = ready
+                        // Réponse arrivée après le délai : le prochain lancement en profite
+                        if ready { stuckStep = nil }
+                        finish(ready ? nil : "Le moteur PS Vita n'a pas obtenu sa zone JIT (\(text)). Ferme Rétrova complètement, rouvre-la et lance le jeu PS Vita en premier.")
+                    }
+                }
+            }
+        }
+    }
+
+    private static func begin(_ step: String) {
+        preparationStep = step
+        BuiltInJIT.trace("Moteur PS Vita : \(step) (\(RetrovaMemorySnapshot()))")
+        DispatchQueue.main.asyncAfter(deadline: .now() + stepTimeout) {
+            guard preparationStep == step, !waiting.isEmpty else { return }
+            BuiltInJIT.trace("Moteur PS Vita : aucune réponse après \(Int(stepTimeout)) s — \(step)")
+            stuckStep = step
+            finish(stuckMessage(step))
+        }
+    }
+
+    private static func stuckMessage(_ step: String) -> String {
+        "Le moteur PS Vita ne répond pas. Étape bloquée : « \(step) ». Ferme Rétrova complètement avant de réessayer. Le détail est dans Fichiers › Rétrova › Journaux › jit.log."
+    }
+
+    private static func finish(_ message: String?) {
+        preparationStep = nil
+        let callbacks = waiting
+        waiting = []
+        callbacks.forEach { $0(message) }
+    }
+
     // MARK: Logiciel système
 
     /// Données du moteur : console virtuelle, jeux installés, sauvegardes (Fichiers › Rétrova › vita3k)

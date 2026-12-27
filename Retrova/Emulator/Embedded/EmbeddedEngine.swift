@@ -10,6 +10,8 @@ protocol EmbeddedEngine: AnyObject {
 
     /// Charge et prépare le moteur ; nil si tout va bien, sinon le message à montrer
     func prepare(scene: UIWindowScene?) -> String?
+    /// Même chose sans retenir l'écran ; `done` est appelé une seule fois, sur le fil principal
+    func prepare(scene: UIWindowScene?, done: @escaping (String?) -> Void)
     /// Vérifications juste avant le démarrage (BIOS…) ; nil si tout va bien
     func checkBeforeBoot() -> String?
     /// Vue où le moteur dessine (Metal)
@@ -59,6 +61,7 @@ protocol EmbeddedEngine: AnyObject {
 }
 
 extension EmbeddedEngine {
+    func prepare(scene: UIWindowScene?, done: @escaping (String?) -> Void) { done(prepare(scene: scene)) }
     func checkBeforeBoot() -> String? { nil }
     var bootTimeout: TimeInterval { 60 }
     var portraitAspect: CGFloat { 4.0 / 3.0 }

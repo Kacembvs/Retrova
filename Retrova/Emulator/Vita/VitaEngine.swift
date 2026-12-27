@@ -23,6 +23,17 @@ final class VitaEngine: EmbeddedEngine {
         return nil
     }
 
+    /// Chargement et zone JIT hors du fil principal, avec une attente limitée : l'écran reste vivant et le journal
+    /// reçoit chaque étape
+    func prepare(scene: UIWindowScene?, done: @escaping (String?) -> Void) {
+        if VitaKit.firmwareMissing { done(VitaKit.firmwareHelp); return }
+        if !VitaKit.jitReady { RetrovaVitaSignalsActivate(true) }
+        VitaKit.prepareInBackground { reason in
+            if reason != nil { RetrovaVitaSignalsActivate(false) }
+            done(reason)
+        }
+    }
+
     var gameView: UIView? {
         VitaKit.api?.gameView().map { Unmanaged<UIView>.fromOpaque($0).takeUnretainedValue() }
     }
@@ -82,6 +93,7 @@ final class VitaEngine: EmbeddedEngine {
     var runtimeError: String? { failure }
 
     var bootStatus: String? {
+        if let step = VitaKit.preparationStep { return step }
         guard let api = VitaKit.api else { return "Préparation du moteur PS Vita…" }
         var progress: Float = 0
         let percent = { (progress: Float) in "\(Int(progress * 100)) %" }

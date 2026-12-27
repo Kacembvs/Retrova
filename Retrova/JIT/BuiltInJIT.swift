@@ -309,7 +309,6 @@ final class BuiltInJIT: ObservableObject {
 
     fileprivate func received(log line: String) {
         lastHelperSignal = Date()
-        Self.trace("Aide : \(line)")
         journal.append(line)
         if journal.count > Tuning.journalLimit { journal.removeFirst(journal.count - Tuning.journalLimit) }
     }
@@ -363,6 +362,8 @@ final class JITHostBridge: NSObject, RetrovaJITHostProtocol {
         Task { @MainActor [weak owner] in owner?.received(stage: text, fraction: fraction) }
     }
     func log(_ line: String) {
+        // Écrit tout de suite : si l'écran est bloqué, la ligne n'attend pas le fil principal
+        BuiltInJIT.trace("Aide : \(line)")
         Task { @MainActor [weak owner] in owner?.received(log: line) }
     }
     func prepared(_ status: String, reason: String?, txm: NSNumber?) {
