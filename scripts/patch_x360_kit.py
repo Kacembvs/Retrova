@@ -29,4 +29,7 @@ replace("cmake/XeniaHelpers.cmake", "    target_compile_options(${target} PRIVAT
 replace("src/xenia/cpu/backend/jit_memory_ios.cc",
         "      // whatever heap pages are there.\n      xe::FatalError(\n",
         "      // whatever heap pages are there.\n      XELOGW(\n")
+# Le compilateur de Xcode 26 ne déduit pas la taille de ce tableau quand il sert avant d'être instancié
+replace("src/xenia/cpu/backend/interpreter_pieces.h",
+        "static constexpr Instruction kInstructions[] = {", "static constexpr Instruction kInstructions[kCount] = {")
 print("XeniOS adapté pour Rétrova")
