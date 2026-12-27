@@ -3,6 +3,7 @@
  "ps2": "psx",
  "ps3": "psx",
  "psvita": "psvita",
+ "xbox": "xbox",
  "xbox360": "xbox360",
  "snes": "snes",
  "sfc": "snes",

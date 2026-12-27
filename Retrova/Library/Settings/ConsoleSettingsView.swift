@@ -38,7 +38,7 @@ struct ConsoleSettingsPage: View {
     }
 
     static func defaultFilter(_ console: Console) -> String {
-        [.dreamcast, .naomi, .ps1, .ps2, .ps3, .gamecube, .wii, .n64, .psp, .psvita, .xbox360].contains(console.hardware) ? "smooth" : "sharp"
+        [.dreamcast, .naomi, .ps1, .ps2, .ps3, .gamecube, .wii, .n64, .psp, .psvita, .xbox, .xbox360].contains(console.hardware) ? "smooth" : "sharp"
     }
 
     static func summary(_ console: Console) -> String {
@@ -53,6 +53,7 @@ struct ConsoleSettingsPage: View {
         case .dreamcast, .naomi: return "640 × 480"
         case .ps1: return "320 × 240 (jusqu'à 640 × 480)"
         case .ps2: return "640 × 448"
+        case .xbox: return "640 × 480"
         case .ps3, .xbox360: return "1280 × 720"
         case .psvita: return "960 × 544"
         case .snes: return "256 × 224"
@@ -100,6 +101,7 @@ struct ConsoleSettingsPage: View {
             if console == .ps2 { list.append(armsx2IntegratedSection) }
             if console == .ps3 { list.insert(ps3Section, at: 0) }
             if console == .psvita { list.insert(vitaSection, at: 0) }
+            if console == .xbox { list.insert(xboxSection, at: 0) }
             if console == .xbox360 { list.insert(x360Section, at: 0) }
             return list
         }
@@ -409,6 +411,24 @@ struct ConsoleSettingsPage: View {
             statusItem(id: "vitaFonts", title: "Polices PS Vita", subtitle: "PSP2UPDAT.PUP, conseillé : certains jeux n'affichent pas leurs textes sans lui",
                        ok: fonts, text: fonts ? "Présentes" : "Absentes"),
             memoryItem(id: "vitaMemory")
+        ])
+    }
+
+    /// Première Xbox : ses deux fichiers, les formats acceptés
+    private var xboxSection: SettingSection {
+        let missing = XboxKit.missingFiles
+        func item(_ kind: SystemFirmware, id: String, title: String, subtitle: String) -> SettingItem {
+            let there = !missing.contains(kind)
+            return statusItem(id: id, title: title, subtitle: subtitle, ok: there, text: there ? "Présent" : "Manquant")
+        }
+        return SettingSection(id: "xbox", title: "Xbox intégrée",
+                              footer: "Jeux acceptés : image .iso ou .xiso de la première Xbox. Le disque dur de la console est créé tout seul, un par jeu, avec ses sauvegardes. L1 et R1 sont les boutons blanc et noir de la manette d'origine. Données : Fichiers › Rétrova › xemu.",
+                              items: [
+            item(.xboxBoot, id: "xboxBoot", title: "Programme de démarrage", subtitle: "mcpx_1.0.bin, 512 octets"),
+            item(.xboxBIOS, id: "xboxBIOS", title: "BIOS", subtitle: "256 Ko, 512 Ko ou 1 Mo ; un BIOS d'origine non modifié ne lance pas les jeux"),
+            SettingItem(id: "xboxAddBIOS", title: "Choisir mon dossier BIOS", subtitle: "Rétrova reconnaît et range les fichiers", icon: "folder",
+                        kind: .run { navigator.showBIOSImporter = true }),
+            memoryItem(id: "xboxMemory")
         ])
     }
 

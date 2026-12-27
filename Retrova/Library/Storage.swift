@@ -272,6 +272,9 @@ enum Storage {
         case .ps3:
             if let version = PS3Kit.firmwareVersion { return ["Logiciel système \(version)"] }
             return PS3Kit.firmwareFile.map { [$0.lastPathComponent] } ?? []
+        case .xbox:
+            // Les deux fichiers sont indispensables : un seul ne compte pas
+            return XboxKit.missingFiles.isEmpty ? XboxKit.requiredFiles.map(\.fileName) : []
         case .psvita:
             if VitaKit.firmwareInstalled { return ["Logiciel système installé"] }
             // Les polices seules (PSP2UPDAT.PUP) ne suffisent pas à démarrer un jeu

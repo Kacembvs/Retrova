@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
   # Le moteur PS2 vient d'être reconstruit : l'IPA est publiée avec lui
   workflow_run:
-    workflows: ["Build PS2 engine (ARMSX2 intégré)", "Build GameCube engine (Dolphin intégré)", "Build PS3 engine (ARMSX3 intégré)", "Build PS Vita engine (Vita3K intégré)", "Build Xbox 360 engine (XeniOS intégré)", "Build ES-DE engine (ESDEKit)"]
+    workflows: ["Build PS2 engine (ARMSX2 intégré)", "Build GameCube engine (Dolphin intégré)", "Build PS3 engine (ARMSX3 intégré)", "Build PS Vita engine (Vita3K intégré)", "Build Xbox 360 engine (XeniOS intégré)", "Build Xbox engine (xemu intégré)", "Build ES-DE engine (ESDEKit)"]
     types: [completed]
 
 permissions:
@@ -29,7 +29,7 @@ jobs:
   kit:
     runs-on: macos-15-intel  # même système que le cache du moteur (clé de version identique)
     outputs:
-      ready: ${{ steps.lookup.outputs.cache-hit == 'true' && steps.lookup-gc.outputs.cache-hit == 'true' && steps.lookup-ps3.outputs.cache-hit == 'true' && steps.lookup-vita.outputs.cache-hit == 'true' && steps.lookup-x360.outputs.cache-hit == 'true' && steps.lookup-esde.outputs.cache-hit == 'true' }}
+      ready: ${{ steps.lookup.outputs.cache-hit == 'true' && steps.lookup-gc.outputs.cache-hit == 'true' && steps.lookup-ps3.outputs.cache-hit == 'true' && steps.lookup-vita.outputs.cache-hit == 'true' && steps.lookup-x360.outputs.cache-hit == 'true' && steps.lookup-xbox.outputs.cache-hit == 'true' && steps.lookup-esde.outputs.cache-hit == 'true' }}
     steps:
       - uses: actions/checkout@v4
       - id: lookup
@@ -62,6 +62,15 @@ jobs:
           path: Vendor/X360Kit.framework
           key: x360-kit-${{ hashFiles('scripts/build_x360_kit.sh', 'scripts/patch_x360_kit.py', 'x360kit/**') }}
           lookup-only: true
+      - id: lookup-xbox
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            Vendor/XboxKit.framework
+            Vendor/XboxCore.framework
+            Vendor/MoltenVK.framework
+          key: xbox-kit-${{ hashFiles('scripts/build_xbox_kit.sh', 'xboxkit/**') }}
+          lookup-only: true
       - id: lookup-esde
         uses: actions/cache/restore@v4
         with:
@@ -70,7 +79,7 @@ jobs:
             Vendor/ESDELibs.framework
           key: esde-kit-${{ hashFiles('esde-port/**') }}
           lookup-only: true
-      - if: (steps.lookup.outputs.cache-hit != 'true' || steps.lookup-gc.outputs.cache-hit != 'true' || steps.lookup-ps3.outputs.cache-hit != 'true' || steps.lookup-vita.outputs.cache-hit != 'true' || steps.lookup-x360.outputs.cache-hit != 'true' || steps.lookup-esde.outputs.cache-hit != 'true') && github.event_name == 'push'
+      - if: (steps.lookup.outputs.cache-hit != 'true' || steps.lookup-gc.outputs.cache-hit != 'true' || steps.lookup-ps3.outputs.cache-hit != 'true' || steps.lookup-vita.outputs.cache-hit != 'true' || steps.lookup-x360.outputs.cache-hit != 'true' || steps.lookup-xbox.outputs.cache-hit != 'true' || steps.lookup-esde.outputs.cache-hit != 'true') && github.event_name == 'push'
         run: echo "::notice title=IPA différée::Moteur intégré en reconstruction, l'IPA sera publiée à la fin de sa construction"
 
   build:
@@ -342,6 +351,16 @@ jobs:
           path: Vendor/X360Kit.framework
           key: x360-kit-${{ hashFiles('scripts/build_x360_kit.sh', 'scripts/patch_x360_kit.py', 'x360kit/**') }}
 
+      - name: Moteur de la première Xbox, xemu intégré (cache)
+        id: cache-xbox-kit
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            Vendor/XboxKit.framework
+            Vendor/XboxCore.framework
+            Vendor/MoltenVK.framework
+          key: xbox-kit-${{ hashFiles('scripts/build_xbox_kit.sh', 'xboxkit/**') }}
+
       # Vrai moteur d'ES-DE : construit à part (build-esde-kit.yml), repris ici depuis le cache.
       # Absent : l'app sort quand même, sans l'entrée « Ouvrir ES-DE ».
       - name: Moteur ES-DE intégré (cache)
@@ -484,7 +503,7 @@ jobs:
           else
             echo "::warning title=PS3 intégrée::ARMSX3Kit.framework absent (pas encore construit)"
           fi
-          for fw in Vita3KKit X360Kit; do
+          for fw in Vita3KKit X360Kit XboxKit XboxCore MoltenVK; do
             K="$APP/Frameworks/$fw.framework"
             if [ -d "$K" ]; then
               du -sh "$K"; ls "$K"

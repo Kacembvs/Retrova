@@ -36,13 +36,14 @@ final class AppRouter: ObservableObject {
     /// la même session : chacun a sa zone de code réservée au démarrage de Rétrova, et les gestionnaires de
     /// fautes d'un moteur sont rendus à l'arrêt de sa partie. Aucun redémarrage de l'app.
     enum HeavyEngine: String {
-        case ps2, ps3, vita, x360, dolphin, flycast
+        case ps2, ps3, vita, xbox, x360, dolphin, flycast
 
         init?(console: Console) {
             switch console.hardware {
             case .ps2 where console.core?.runsInPS2Kit == true: self = .ps2
             case .ps3: self = .ps3
             case .psvita: self = .vita
+            case .xbox: self = .xbox
             case .xbox360: self = .x360
             case .gamecube, .wii: self = .dolphin
             case .dreamcast, .naomi: self = .flycast
@@ -257,6 +258,10 @@ final class AppRouter: ObservableObject {
             if let problem = PS3Kit.memoryProblem() { library.lastImportMessage = problem; return }
             if PS3Kit.firmwareMissing { findFirmware(.ps3, help: PS3Kit.firmwareHelp, then: game); return }
         }
+        if game.console == .xbox, let missing = XboxKit.missingFiles.first {
+            findFirmware(missing, help: XboxKit.firmwareHelp, then: game)
+            return
+        }
         if game.console == .psvita, VitaKit.firmwareMissing { findFirmware(.vita, help: VitaKit.firmwareHelp, then: game); return }
         refreshJIT()
         // JIT utilisable maintenant (script encore actif) : sinon on le (ré)active, puis le jeu se lance
@@ -273,11 +278,12 @@ final class AppRouter: ObservableObject {
             // PS3 déjà chargée : même principe, sa zone JIT est préparée une fois pour toute la session
             let ps3Ready = HeavyEngine(console: game.console) == .ps3 && PS3Kit.isLoaded
             if ps3Ready, RetrovaJITDetachScript() { BuiltInJIT.trace("Script JIT détaché avant la reprise de la PS3") }
-            // PS Vita et Xbox 360 : zones de code préparées au premier jeu, gardées ensuite
+            // PS Vita et les deux Xbox : zones de code préparées au premier jeu, gardées ensuite
             let vitaReady = HeavyEngine(console: game.console) == .vita && VitaKit.jitReady
             let x360Ready = HeavyEngine(console: game.console) == .x360 && X360Kit.jitKept
-            if vitaReady || x360Ready, RetrovaJITDetachScript() { BuiltInJIT.trace("Script JIT détaché avant la reprise de la \(game.console.shortName)") }
-            let responds = ps2Ready || ps3Ready || vitaReady || x360Ready ? RetrovaIsJITEnabled() : RetrovaJITScriptResponds()
+            let xboxReady = HeavyEngine(console: game.console) == .xbox && XboxKit.jitReady
+            if vitaReady || xboxReady || x360Ready, RetrovaJITDetachScript() { BuiltInJIT.trace("Script JIT détaché avant la reprise : \(game.console.shortName)") }
+            let responds = ps2Ready || ps3Ready || vitaReady || xboxReady || x360Ready ? RetrovaIsJITEnabled() : RetrovaJITScriptResponds()
             BuiltInJIT.trace("Lancement \(game.console.rawValue) « \(game.title) » : JIT \(responds ? "prêt" : "à activer")")
             BuiltInJIT.trace("Mémoire avant lancement : \(RetrovaMemorySnapshot())")
             guard responds else { activateJIT(then: game); return }
@@ -304,6 +310,8 @@ final class AppRouter: ObservableObject {
     private func findFirmware(_ kind: SystemFirmware, help: String, then game: Game) {
         Task {
             switch await library.fetchFirmware(kind) {
+            // Copié, mais ce n'est pas le bon fichier : on l'explique au lieu de le reprendre sans fin
+            case .ready where kind.storedFile == nil: library.lastImportMessage = help
             case .ready:
                 // Polices de la PS Vita : prises au passage si elles sont là, le jeu démarre aussi sans elles
                 if kind == .vita, VitaKit.firmwareFile(.vitaFonts) == nil { _ = await library.fetchFirmware(.vitaFonts) }

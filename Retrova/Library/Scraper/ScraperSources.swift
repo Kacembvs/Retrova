@@ -513,6 +513,7 @@ extension Console {
         case .ps2: return 58
         case .ps3: return 59
         case .psvita: return 62
+        case .xbox: return 32
         case .xbox360: return 33
         case .psp: return 61
         case .gamecube: return 13
@@ -553,6 +554,7 @@ extension Console {
         case .ps2: return 11
         case .ps3: return 12
         case .psvita: return 39
+        case .xbox: return 14
         case .xbox360: return 15
         case .psp: return 13
         case .gamecube: return 2
@@ -588,6 +590,7 @@ extension Console {
         case .ps2: return 8
         case .ps3: return 9
         case .psvita: return 46
+        case .xbox: return 11
         case .xbox360: return 12
         case .psp: return 38
         case .gamecube: return 21

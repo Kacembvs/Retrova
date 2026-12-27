@@ -4,7 +4,7 @@ import Foundation
 /// Une console est décrite ici une seule fois ; son identité visuelle est dans DesignSystem/ConsoleTheme.swift.
 enum Console: String, CaseIterable, Identifiable, Codable {
     // Ordre d'affichage dans le sélecteur
-    case dreamcast, ps1, ps2, ps3, psp, psvita, xbox360, gamecube, wii, n64, nds, snes, sfc, nes, famicom, fds
+    case dreamcast, ps1, ps2, ps3, psp, psvita, xbox, xbox360, gamecube, wii, n64, nds, snes, sfc, nes, famicom, fds
     case megadrive, genesis, segacd, megacd, sega32x, mastersystem, gamegear
     case pcengine, tg16, supergrafx, pcenginecd, tgcd, gba, gbc, gb, ngp, ngpc
     case neogeo, cps1, cps2, cps3, naomi, atomiswave, arcade
@@ -34,6 +34,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .ps2: return "PlayStation 2"
         case .ps3: return "PlayStation 3"
         case .psvita: return "PlayStation Vita"
+        case .xbox: return "Xbox"
         case .xbox360: return "Xbox 360"
         case .gamecube: return "GameCube"
         case .wii: return "Wii"
@@ -78,7 +79,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     /// Consoles qui ont besoin du JIT (StikDebug) sur iOS
     /// (Avec l'app ARMSX2 à côté, c'est elle qui demande le JIT, pas Rétrova.)
     var needsJIT: Bool {
-        [.dreamcast, .naomi, .gamecube, .wii, .ps3, .psvita, .xbox360].contains(hardware) || (self == .ps2 && core?.isExternal != true)
+        [.dreamcast, .naomi, .gamecube, .wii, .ps3, .psvita, .xbox, .xbox360].contains(hardware) || (self == .ps2 && core?.isExternal != true)
     }
 
     /// Moteurs capables de faire tourner la console, le conseillé en premier
@@ -89,6 +90,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .ps2: return [.armsx2, .play]
         case .ps3: return [.armsx3]
         case .psvita: return [.vita3k]
+        case .xbox: return [.xemu]
         case .xbox360: return [.xenios]
         case .gamecube, .wii: return [.dolphin]
         case .snes: return [.snes9x]
@@ -165,6 +167,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .ps2: return ["ps2", "playstation2", "sonyplaystation2"]
         case .ps3: return ["ps3", "playstation3", "sonyplaystation3"]
         case .psvita: return ["psvita", "vita", "playstationvita", "sonyplaystationvita", "psv"]
+        case .xbox: return ["xbox", "xbox1", "xboxog", "xboxoriginal", "originalxbox", "microsoftxbox"]
         case .xbox360: return ["xbox360", "x360", "microsoftxbox360"]
         case .gamecube: return ["gc", "gamecube", "ngc", "nintendogamecube", "gcn"]
         case .wii: return ["wii", "nintendowii"]
@@ -220,6 +223,8 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .ps3: return ["chd", "iso", "pkg"]
         // PS Vita : jeu déchiffré en archive (.vpk, .zip) ou jeu PSN (.pkg, avec sa licence .zrif à côté)
         case .psvita: return ["vpk", "zip", "pkg"]
+        // Première Xbox : image de disque, complète ou « XISO » (le moteur trouve lui-même la partie jeu)
+        case .xbox: return ["iso", "xiso"]
         // Xbox 360 : image de disque, sa version compressée, ou programme seul ; un dossier compte aussi (voir isGameFolder)
         case .xbox360: return ["iso", "zar", "xex"]
         case .gamecube: return ["rvz", "iso", "gcm", "gcz", "ciso", "wia", "dol", "elf"]
@@ -336,6 +341,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .ps2: return "Sony_-_PlayStation_2"
         case .ps3: return "Sony_-_PlayStation_3"
         case .psvita: return "Sony_-_PlayStation_Vita"
+        case .xbox: return "Microsoft_-_Xbox"
         case .xbox360: return "Microsoft_-_Xbox_360"
         case .gamecube: return "Nintendo_-_GameCube"
         case .wii: return "Nintendo_-_Wii"
@@ -385,6 +391,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
             guard core == .armsx2 else { return "aucun (BIOS intégré de Play!)" }
             return core?.isExternal == true ? "BIOS PS2 à ajouter dans l'app ARMSX2" : "scph….bin de ta PS2 (obligatoire)"
         case .ps3: return "PS3UPDAT.PUP, le logiciel système gratuit de Sony (obligatoire)"
+        case .xbox: return "mcpx_1.0.bin (512 octets) et un BIOS Xbox modifié (256 Ko à 1 Mo), tous deux obligatoires"
         case .psvita: return "PSVUPDAT.PUP, le logiciel système gratuit de Sony (obligatoire), et PSP2UPDAT.PUP, ses polices (conseillé)"
         default: return "aucun"
         }
@@ -396,6 +403,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .armsx2? where core?.runsInPS2Kit == true: return PS2Engine.shared
         case .armsx3?: return PS3Engine.shared
         case .vita3k?: return VitaEngine.shared
+        case .xemu?: return XboxEngine.shared
         case .xenios?: return X360Engine.shared
         case .dolphin?: return GCEngine.forConsole(self)
         default: return nil
@@ -403,14 +411,14 @@ enum Console: String, CaseIterable, Identifiable, Codable {
     }
 
     /// Stick gauche de la manette recopié sur la croix (consoles sans stick analogique utile)
-    var stickDrivesDpad: Bool { ![.dreamcast, .ps2, .ps3, .n64, .gamecube, .wii, .psp, .psvita, .xbox360].contains(hardware) }
+    var stickDrivesDpad: Bool { ![.dreamcast, .ps2, .ps3, .n64, .gamecube, .wii, .psp, .psvita, .xbox, .xbox360].contains(hardware) }
 
     /// Sauvegardes d'état : le moteur Xbox 360 n'en a pas (le jeu garde ses propres sauvegardes)
     var supportsStates: Bool { self != .xbox360 }
     /// États assez sûrs pour leur confier la partie quand on relance un jeu
     var statesAreReliable: Bool { supportsStates && self != .ps3 }
-    /// Avance rapide : ni la PS3 ni la Xbox 360 n'en ont
-    var supportsFastForward: Bool { ![.ps3, .xbox360].contains(self) }
+    /// Avance rapide : ni la PS3 ni les Xbox n'en ont
+    var supportsFastForward: Bool { ![.ps3, .xbox, .xbox360].contains(self) }
     /// Écran tactile de la console sur l'image du jeu (moteurs intégrés ; la DS a sa propre gestion)
     var hasFrontTouchscreen: Bool { self == .psvita }
 }
@@ -425,7 +433,7 @@ enum CompressedFormat: String {
 
 /// Moteurs d'émulation (cœurs libretro) intégrés à Rétrova
 enum EmulatorCore: String, CaseIterable, Identifiable {
-    case flycast, beetlePSX, pcsxRearmed, play, armsx2, armsx3, vita3k, xenios, dolphin, snes9x, genesisPlusGX, mgba, fbneo
+    case flycast, beetlePSX, pcsxRearmed, play, armsx2, armsx3, vita3k, xemu, xenios, dolphin, snes9x, genesisPlusGX, mgba, fbneo
     case fceumm, beetlePCE, picodrive, mupen64, ppsspp, melonds, race, beetleNGP
 
     var id: String { rawValue }
@@ -439,6 +447,7 @@ enum EmulatorCore: String, CaseIterable, Identifiable {
         case .armsx2: return "ARMSX2"
         case .armsx3: return PS3Kit.frameworkName
         case .vita3k: return VitaKit.frameworkName
+        case .xemu: return XboxKit.frameworkName
         case .xenios: return X360Kit.frameworkName
         case .dolphin: return GCKit.frameworkName
         case .snes9x: return "Snes9x"
@@ -465,6 +474,7 @@ enum EmulatorCore: String, CaseIterable, Identifiable {
         case .armsx2: return "ARMSX2"
         case .armsx3: return "ARMSX3"
         case .vita3k: return "Vita3K"
+        case .xemu: return "xemu"
         case .xenios: return "XeniOS"
         case .dolphin: return "Dolphin"
         case .snes9x: return "Snes9x"
@@ -492,6 +502,7 @@ enum EmulatorCore: String, CaseIterable, Identifiable {
                 : "PCSX2 pour iPhone, de loin le plus fidèle et le plus rapide, intégré à Rétrova. Demande un BIOS PS2 et le JIT."
         case .armsx3: return "RPCS3 pour iPhone (ARMSX3), intégré à Rétrova. Encore jeune : certains jeux tournent bien, beaucoup non. Demande le logiciel système PS3 et le JIT."
         case .vita3k: return "Vita3K pour iPhone (Hinoki), intégré à Rétrova. Beaucoup de jeux tournent, pas tous. Demande le logiciel système PS Vita et le JIT."
+        case .xemu: return "xemu pour iPhone (DukeX, adapté par Xenith), intégré à Rétrova. Exigeant : les jeux lourds peuvent ramer. Demande le programme de démarrage et le BIOS de la Xbox, et le JIT."
         case .xenios: return "Xenia pour iPhone (XeniOS), intégré à Rétrova. Très jeune et très exigeant : certains jeux tournent, beaucoup non. Demande le JIT, aucun BIOS."
         case .play: return "Intégré à Rétrova, sans BIOS, mais lent et peu compatible."
         case .genesisPlusGX: return "Le plus fidèle pour les consoles Sega 8 et 16 bits et le Mega-CD."
@@ -530,6 +541,7 @@ enum EmulatorCore: String, CaseIterable, Identifiable {
     var isInstalled: Bool {
         if self == .armsx2 { return !Self.armsx2Hosts.isEmpty }
         if self == .xenios { return X360Kit.isEmbedded }
+        if self == .xemu { return XboxKit.isEmbedded }
         guard let dir = Bundle.main.privateFrameworksPath else { return true }
         return FileManager.default.fileExists(atPath: "\(dir)/\(framework).framework/\(framework)")
     }

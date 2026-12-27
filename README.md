@@ -21,6 +21,7 @@ L'émulateur multi-consoles pour iPhone (puis Android). Première console : **Dr
 
 ## Moteurs PS Vita et Xbox 360
 - PS Vita : [Hinoki / Vita3K pour iPhone](https://github.com/oledz-i/Vita3KiOS) (GPL-2.0 ou ultérieure), `scripts/build_vita_kit.sh` ; licence dans le framework.
+- Première Xbox : [xemu](https://xemu.app) (GPL-2.0), par [DukeX](https://github.com/MaftyManicEMU/DukeX) et [Xenith](https://github.com/GaelQuinta/Xenith), `scripts/build_xbox_kit.sh` ; voir `xboxkit/xenith/LISEZMOI.md`.
 - Xbox 360 : [XeniOS](https://github.com/xenios-jp/XeniOS) / Xenia (BSD), `scripts/build_x360_kit.sh` ; licence dans le framework.
 
 ## Licence

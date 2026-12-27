@@ -122,6 +122,19 @@ targets:
         embed: true
         link: false
         codeSign: false
+      # Moteur de la première Xbox, xemu / DukeX (scripts/build_xbox_kit.sh, iOS 26), chargé par XboxKit
+      - framework: Vendor/XboxKit.framework
+        embed: true
+        link: false
+        codeSign: false
+      - framework: Vendor/XboxCore.framework
+        embed: true
+        link: false
+        codeSign: false
+      - framework: Vendor/MoltenVK.framework
+        embed: true
+        link: false
+        codeSign: false
       # Moteur Xbox 360 Xenia / XeniOS intégré (scripts/build_x360_kit.sh, iOS 26), chargé par X360Kit
       - framework: Vendor/X360Kit.framework
         embed: true

@@ -640,7 +640,7 @@ struct LaunchCard: View {
 
     static func usesDisc(_ console: Console) -> Bool {
         switch console.hardware {
-        case .dreamcast, .ps1, .ps2, .ps3, .xbox360, .gamecube, .wii, .segacd, .pcenginecd: return true
+        case .dreamcast, .ps1, .ps2, .ps3, .xbox, .xbox360, .gamecube, .wii, .segacd, .pcenginecd: return true
         default: return false
         }
     }

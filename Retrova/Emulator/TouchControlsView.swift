@@ -3,7 +3,7 @@ import SwiftUI
 /// Choix du joystick tactile, par console (Réglages › console › Contrôles tactiles)
 enum TouchLayout {
     /// Consoles dont la manette d'origine a un stick analogique
-    static func hasAnalogStick(_ console: Console) -> Bool { [.dreamcast, .ps1, .ps2, .ps3, .gamecube, .wii, .n64, .psp, .psvita, .xbox360].contains(console) }
+    static func hasAnalogStick(_ console: Console) -> Bool { [.dreamcast, .ps1, .ps2, .ps3, .gamecube, .wii, .n64, .psp, .psvita, .xbox, .xbox360].contains(console) }
 
     /// Par défaut : joystick pour les consoles à stick, croix pour les autres
     static func defaultStick(_ console: Console) -> Bool { hasAnalogStick(console.hardware) }
@@ -34,7 +34,7 @@ struct TouchControlsView: View {
     /// Boutons de tranche simples (L/R) plutôt que des gâchettes analogiques
     private var hasShoulders: Bool { [.snes, .gba, .psp, .nds].contains(console) }
     private var hasSelect: Bool { ![.dreamcast, .megadrive, .segacd, .sega32x, .mastersystem, .gamegear, .gamecube, .n64, .ngp, .ngpc].contains(console) }
-    private var selectLabel: String { console == .wii ? "−" : (console.usesRomsets ? "COIN" : (console == .xbox360 ? "BACK" : "SELECT")) }
+    private var selectLabel: String { console == .wii ? "−" : (console.usesRomsets ? "COIN" : ([.xbox, .xbox360].contains(console) ? "BACK" : "SELECT")) }
     private var startLabel: String {
         switch console {
         case .wii: return "+"
@@ -48,7 +48,7 @@ struct TouchControlsView: View {
     private func triggerLabel(right: Bool) -> String {
         switch console {
         case .ps1, .ps2, .ps3, .psvita: return right ? "R2" : "L2"
-        case .xbox360: return right ? "RT" : "LT"
+        case .xbox, .xbox360: return right ? "RT" : "LT"
         case .wii: return right ? "B" : "Z"      // B de la Wiimote, Z du Nunchuk
         case .n64: return "Z"                    // gâchette Z sous la manette (L2 de Rétrova)
         default: return right ? "R" : "L"
@@ -60,6 +60,7 @@ struct TouchControlsView: View {
         switch console {
         case .ps1, .ps2, .ps3: return right ? "R1" : "L1"
         case .psvita: return right ? "R" : "L"
+        case .xbox: return right ? "NOIR" : "BLANC"
         case .xbox360: return right ? "RB" : "LB"
         case .gamecube: return right ? "Z" : nil
         case .wii: return right ? "SECOUER" : "C"  // secousse de la Wiimote, C du Nunchuk

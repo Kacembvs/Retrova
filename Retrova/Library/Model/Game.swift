@@ -85,6 +85,7 @@ struct Game: Identifiable, Hashable, Codable {
         var base = folder ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
         // « Jeu.nkit.rvz » / « Jeu.nkit.iso » : NKit est un format de réduction, pas une partie du titre
         if base.lowercased().hasSuffix(nkitSuffix) { base = String(base.dropLast(nkitSuffix.count)) }
+        if base.lowercased().hasSuffix(".xiso") { base = String(base.dropLast(5)) }   // « Halo.xiso.iso »
         return Self.clean(base)
     }
 

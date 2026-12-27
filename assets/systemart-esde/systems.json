@@ -89,6 +89,15 @@
   "description": "La Wii (connue officieusement sous le nom de Nintendo Wii) est une console de jeux vidéo de salon lancée par Nintendo le 19 novembre 2006. En tant que console de septième génération, la Wii était en concurrence avec la Xbox 360 de Microsoft et la PlayStation 3 de Sony. Nintendo a déclaré que sa console visait un public plus large que celui des deux autres consoles.\n\nAu premier trimestre 2016, la Wii était en tête des ventes mondiales de sa génération par rapport à la PlayStation 3 et à la Xbox 360, avec plus de 101 millions d'unités vendues ; en décembre 2009, la console a battu le record de ventes pour un mois aux États-Unis.",
   "color": "78c6eb"
  },
+ "xbox": {
+  "name": "Xbox",
+  "manufacturer": "Microsoft",
+  "year": "2001",
+  "releaseDate": "2001-11-15",
+  "hardware": "Console",
+  "description": "Xbox est une marque de jeux vidéo créée et détenue par Microsoft. Elle représente une série de consoles de jeux vidéo développées par Microsoft, avec trois consoles sorties respectivement dans les sixième, septième et huitième générations. La marque représente également des applications (jeux), des services de streaming, un service en ligne appelé Xbox Live et la branche de développement appelée Xbox Game Studios.\n\nLa marque a été introduite pour la première fois aux États-Unis en novembre 2001, avec le lancement de la console Xbox originale.",
+  "color": "66a853"
+ },
  "xbox360": {
   "name": "Xbox 360",
   "manufacturer": "Microsoft",
