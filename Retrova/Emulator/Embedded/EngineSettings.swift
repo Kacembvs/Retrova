@@ -28,6 +28,8 @@ struct EngineSetting: Identifiable {
     var offValue = "false"
     /// Préfixe des préférences du moteur (réglages appliqués en direct, sans relancer le jeu)
     let prefix: String
+    /// Lu par le moteur au lancement du jeu seulement : modifié en jeu, Rétrova propose de relancer
+    var needsRelaunch = false
 
     var storageKey: String { prefix + id }
 

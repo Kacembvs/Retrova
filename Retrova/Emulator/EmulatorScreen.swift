@@ -395,7 +395,7 @@ struct EmulatorScreen: View {
             if command == .options { openMenu() }
             return
         }
-        let actions = menuMode.actions
+        let actions = menuMode.actions(for: game.console)
         let grid = FocusGrid(count: actions.count, columns: 1)
         if let target = grid.move(from: pauseFocus, command), [.up, .down].contains(command) {
             if target != pauseFocus { pauseFocus = target; FocusFeedback.shared.moved() }
@@ -464,6 +464,8 @@ struct EmulatorScreen: View {
         where key.hasPrefix("retrova.") && !live.contains(where: key.hasPrefix) && !(value is Data) {
             values[key] = "\(value)"
         }
+        // Sauf ceux que le moteur ne lit qu'au lancement (PS3) ; valeur effective, réglage d'origine compris
+        for setting in engine?.all ?? [] where setting.needsRelaunch { values[setting.storageKey] = setting.value }
         return values
     }
 

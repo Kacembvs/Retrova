@@ -6,7 +6,11 @@ enum PauseMenuMode {
 
     var heading: String { self == .pause ? "PAUSE" : "NOUVEAUX RÉGLAGES" }
 
-    var actions: [PauseAction] {
+    func actions(for console: Console) -> [PauseAction] {
+        // PS3 : états de sauvegarde encore expérimentaux, on ne leur confie pas la partie pour relancer
+        if console == .ps3 {
+            return self == .pause ? PauseAction.allCases.filter { $0 != .relaunchKeep } : [.relaunchFresh, .resume]
+        }
         switch self {
         case .pause: return PauseAction.allCases
         case .applySettings: return [.relaunchKeep, .relaunchFresh, .resume]
@@ -27,7 +31,7 @@ enum PauseAction: CaseIterable, Identifiable {
         case .loadState: return "Charger un état"
         case .settings: return "Réglages \(console.shortName)"
         case .relaunchKeep: return "Relancer en gardant ma partie"
-        case .relaunchFresh: return "Relancer depuis le début"
+        case .relaunchFresh: return console == .ps3 ? "Relancer le jeu (dernière sauvegarde du jeu)" : "Relancer depuis le début"
         case .toggleTouch: return touchVisible ? "Masquer les contrôles tactiles" : "Afficher les contrôles tactiles"
         case .quit: return "Quitter le jeu"
         }
@@ -64,7 +68,7 @@ struct PauseMenuView: View {
     private static let coverWidthLandscape: CGFloat = 200
     private static let coverWidthPortrait: CGFloat = 120
 
-    private var actions: [PauseAction] { mode.actions }
+    private var actions: [PauseAction] { mode.actions(for: game.console) }
     private var linear: Bool { DS.Theme.isLinear }
 
     /// Bandeau d'aides noir du thème Linear
