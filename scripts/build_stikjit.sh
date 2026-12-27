@@ -17,6 +17,27 @@ git -C "$WORK" remote add origin "$STIKJIT_REPO"
 git -C "$WORK" fetch -q --depth 1 origin "$STIKJIT_COMMIT"
 git -C "$WORK" checkout -q FETCH_HEAD
 
+# Adresses complètes. StikJIT écrivait l'adresse des pages à préparer sur 9 chiffres hexadécimaux (36 bits) : une zone
+# placée au-dessus de 64 Go était donc « préparée » à une fausse adresse basse, en écrasant la mémoire de Rétrova
+# (PS Vita figée le 27 déc., builds 290 à 295 ; mode lent PS2 du 6 déc.). 10 chiffres couvrent toutes les adresses d'iOS.
+python3 - "$WORK/Sources/ScriptRunner.swift" <<'PY'
+import re, sys
+path = sys.argv[1]
+text = open(path, encoding="utf-8").read()
+def swap(old, new):
+    global text
+    if text.count(old) != 1: sys.exit("ScriptRunner.swift : texte attendu introuvable : " + old)
+    text = text.replace(old, new)
+swap("jitPageCommandLength = 19", "jitPageCommandLength = 20")
+swap("for nibble in 0..<9 {", "for nibble in 0..<10 {")
+swap("UInt64((8 - nibble) * 4)", "UInt64((9 - nibble) * 4)")
+swap("hashIndex: start + 16)", "hashIndex: start + 17)")
+for index in range(16, 10, -1):
+    swap(f"buffer[start + {index}] =", f"buffer[start + {index + 1}] =")
+open(path, "w", encoding="utf-8").write(text)
+print("StikJIT : adresses complètes")
+PY
+
 cd "$WORK"
 command -v xcodegen >/dev/null || brew install xcodegen
 xcodegen generate
