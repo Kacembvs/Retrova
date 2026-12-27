@@ -52,7 +52,7 @@ enum X360Settings {
             ("8", "Courte (moins de retard)"), ("16", "Moyenne"), ("32", "Longue"), ("64", "Très longue (moins de coupures)")
         ], fallback: "8", relaunch: true)
     ], footers: [
-        .image: "Le moteur dessine en 720p, comme la console : il n'a pas de définition supérieure sur iPhone. « Agrandissement MetalFX » affine l'image sur ton écran. Si un jeu rame, coupe « Effets d'écran exacts » (certains reflets ou ombres peuvent manquer). Les rendus « Net » et « CRT » n'existent pas encore pour la Xbox 360.",
+        .image: "Le moteur dessine en 720p, comme la console : il n'a pas de définition supérieure sur iPhone. « Agrandissement MetalFX » affine l'image sur ton écran. Si un jeu rame, coupe « Effets d'écran exacts » (certains reflets ou ombres peuvent manquer). Il n'y a pas de choix de rendu (net, CRT) sur Xbox 360 pour l'instant.",
         .speed: "Il n'y a pas d'avance rapide sur Xbox 360. Pour vérifier la vitesse : Réglages › Affichage en jeu › Afficher les statistiques.",
         .messages: "Son haché : allonge « Réserve de son ». Quand un réglage n'est lu qu'au lancement, Rétrova propose de relancer : la partie reprend à la dernière sauvegarde du jeu."
     ], render: { _ in [] }, iniSources: [

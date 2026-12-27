@@ -317,7 +317,7 @@ struct ConsoleSettingsPage: View {
             ])
         return [
             SettingSection(id: "engineImage", title: "Image", footer: engine.footers[.image],
-                           items: [renderItem] + engineItems(engine, .image)),
+                           items: (engine.hasRender ? [renderItem] : []) + engineItems(engine, .image)),
             section(.speed, id: "engineSpeed", title: "Vitesse"),
             section(.messages, id: "engineMessages", title: "Démarrage et messages", extra: bootItems + [reset]),
             everything

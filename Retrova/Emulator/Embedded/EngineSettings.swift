@@ -79,6 +79,9 @@ struct EngineSettings {
         UserDefaults.standard.string(forKey: SettingKey.filter(console)) ?? ConsoleSettingsPage.defaultFilter(console)
     }
 
+    /// Le moteur sait-il changer de rendu (lissé / net / CRT) ? Sinon le choix n'est pas proposé
+    var hasRender: Bool { !render("sharp").isEmpty }
+
     /// Valeurs à envoyer au moteur : réglages listés + rendu
     var values: [EngineValue] {
         all.map { EngineValue(file: $0.file, section: $0.section, key: $0.key, kind: $0.kind, value: $0.value) }
