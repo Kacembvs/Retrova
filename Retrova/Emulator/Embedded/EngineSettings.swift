@@ -68,6 +68,8 @@ struct EngineSettings {
     let render: (_ filter: String) -> [EngineValue]
     /// Fichiers de configuration du moteur, lus pour « Toutes les options »
     var iniSources: [EngineINISource] = []
+    /// « Toutes les options » : lues par le moteur au lancement du jeu seulement (Rétrova propose alors de relancer)
+    var rawNeedsRelaunch = false
     /// Libellés en français et choix des réglages connus du moteur (clé : section|clé)
     var catalog: [String: EngineOptionInfo] = [:]
 
@@ -76,6 +78,9 @@ struct EngineSettings {
     var renderFilter: String {
         UserDefaults.standard.string(forKey: SettingKey.filter(console)) ?? ConsoleSettingsPage.defaultFilter(console)
     }
+
+    /// Le moteur sait-il changer de rendu (lissé / net / CRT) ? Sinon le choix n'est pas proposé
+    var hasRender: Bool { !render("sharp").isEmpty }
 
     /// Valeurs à envoyer au moteur : réglages listés + rendu
     var values: [EngineValue] {

@@ -69,16 +69,20 @@ struct Game: Identifiable, Hashable, Codable {
 
     var id: String { url.path }
     var fileName: String { url.lastPathComponent }
+    /// Jeu en dossier (PS3, PS Vita, Xbox 360) : reconnu à son nom, sans lire le disque
+    var isFolderGame: Bool { console.hasFolderGames && !console.extensions.union(["zip", "7z"]).contains(url.pathExtension.lowercased()) }
     var format: String { url.pathExtension.uppercased() }
     /// Jeu d'arcade FBNeo : « mslug.zip »
-    var arcadeName: String? { console.keepsArchives ? url.deletingPathExtension().lastPathComponent.lowercased() : nil }
+    var arcadeName: String? { console.usesRomsets ? url.deletingPathExtension().lastPathComponent.lowercased() : nil }
 
     /// « Sonic Adventure (Europe) (En,Fr) [!].chd » → « Sonic Adventure » ; « mslug.zip » → « Metal Slug »
     private static func makeTitle(url: URL, console: Console) -> String {
-        if console.keepsArchives, let full = ArcadeTitles.shared.title(for: url.deletingPathExtension().lastPathComponent.lowercased()) {
+        if console.usesRomsets, let full = ArcadeTitles.shared.title(for: url.deletingPathExtension().lastPathComponent.lowercased()) {
             return Self.clean(full.components(separatedBy: " / ").first ?? full)
         }
-        var base = url.deletingPathExtension().lastPathComponent
+        // Dossier : son nom entier est le titre (« Jeu v1.05 » n'a pas d'extension)
+        let folder = console.hasFolderGames && !console.extensions.union(["zip", "7z"]).contains(url.pathExtension.lowercased())
+        var base = folder ? url.lastPathComponent : url.deletingPathExtension().lastPathComponent
         // « Jeu.nkit.rvz » / « Jeu.nkit.iso » : NKit est un format de réduction, pas une partie du titre
         if base.lowercased().hasSuffix(nkitSuffix) { base = String(base.dropLast(nkitSuffix.count)) }
         return Self.clean(base)

@@ -42,7 +42,8 @@ enum EngineINI {
             }
             guard let eq = line.firstIndex(of: "="), !result.isEmpty else { continue }
             let key = line[..<eq].trimmingCharacters(in: .whitespaces)
-            let value = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+            var value = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+            if url.pathExtension.lowercased() == "toml" { value = tomlValue(value) }
             result[result.count - 1].entries.append((key, value))
         }
         return result
@@ -50,6 +51,14 @@ enum EngineINI {
 }
 
 extension EngineINI {
+    /// config.toml de Xenia : « clé = valeur   # explication », les textes entre guillemets
+    static func tomlValue(_ raw: String) -> String {
+        if let quote = raw.first, quote == "\"" || quote == "'" {
+            return String(raw.dropFirst().prefix { $0 != quote })
+        }
+        return raw.prefix { $0 != "#" }.trimmingCharacters(in: .whitespaces)
+    }
+
     /// config.yml de RPCS3 : sections emboîtées par retrait, « Clé: valeur ». Une sous-section devient
     /// « Video@@Vulkan », la notation attendue par le moteur ; les listes et blocs vides sont laissés de côté.
     static func readYAML(_ text: String) -> [(section: String, entries: [(key: String, value: String)])] {

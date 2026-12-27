@@ -117,6 +117,16 @@ targets:
         embed: true
         link: false
         codeSign: false
+      # Moteur PS Vita Vita3K / Hinoki intégré (scripts/build_vita_kit.sh), chargé par VitaKit
+      - framework: Vendor/Vita3KKit.framework
+        embed: true
+        link: false
+        codeSign: false
+      # Moteur Xbox 360 Xenia / XeniOS intégré (scripts/build_x360_kit.sh, iOS 26), chargé par X360Kit
+      - framework: Vendor/X360Kit.framework
+        embed: true
+        link: false
+        codeSign: false
       # Moteur GameCube / Wii Dolphin intégré (scripts/build_dolphin_kit.sh), chargé par GCKit
       - framework: Vendor/DolphinKit.framework
         embed: true

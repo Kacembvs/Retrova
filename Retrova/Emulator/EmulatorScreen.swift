@@ -79,7 +79,7 @@ struct EmulatorScreen: View {
         let remaining = minimum - elapsed
         let hide = { withAnimation(.easeInOut(duration: LaunchCard.exitDuration)) { launchCardVisible = false } }
         guard remaining > 0.15 else { hide(); return }
-        let embedded = game.console.core?.runsInPS2Kit == true || [.gamecube, .ps3].contains(game.console.hardware)
+        let embedded = game.console.core?.runsInPS2Kit == true || game.console.embeddedEngine != nil
         if !embedded { session.controller?.pauseEmulation() }
         DispatchQueue.main.asyncAfter(deadline: .now() + remaining) {
             if !embedded && !showMenu { session.controller?.resumeEmulation() }
@@ -172,6 +172,12 @@ struct EmulatorScreen: View {
                             })
                 }
                 .ignoresSafeArea()
+            } else if game.console.hasFrontTouchscreen {
+                // PS Vita : l'écran tactile de la console, sur l'image du jeu (plusieurs doigts)
+                GameTouchSurface(target: { game.console.embeddedEngine?.gameView },
+                                 onBegan: { if gamepads.usingController { gamepads.usingController = false } },
+                                 onEnded: { revealHUD() })
+                    .ignoresSafeArea()
             } else {
                 Color.clear
                     .contentShape(Rectangle())
@@ -210,7 +216,7 @@ struct EmulatorScreen: View {
                             .frame(width: 54, height: 30)
                             .background(.ultraThinMaterial, in: Capsule())
                     }
-                    Button { cycleSpeed() } label: {
+                    if game.console.supportsFastForward { Button { cycleSpeed() } label: {
                         HStack(spacing: 3) {
                             Image(systemName: "forward.fill")
                             if speed > 1 { Text("×\(speed)") }
@@ -220,7 +226,7 @@ struct EmulatorScreen: View {
                         .frame(minWidth: 54, minHeight: 30)
                         .padding(.horizontal, speed > 1 ? 6 : 0)
                         .background(.ultraThinMaterial, in: Capsule())
-                    }
+                    } }
                     Button { openSettings() } label: {
                         Image(systemName: "gearshape.fill")
                             .font(.subheadline.weight(.bold))
@@ -466,6 +472,9 @@ struct EmulatorScreen: View {
         }
         // Sauf ceux que le moteur ne lit qu'au lancement (PS3) ; valeur effective, réglage d'origine compris
         for setting in engine?.all ?? [] where setting.needsRelaunch { values[setting.storageKey] = setting.value }
+        if let engine, engine.rawNeedsRelaunch {
+            for (option, value) in engine.rawOverrides { values["\(engine.prefix)raw.\(option)"] = value }
+        }
         return values
     }
 
@@ -631,7 +640,7 @@ struct LaunchCard: View {
 
     static func usesDisc(_ console: Console) -> Bool {
         switch console.hardware {
-        case .dreamcast, .ps1, .ps2, .ps3, .gamecube, .wii, .segacd, .pcenginecd: return true
+        case .dreamcast, .ps1, .ps2, .ps3, .xbox360, .gamecube, .wii, .segacd, .pcenginecd: return true
         default: return false
         }
     }

@@ -75,9 +75,9 @@ enum CHDConverter {
 
     /// Gain minimal pour remplacer l'original : en dessous, le jeu est déjà compressé et la conversion n'apporte rien
     private static let minimumGain = 0.02
-    static func gainProblem(before: Int64, after: Int64) -> String? {
+    static func gainProblem(before: Int64, after: Int64, format: CompressedFormat = .chd) -> String? {
         guard Double(after) > Double(before) * (1 - minimumGain) else { return nil }
-        return "les données du jeu sont déjà compressées, le CHD ne fait rien gagner. L'original est conservé."
+        return "les données du jeu sont déjà compressées, le \(format.label) ne fait rien gagner. L'original est conservé."
     }
 
     /// Jeux PS3 copiés dans Rétrova : le .chd est contrôlé en entier et reste à côté de l'ISO (une clé .dkey du même

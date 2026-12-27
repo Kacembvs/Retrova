@@ -15,6 +15,9 @@ protocol EmbeddedEngine: AnyObject {
     /// Vue où le moteur dessine (Metal)
     var gameView: UIView? { get }
 
+    /// Format de l'image, téléphone debout
+    var portraitAspect: CGFloat { get }
+
     /// Au-delà, le jeu n'a pas démarré : on le dit au lieu de rester sur un écran noir
     var bootTimeout: TimeInterval { get }
     /// Étape longue du démarrage à montrer au joueur (nil = rien à dire)
@@ -58,6 +61,7 @@ protocol EmbeddedEngine: AnyObject {
 extension EmbeddedEngine {
     func checkBeforeBoot() -> String? { nil }
     var bootTimeout: TimeInterval { 60 }
+    var portraitAspect: CGFloat { 4.0 / 3.0 }
     var bootStatus: String? { nil }
     var runtimeError: String? { nil }
 

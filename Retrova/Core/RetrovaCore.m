@@ -750,6 +750,9 @@ static float gAspect = 4.f / 3.f;      // rapport d'aspect de l'image du jeu (ca
 static _Atomic(RetrovaButtonListener) gButtonListener;
 static _Atomic(RetrovaAnalogListener) gAnalogListener;
 
+static _Atomic(RetrovaTriggerListener) gTriggerListener;
+void RetrovaSetTriggerListener(RetrovaTriggerListener triggers) { atomic_store(&gTriggerListener, triggers); }
+
 void RetrovaSetInputListeners(RetrovaButtonListener buttons, RetrovaAnalogListener analog)
 {
     atomic_store(&gButtonListener, buttons);
@@ -843,6 +846,8 @@ void RetrovaSetTrigger(NSInteger player, BOOL right, float value)
     if (player < 0 || player > 3) return;
     if (value < 0.f) value = 0.f;
     atomic_store(&gTriggers[player][right ? 1 : 0], toAxis(value));
+    RetrovaTriggerListener listener = atomic_load(&gTriggerListener);
+    if (player == 0 && listener) listener(right, value > 1.f ? 1.f : value);
 }
 
 void RetrovaSetPointer(float x, float y, float viewWidth, float viewHeight, BOOL pressed)

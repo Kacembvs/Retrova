@@ -71,9 +71,9 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
 
     // MARK: Place de l'image
 
-    /// Téléphone debout : l'image 4:3 centrée entre la barre du haut et les gâchettes L / R
+    /// Téléphone debout : l'image (4:3 ou 16:9 selon la console) centrée entre la barre du haut et les gâchettes L / R
     /// (GameScreenLayout, la même règle que les moteurs libretro). Couché : tout l'écran.
-    private static let portraitAspect: CGFloat = 4.0 / 3.0
+    private var portraitAspect: CGFloat { engine.portraitAspect }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
@@ -88,7 +88,7 @@ final class EmbeddedEmulatorViewController: UIViewController, EmulationControlle
             return
         }
         let safeTop = max(view.safeAreaInsets.top, view.window?.safeAreaInsets.top ?? 0)
-        let frame = GameScreenLayout.portraitRect(screen: bounds.size, safeTop: safeTop, aspect: Self.portraitAspect)
+        let frame = GameScreenLayout.portraitRect(screen: bounds.size, safeTop: safeTop, aspect: portraitAspect)
         if gameView.frame != frame { gameView.frame = frame }
     }
 

@@ -272,6 +272,10 @@ enum Storage {
         case .ps3:
             if let version = PS3Kit.firmwareVersion { return ["Logiciel système \(version)"] }
             return PS3Kit.firmwareFile.map { [$0.lastPathComponent] } ?? []
+        case .psvita:
+            if VitaKit.firmwareInstalled { return ["Logiciel système installé"] }
+            // Les polices seules (PSP2UPDAT.PUP) ne suffisent pas à démarrer un jeu
+            return VitaKit.firmwareFile(.vita) == nil ? [] : [SystemFirmware.vita, .vitaFonts].filter { VitaKit.firmwareFile($0) != nil }.map(\.fileName)
         default: return []
         }
     }
@@ -290,7 +294,7 @@ enum Storage {
         // DS : melonDS démarre aussi sans BIOS (BIOS libres intégrés), mais les vrais sont conseillés
         // Famicom Disk System : FCEUmm a besoin de disksys.rom, contrairement aux cartouches Famicom / NES
         if console == .fds { return false }
-        return [.snes, .nes, .megadrive, .sega32x, .mastersystem, .gamegear, .pcengine, .gb, .gbc, .ngp, .ngpc, .n64, .psp,
+        return [.snes, .nes, .megadrive, .sega32x, .mastersystem, .gamegear, .pcengine, .gb, .gbc, .ngp, .ngpc, .n64, .psp, .xbox360,
                 .cps1, .cps2, .cps3, .arcade].contains(console.hardware)
     }
 

@@ -38,7 +38,7 @@ struct ConsoleSettingsPage: View {
     }
 
     static func defaultFilter(_ console: Console) -> String {
-        [.dreamcast, .naomi, .ps1, .ps2, .ps3, .gamecube, .wii, .n64, .psp].contains(console.hardware) ? "smooth" : "sharp"
+        [.dreamcast, .naomi, .ps1, .ps2, .ps3, .gamecube, .wii, .n64, .psp, .psvita, .xbox360].contains(console.hardware) ? "smooth" : "sharp"
     }
 
     static func summary(_ console: Console) -> String {
@@ -53,7 +53,8 @@ struct ConsoleSettingsPage: View {
         case .dreamcast, .naomi: return "640 × 480"
         case .ps1: return "320 × 240 (jusqu'à 640 × 480)"
         case .ps2: return "640 × 448"
-        case .ps3: return "1280 × 720"
+        case .ps3, .xbox360: return "1280 × 720"
+        case .psvita: return "960 × 544"
         case .snes: return "256 × 224"
         case .megadrive: return "320 × 224"
         case .gba: return "240 × 160"
@@ -98,6 +99,8 @@ struct ConsoleSettingsPage: View {
             list += engineSections(engine)
             if console == .ps2 { list.append(armsx2IntegratedSection) }
             if console == .ps3 { list.insert(ps3Section, at: 0) }
+            if console == .psvita { list.insert(vitaSection, at: 0) }
+            if console == .xbox360 { list.insert(x360Section, at: 0) }
             return list
         }
         list.append(SettingSection(id: "image", title: "Image",
@@ -306,16 +309,18 @@ struct ConsoleSettingsPage: View {
                                     bootSequence = true
                                     engineRevision += 1
                                 })
-        return [
-            SettingSection(id: "engineImage", title: "Image", footer: engine.footers[.image],
-                           items: [renderItem] + engineItems(engine, .image)),
-            section(.speed, id: "engineSpeed", title: "Vitesse"),
-            section(.messages, id: "engineMessages", title: "Démarrage et messages", extra: bootItems + [reset]),
-            // Comme les moteurs libretro : tous les réglages fournis par le moteur
-            SettingSection(id: "engineAll", footer: "Tout ce que \(engine.engineName) sait régler, tel qu'il le garde dans sa configuration.", items: [
+        // Comme les moteurs libretro : tous les réglages fournis par le moteur, quand il les garde dans un fichier lisible
+        let everything = engine.iniSources.isEmpty ? nil
+            : SettingSection(id: "engineAll", footer: "Tout ce que \(engine.engineName) sait régler, tel qu'il le garde dans sa configuration.", items: [
                 SettingItem(id: "engineOptions", title: "Toutes les options de \(engine.engineName)", icon: "slider.horizontal.3",
                             kind: .link(.engineOptions(console)))
             ])
+        return [
+            SettingSection(id: "engineImage", title: "Image", footer: engine.footers[.image],
+                           items: (engine.hasRender ? [renderItem] : []) + engineItems(engine, .image)),
+            section(.speed, id: "engineSpeed", title: "Vitesse"),
+            section(.messages, id: "engineMessages", title: "Démarrage et messages", extra: bootItems + [reset]),
+            everything
         ].compactMap { $0 }
     }
 
@@ -388,6 +393,41 @@ struct ConsoleSettingsPage: View {
                         tint: memory ? DS.Palette.success : DS.Palette.warning,
                         kind: .info(memory ? "Accordée" : "Absente"))
         ])
+    }
+
+    /// PS Vita : logiciel système, formats acceptés, place prise par les jeux installés
+    private var vitaSection: SettingSection {
+        let installed = VitaKit.firmwareInstalled
+        let waiting = !installed && VitaKit.firmwareFile(.vita) != nil
+        let fonts = VitaKit.fontsInstalled || VitaKit.firmwareFile(.vitaFonts) != nil
+        return SettingSection(id: "vita", title: "PlayStation Vita intégrée",
+                              footer: "Jeux acceptés : .vpk ou .zip déchiffré, dossier du jeu (avec sce_sys et eboot.bin) ou .pkg, avec sa licence .zrif du même nom à côté. Au premier lancement, le jeu s'installe dans la console : il occupe alors sa place une deuxième fois. L'écran tactile de la Vita, c'est l'image du jeu ; L2, R2, L3 et R3 touchent les quatre coins du pavé arrière. Données : Fichiers › Rétrova › vita3k.",
+                              items: [
+            statusItem(id: "vitaFirmware", title: "Logiciel système PS Vita",
+                       subtitle: installed ? "PSVUPDAT.PUP" : (waiting ? "S'installera au premier jeu" : "PSVUPDAT.PUP, gratuit sur playstation.com"),
+                       ok: installed || waiting, text: installed ? "Installé" : (waiting ? "Prêt" : "Manquant")),
+            statusItem(id: "vitaFonts", title: "Polices PS Vita", subtitle: "PSP2UPDAT.PUP, conseillé : certains jeux n'affichent pas leurs textes sans lui",
+                       ok: fonts, text: fonts ? "Présentes" : "Absentes"),
+            memoryItem(id: "vitaMemory")
+        ])
+    }
+
+    /// Xbox 360 : aucun BIOS ; ce qui est accepté et ce qu'il faut savoir
+    private var x360Section: SettingSection {
+        SettingSection(id: "x360", title: "Xbox 360 intégrée",
+                       footer: "Aucun BIOS à fournir. Jeux acceptés : .iso, .zar (ISO compressée par Rétrova), .xex, ou dossier (default.xex, GOD, Xbox Live Arcade). Plusieurs disques : range-les ensemble, « Jeu (Disc 1).iso », « Jeu (Disc 2).iso ». Pas de sauvegarde d'état ni d'avance rapide : le moteur n'en a pas, sauvegarde dans le jeu. Le premier lancement est saccadé, le temps de préparer les effets. Données : Fichiers › Rétrova › xenia.",
+                       items: [memoryItem(id: "x360Memory")])
+    }
+
+    private func statusItem(id: String, title: String, subtitle: String, ok: Bool, text: String) -> SettingItem {
+        SettingItem(id: id, title: title, subtitle: subtitle, icon: ok ? "checkmark.seal.fill" : "exclamationmark.triangle.fill",
+                    tint: ok ? DS.Palette.success : DS.Palette.warning, kind: .info(text))
+    }
+
+    private func memoryItem(id: String) -> SettingItem {
+        let memory = RetrovaHasIncreasedMemoryLimit()
+        return statusItem(id: id, title: "Limite de mémoire augmentée", subtitle: "Autorisation d'iOS, donnée à l'installation",
+                          ok: memory, text: memory ? "Accordée" : "Absente")
     }
 
     /// PS2 dans l'app ARMSX2 : état, vérification des jeux visibles, marche à suivre

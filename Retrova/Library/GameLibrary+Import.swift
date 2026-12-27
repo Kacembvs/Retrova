@@ -81,9 +81,12 @@ extension GameLibrary {
                 // Place gagnée affichée au fur et à mesure ; quitter l'app n'annule rien de déjà converti
                 let gainedSoFar = saved > 0 ? " · \(ByteCountFormatter.string(fromByteCount: saved, countStyle: .file)) gagnés" : ""
                 let prefix = candidates.count > 1 ? "[\(index + 1)/\(candidates.count)\(gainedSoFar)] " : ""
-                let result = game.console.compressedFormat == .rvz
-                    ? RVZConverter.convertInPlace(game, progress: { report(prefix + $0) })
-                    : CHDConverter.convertInPlace(game, progress: { report(prefix + $0) })
+                let result: Swift.Result<(URL, Int64), Error>
+                switch game.console.compressedFormat {
+                case .rvz?: result = RVZConverter.convertInPlace(game, progress: { report(prefix + $0) })
+                case .zar?: result = ZARConverter.convertInPlace(game, progress: { report(prefix + $0) })
+                default: result = CHDConverter.convertInPlace(game, progress: { report(prefix + $0) })
+                }
                 switch result {
                 case .success(let (chd, gained)):
                     converted.append((game, chd))
@@ -111,9 +114,10 @@ extension GameLibrary {
         }
     }
 
-    /// Jeu d'un dossier lié qui peut être compressé (CHD ou RVZ selon la console) à sa place
+    /// Jeu qui peut être compressé (CHD, RVZ ou ZAR selon la console) à sa place
     nonisolated static func isCompressible(_ game: Game) -> Bool {
-        game.isLinked && game.console.compressible.contains(game.url.pathExtension.lowercased())
+        // Xbox 360 : aussi pour un jeu copié dans Rétrova (la conversion groupée des CHD ne le concerne pas)
+        (game.isLinked || game.console.compressedFormat == .zar) && game.console.compressible.contains(game.url.pathExtension.lowercased())
     }
 
     /// Dossier (ou fichiers) de BIOS : chaque BIOS est reconnu et rangé pour sa console

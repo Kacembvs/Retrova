@@ -19,5 +19,9 @@ L'émulateur multi-consoles pour iPhone (puis Android). Première console : **Dr
 - `scripts/build_flycast_ios.sh` : compile le cœur [Flycast](https://github.com/flyinghead/flycast) (commit figé) en framework iOS.
 - `patches/flycast-ios-jit.patch` : JIT compatible iOS 26+ (TXM). Le code recompilé est écrit via une vue RW et exécuté via une vue RX préparée par StikDebug (`brk #0xf00d`, commande 1 de `universal.js`).
 
+## Moteurs PS Vita et Xbox 360
+- PS Vita : [Hinoki / Vita3K pour iPhone](https://github.com/oledz-i/Vita3KiOS) (GPL-2.0 ou ultérieure), `scripts/build_vita_kit.sh` ; licence dans le framework.
+- Xbox 360 : [XeniOS](https://github.com/xenios-jp/XeniOS) / Xenia (BSD), `scripts/build_x360_kit.sh` ; licence dans le framework.
+
 ## Licence
 GPL-2.0 (comme Flycast). Aucun jeu ni BIOS n'est fourni.

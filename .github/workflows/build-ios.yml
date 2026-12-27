@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
   # Le moteur PS2 vient d'être reconstruit : l'IPA est publiée avec lui
   workflow_run:
-    workflows: ["Build PS2 engine (ARMSX2 intégré)", "Build GameCube engine (Dolphin intégré)", "Build PS3 engine (ARMSX3 intégré)", "Build ES-DE engine (ESDEKit)"]
+    workflows: ["Build PS2 engine (ARMSX2 intégré)", "Build GameCube engine (Dolphin intégré)", "Build PS3 engine (ARMSX3 intégré)", "Build PS Vita engine (Vita3K intégré)", "Build Xbox 360 engine (XeniOS intégré)", "Build ES-DE engine (ESDEKit)"]
     types: [completed]
 
 permissions:
@@ -26,7 +26,7 @@ jobs:
   kit:
     runs-on: macos-15-intel  # même système que le cache du moteur (clé de version identique)
     outputs:
-      ready: ${{ steps.lookup.outputs.cache-hit == 'true' && steps.lookup-gc.outputs.cache-hit == 'true' && steps.lookup-ps3.outputs.cache-hit == 'true' && steps.lookup-esde.outputs.cache-hit == 'true' }}
+      ready: ${{ steps.lookup.outputs.cache-hit == 'true' && steps.lookup-gc.outputs.cache-hit == 'true' && steps.lookup-ps3.outputs.cache-hit == 'true' && steps.lookup-vita.outputs.cache-hit == 'true' && steps.lookup-x360.outputs.cache-hit == 'true' && steps.lookup-esde.outputs.cache-hit == 'true' }}
     steps:
       - uses: actions/checkout@v4
       - id: lookup
@@ -47,6 +47,18 @@ jobs:
           path: Vendor/ARMSX3Kit.framework
           key: armsx3-kit-${{ hashFiles('scripts/build_ps3_kit.sh', 'scripts/patch_ps3_kit.py', 'ps3kit/**') }}
           lookup-only: true
+      - id: lookup-vita
+        uses: actions/cache/restore@v4
+        with:
+          path: Vendor/Vita3KKit.framework
+          key: vita3k-kit-${{ hashFiles('scripts/build_vita_kit.sh', 'scripts/patch_vita_kit.py', 'vitakit/**') }}
+          lookup-only: true
+      - id: lookup-x360
+        uses: actions/cache/restore@v4
+        with:
+          path: Vendor/X360Kit.framework
+          key: x360-kit-${{ hashFiles('scripts/build_x360_kit.sh', 'scripts/patch_x360_kit.py', 'x360kit/**') }}
+          lookup-only: true
       - id: lookup-esde
         uses: actions/cache/restore@v4
         with:
@@ -55,7 +67,7 @@ jobs:
             Vendor/ESDELibs.framework
           key: esde-kit-${{ hashFiles('esde-port/**') }}
           lookup-only: true
-      - if: (steps.lookup.outputs.cache-hit != 'true' || steps.lookup-gc.outputs.cache-hit != 'true' || steps.lookup-ps3.outputs.cache-hit != 'true' || steps.lookup-esde.outputs.cache-hit != 'true') && github.event_name == 'push'
+      - if: (steps.lookup.outputs.cache-hit != 'true' || steps.lookup-gc.outputs.cache-hit != 'true' || steps.lookup-ps3.outputs.cache-hit != 'true' || steps.lookup-vita.outputs.cache-hit != 'true' || steps.lookup-x360.outputs.cache-hit != 'true' || steps.lookup-esde.outputs.cache-hit != 'true') && github.event_name == 'push'
         run: echo "::notice title=IPA différée::Moteur intégré en reconstruction, l'IPA sera publiée à la fin de sa construction"
 
   build:
@@ -64,7 +76,7 @@ jobs:
       (github.event_name == 'push' && needs.kit.outputs.ready == 'true') ||
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.head_branch == 'main')
+       github.event.workflow_run.head_branch == 'main' && needs.kit.outputs.ready == 'true')
     runs-on: macos-15-intel  # les Mac ARM de GitHub sont saturés en ce moment
     timeout-minutes: 150
     steps:
@@ -313,6 +325,20 @@ jobs:
           path: Vendor/ARMSX3Kit.framework
           key: armsx3-kit-${{ hashFiles('scripts/build_ps3_kit.sh', 'scripts/patch_ps3_kit.py', 'ps3kit/**') }}
 
+      - name: Moteur PS Vita Vita3K intégré (cache)
+        id: cache-vita-kit
+        uses: actions/cache/restore@v4
+        with:
+          path: Vendor/Vita3KKit.framework
+          key: vita3k-kit-${{ hashFiles('scripts/build_vita_kit.sh', 'scripts/patch_vita_kit.py', 'vitakit/**') }}
+
+      - name: Moteur Xbox 360 XeniOS intégré (cache)
+        id: cache-x360-kit
+        uses: actions/cache/restore@v4
+        with:
+          path: Vendor/X360Kit.framework
+          key: x360-kit-${{ hashFiles('scripts/build_x360_kit.sh', 'scripts/patch_x360_kit.py', 'x360kit/**') }}
+
       # Vrai moteur d'ES-DE : construit à part (build-esde-kit.yml), repris ici depuis le cache.
       # Absent : l'app sort quand même, sans l'entrée « Ouvrir ES-DE ».
       - name: Moteur ES-DE intégré (cache)
@@ -455,6 +481,15 @@ jobs:
           else
             echo "::warning title=PS3 intégrée::ARMSX3Kit.framework absent (pas encore construit)"
           fi
+          for fw in Vita3KKit X360Kit; do
+            K="$APP/Frameworks/$fw.framework"
+            if [ -d "$K" ]; then
+              du -sh "$K"; ls "$K"
+              for f in "$fw" Info.plist; do test -s "$K/$f" || { echo "::error title=$fw::$f absent"; exit 1; }; done
+            else
+              echo "::warning title=$fw::absent (pas encore construit)"
+            fi
+          done
           ES="$APP/Frameworks/ESDEKit.framework"
           if [ -d "$ES" ]; then
             du -sh "$ES" "$APP/Frameworks/ESDELibs.framework"
