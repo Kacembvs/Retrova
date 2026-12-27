@@ -28,6 +28,7 @@ enum CartridgeArt {
         "nes": z(0.9925, 0.0917, 0.2720, 0.9074, 0.6635),
         "ngp": z(1.1994, 0.1054, 0.2360, 0.8919, 0.7155),
         "pcengine": z(0.7500, 0.0328, 0.0401, 0.9683, 0.6964),
+        "psvita": z(0.7347, 0.0778, 0.1306, 0.9222, 0.8857),
         "sfc": z(1.5414, 0.0934, 0.0852, 0.9052, 0.4753),
         "snes": z(1.2698, 0.1060, 0.0632, 0.8940, 0.4811),
     ]
@@ -49,6 +50,7 @@ enum CartridgeArt {
         case .nds: return "nds"
         case .pcengine, .tg16, .supergrafx: return "pcengine"
         case .ngp, .ngpc: return "ngp"
+        case .psvita: return "psvita"
         default: return nil
         }
     }

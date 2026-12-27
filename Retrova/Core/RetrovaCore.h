@@ -76,6 +76,9 @@ void RetrovaSetPointer(float x, float y, float viewWidth, float viewHeight, BOOL
 typedef void (*RetrovaButtonListener)(NSInteger button, BOOL pressed);
 typedef void (*RetrovaAnalogListener)(NSInteger stick, float x, float y);
 void RetrovaSetInputListeners(RetrovaButtonListener _Nullable buttons, RetrovaAnalogListener _Nullable analog);
+/// Même principe pour les gâchettes analogiques (Xbox 360 : accélérateur et frein progressifs), de 0 à 1
+typedef void (*RetrovaTriggerListener)(BOOL right, float value);
+void RetrovaSetTriggerListener(RetrovaTriggerListener _Nullable triggers);
 
 /// Chemin du journal du cœur (Documents/Journaux/flycast.log).
 NSString *RetrovaCoreLogPath(void);

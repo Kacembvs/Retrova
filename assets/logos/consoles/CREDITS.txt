@@ -13,3 +13,5 @@ Neo Geo Pocket, Neo Geo Pocket Color : thème « carbon » (voir plus haut), par
 Identification des jeux : noms et empreintes tirés de libretro-database (CC BY-SA 4.0, github.com/libretro/libretro-database), eux-mêmes issus des DAT de No-Intro (no-intro.org). Fichiers assets/identify/*.tsv générés par scripts/make_identify_db.py.
 
 PlayStation 3 : logo et illustration du thème « Linear » d'ES-DE (licence MIT).
+PlayStation Vita, Xbox 360 : logo et illustration du thème « Linear » d'ES-DE (licence MIT).
+Carte de jeu PS Vita (psvita.png) : dessinée pour Rétrova.

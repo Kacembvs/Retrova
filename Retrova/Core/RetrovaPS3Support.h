@@ -14,4 +14,8 @@ void RetrovaPS3SignalsBeforeLoad(void);
 void RetrovaPS3SignalsAfterLoad(void);
 void RetrovaPS3SignalsActivate(BOOL active);
 
+/// Le moteur PS Vita installe les siens à sa première préparation, une seule fois : même échange, il ne les garde que
+/// pendant une partie PS Vita. À appeler avant sa préparation, puis quand son jeu est arrêté.
+void RetrovaVitaSignalsActivate(BOOL active);
+
 NS_ASSUME_NONNULL_END

@@ -2,6 +2,8 @@
  "ps1": "psx",
  "ps2": "psx",
  "ps3": "psx",
+ "psvita": "psvita",
+ "xbox360": "xbox360",
  "snes": "snes",
  "sfc": "snes",
  "nes": "nes",

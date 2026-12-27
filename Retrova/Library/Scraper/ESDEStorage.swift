@@ -50,7 +50,9 @@ enum ESDE {
             return game.url.lastPathComponent
         }
         while relative.hasPrefix("/") { relative = relative.dropFirst() }
-        return relative.isEmpty ? game.url.lastPathComponent : String(relative)
+        let path = relative.isEmpty ? game.url.lastPathComponent : String(relative)
+        // Jeu en dossier : ES-DE n'y voit un jeu que si le nom porte une extension de la console (make_systems.py)
+        return game.isFolderGame ? path + "." + game.console.folderName + "dir" : path
     }
 
     /// Même chemin sans l'extension : nom des médias du jeu (« Crazy Taxi/Crazy Taxi »)

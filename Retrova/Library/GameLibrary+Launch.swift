@@ -9,7 +9,7 @@ extension GameLibrary {
                                           onFile: (URL) throws -> Void) throws {
         var isFolder: ObjCBool = false
         if FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), isFolder.boolValue {
-            // Jeu PS3 en dossier : tous ses fichiers
+            // Jeu en dossier (PS3, PS Vita, Xbox 360) : tous ses fichiers
             let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isDirectoryKey], options: [])
             while let item = walker?.nextObject() as? URL {
                 if (try? item.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true { continue }
@@ -25,6 +25,13 @@ extension GameLibrary {
            let parent = ArcadeTitles.shared.parent(of: url.deletingPathExtension().lastPathComponent.lowercased()) {
             let parentURL = dir.appendingPathComponent(parent + "." + ext)
             if CloudFile.exists(parentURL) { try onFile(parentURL) }
+        }
+        // Jeu PSN : sa licence du même nom, à côté (.rap pour la PS3, .zrif pour la PS Vita)
+        if ext == "pkg" {
+            for license in ["rap", "zrif"] {
+                let file = url.deletingPathExtension().appendingPathExtension(license)
+                if CloudFile.exists(file) { try onFile(file) }
+            }
         }
         if DiscSheet.sheetExtensions.contains(ext) {
             for name in DiscSheet.referencedFiles(in: url) { try onFile(dir.appendingPathComponent(name)) }

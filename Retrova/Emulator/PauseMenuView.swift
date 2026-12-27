@@ -7,8 +7,12 @@ enum PauseMenuMode {
     var heading: String { self == .pause ? "PAUSE" : "NOUVEAUX RÉGLAGES" }
 
     func actions(for console: Console) -> [PauseAction] {
+        // Xbox 360 : le moteur n'a pas d'états de sauvegarde
+        if !console.supportsStates {
+            return self == .pause ? PauseAction.allCases.filter { ![.relaunchKeep, .saveState, .loadState].contains($0) } : [.relaunchFresh, .resume]
+        }
         // PS3 : états de sauvegarde encore expérimentaux, on ne leur confie pas la partie pour relancer
-        if console == .ps3 {
+        if !console.statesAreReliable {
             return self == .pause ? PauseAction.allCases.filter { $0 != .relaunchKeep } : [.relaunchFresh, .resume]
         }
         switch self {
@@ -31,7 +35,7 @@ enum PauseAction: CaseIterable, Identifiable {
         case .loadState: return "Charger un état"
         case .settings: return "Réglages \(console.shortName)"
         case .relaunchKeep: return "Relancer en gardant ma partie"
-        case .relaunchFresh: return console == .ps3 ? "Relancer le jeu (dernière sauvegarde du jeu)" : "Relancer depuis le début"
+        case .relaunchFresh: return !console.statesAreReliable ? "Relancer le jeu (dernière sauvegarde du jeu)" : "Relancer depuis le début"
         case .toggleTouch: return touchVisible ? "Masquer les contrôles tactiles" : "Afficher les contrôles tactiles"
         case .quit: return "Quitter le jeu"
         }

@@ -48,19 +48,19 @@ enum BIOSFolders {
         return found
     }
 
-    /// Cherche le logiciel système PS3 et le confie à `body` pendant que l'accès au dossier est ouvert.
+    /// Cherche un logiciel système (PS3, PS Vita) et le confie à `body` pendant que l'accès au dossier est ouvert.
     /// Rend nil si aucun dossier ne le contient. À appeler hors du fil principal.
-    static func withPS3Firmware<T>(_ body: (URL) throws -> T) rethrows -> T? {
+    static func withFirmware<T>(_ kind: SystemFirmware, _ body: (URL) throws -> T) rethrows -> T? {
         let remembered = (UserDefaults.standard.array(forKey: defaultsKey) as? [Data] ?? []).compactMap(resolve)
         let opened = remembered.filter { $0.startAccessingSecurityScopedResource() }
         defer { opened.forEach { $0.stopAccessingSecurityScopedResource() } }
         for folder in remembered + linkedFolders() {
-            if let file = firmware(in: folder, depth: 0) { return try body(file) }
+            if let file = firmware(kind, in: folder, depth: 0) { return try body(file) }
         }
         return nil
     }
 
-    private static func firmware(in folder: URL, depth: Int) -> URL? {
+    private static func firmware(_ kind: SystemFirmware, in folder: URL, depth: Int) -> URL? {
         guard depth < maximumDepth else { return nil }
         let items = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [])) ?? []
         var subfolders: [URL] = []
@@ -68,34 +68,34 @@ enum BIOSFolders {
             if raw.lastPathComponent.hasPrefix(".") && !CloudFile.isPlaceholder(raw) { continue }
             if isFolder(raw) { subfolders.append(raw); continue }
             let file = CloudFile.realURL(raw)
-            if file.pathExtension.lowercased() == "pup", CloudFile.size(file) >= PS3Kit.firmwareMinimumSize { return file }
+            if SystemFirmware.identify(file) == kind { return file }
         }
-        return subfolders.lazy.compactMap { firmware(in: $0, depth: depth + 1) }.first
+        return subfolders.lazy.compactMap { firmware(kind, in: $0, depth: depth + 1) }.first
     }
 }
 
 extension GameLibrary {
     enum FirmwareSearch { case ready, notFound, cancelled, failed(String) }
 
-    /// Logiciel système PS3 absent de Rétrova : pris dans les dossiers BIOS du joueur (téléchargé d'iCloud si besoin)
-    func fetchPS3Firmware() async -> FirmwareSearch {
+    /// Logiciel système absent de Rétrova : pris dans les dossiers BIOS du joueur (téléchargé d'iCloud si besoin)
+    func fetchFirmware(_ kind: SystemFirmware) async -> FirmwareSearch {
         guard preparing == nil else { return .cancelled }
         let cancellation = CloudFile.Cancellation()
         preparingCancellation = cancellation
-        preparing = PreparingGame(title: "PlayStation 3", detail: "Recherche du logiciel système dans ton dossier BIOS…", fraction: nil)
+        preparing = PreparingGame(title: kind.console.name, detail: "Recherche du logiciel système dans ton dossier BIOS…", fraction: nil)
         defer { preparing = nil; preparingCancellation = nil }
         let show: @Sendable (String) -> Void = { text in Task { @MainActor in self.preparing?.detail = text } }
         return await Task.detached(priority: .userInitiated) { () -> FirmwareSearch in
             do {
-                let copied: Bool? = try BIOSFolders.withPS3Firmware { file in
+                let copied: Bool? = try BIOSFolders.withFirmware(kind) { file in
                     if CloudFile.isInCloud(file) {
                         show("Téléchargement iCloud : \(file.lastPathComponent)")
                         try CloudFile.download(file, cancellation: cancellation)
                     }
-                    show("Copie du logiciel système PS3…")
+                    show("Copie de \(kind.fileName)…")
                     let fm = FileManager.default
-                    let destination = Storage.bios.appendingPathComponent(PS3Kit.firmwareFileName)
-                    let partial = Storage.bios.appendingPathComponent("PS3UPDAT.partiel")
+                    let destination = Storage.bios.appendingPathComponent(kind.fileName)
+                    let partial = Storage.bios.appendingPathComponent(kind.fileName + ".partiel")
                     try fm.createDirectory(at: Storage.bios, withIntermediateDirectories: true)
                     try? fm.removeItem(at: partial)
                     try fm.copyItem(at: file, to: partial)

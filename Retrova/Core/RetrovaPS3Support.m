@@ -72,3 +72,23 @@ void RetrovaPS3SignalsActivate(BOOL active)
         }
     }
 }
+
+static struct sigaction gVitaOthers[kSignalCount], gVitaEngine[kSignalCount];
+static BOOL gVitaCaptured, gVitaActive;
+
+void RetrovaVitaSignalsActivate(BOOL active)
+{
+    if (active == gVitaActive) return;
+    gVitaActive = active;
+    for (int i = 0; i < kSignalCount; i++) {
+        if (active) {
+            sigaction(kSignals[i], NULL, &gVitaOthers[i]);
+            // Première partie : le moteur installe les siens lui-même
+            if (gVitaCaptured) sigaction(kSignals[i], &gVitaEngine[i], NULL);
+        } else {
+            sigaction(kSignals[i], NULL, &gVitaEngine[i]);
+            sigaction(kSignals[i], &gVitaOthers[i], NULL);
+        }
+    }
+    if (!active) gVitaCaptured = YES;
+}

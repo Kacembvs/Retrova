@@ -460,9 +460,9 @@ struct ConsoleStatusChips: View {
         .task(id: library.biosRevision) {
             if console == .gamecube && GCKit.isEmbedded { Storage.syncGameCubeIPLs() }
             var found = !Storage.biosFiles(for: console).isEmpty
-            // PS3 : présent dans un dossier BIOS du joueur, Rétrova ira le prendre au premier lancement
-            if !found && console == .ps3 {
-                found = await Task.detached(priority: .utility) { BIOSFolders.withPS3Firmware { _ in true } ?? false }.value
+            // PS3, PS Vita : présent dans un dossier BIOS du joueur, Rétrova ira le prendre au premier lancement
+            if !found, let firmware = SystemFirmware.required(by: console) {
+                found = await Task.detached(priority: .utility) { BIOSFolders.withFirmware(firmware) { _ in true } ?? false }.value
             }
             biosOK = found
         }

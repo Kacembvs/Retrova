@@ -82,15 +82,9 @@ enum PS3Kit {
 
     /// Données du moteur : disque dur virtuel, logiciel système, réglages (Fichiers › Rétrova › rpcs3)
     static var home: URL { Storage.documents.appendingPathComponent("rpcs3", isDirectory: true) }
-    static let firmwareFileName = "PS3UPDAT.PUP"
-    /// Un vrai PUP pèse environ 200 Mo : plus petit, c'est autre chose
-    static let firmwareMinimumSize: Int64 = 100_000_000
 
-    /// Fichier à installer, rangé avec les autres BIOS
-    static var firmwareFile: URL? {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: Storage.bios.path)) ?? []
-        return names.first { $0.lowercased().hasSuffix(".pup") }.map { Storage.bios.appendingPathComponent($0) }
-    }
+    /// Fichier à installer, rangé avec les autres BIOS (ceux de la PS Vita ont la même extension)
+    static var firmwareFile: URL? { SystemFirmware.ps3.storedFile }
 
     /// Version installée (« 4.92 »), nil sinon ; lue sans charger le moteur
     static var firmwareVersion: String? {

@@ -36,12 +36,14 @@ final class AppRouter: ObservableObject {
     /// la même session : chacun a sa zone de code réservée au démarrage de Rétrova, et les gestionnaires de
     /// fautes d'un moteur sont rendus à l'arrêt de sa partie. Aucun redémarrage de l'app.
     enum HeavyEngine: String {
-        case ps2, ps3, dolphin, flycast
+        case ps2, ps3, vita, x360, dolphin, flycast
 
         init?(console: Console) {
             switch console.hardware {
             case .ps2 where console.core?.runsInPS2Kit == true: self = .ps2
             case .ps3: self = .ps3
+            case .psvita: self = .vita
+            case .xbox360: self = .x360
             case .gamecube, .wii: self = .dolphin
             case .dreamcast, .naomi: self = .flycast
             default: return nil
@@ -253,8 +255,9 @@ final class AppRouter: ObservableObject {
         }
         if game.console == .ps3 {
             if let problem = PS3Kit.memoryProblem() { library.lastImportMessage = problem; return }
-            if PS3Kit.firmwareMissing { findPS3Firmware(then: game); return }
+            if PS3Kit.firmwareMissing { findFirmware(.ps3, help: PS3Kit.firmwareHelp, then: game); return }
         }
+        if game.console == .psvita, VitaKit.firmwareMissing { findFirmware(.vita, help: VitaKit.firmwareHelp, then: game); return }
         refreshJIT()
         // JIT utilisable maintenant (script encore actif) : sinon on le (ré)active, puis le jeu se lance
         if game.console.needsJIT {
@@ -270,7 +273,11 @@ final class AppRouter: ObservableObject {
             // PS3 déjà chargée : même principe, sa zone JIT est préparée une fois pour toute la session
             let ps3Ready = HeavyEngine(console: game.console) == .ps3 && PS3Kit.isLoaded
             if ps3Ready, RetrovaJITDetachScript() { BuiltInJIT.trace("Script JIT détaché avant la reprise de la PS3") }
-            let responds = ps2Ready || ps3Ready ? RetrovaIsJITEnabled() : RetrovaJITScriptResponds()
+            // PS Vita et Xbox 360 : zones de code préparées au premier jeu, gardées ensuite
+            let vitaReady = HeavyEngine(console: game.console) == .vita && VitaKit.jitReady
+            let x360Ready = HeavyEngine(console: game.console) == .x360 && X360Kit.jitKept
+            if vitaReady || x360Ready, RetrovaJITDetachScript() { BuiltInJIT.trace("Script JIT détaché avant la reprise de la \(game.console.shortName)") }
+            let responds = ps2Ready || ps3Ready || vitaReady || x360Ready ? RetrovaIsJITEnabled() : RetrovaJITScriptResponds()
             BuiltInJIT.trace("Lancement \(game.console.rawValue) « \(game.title) » : JIT \(responds ? "prêt" : "à activer")")
             BuiltInJIT.trace("Mémoire avant lancement : \(RetrovaMemorySnapshot())")
             guard responds else { activateJIT(then: game); return }
@@ -293,15 +300,17 @@ final class AppRouter: ObservableObject {
         }
     }
 
-    /// Logiciel système PS3 absent : pris dans les dossiers BIOS du joueur, puis le jeu se lance
-    private func findPS3Firmware(then game: Game) {
+    /// Logiciel système absent (PS3, PS Vita) : pris dans les dossiers BIOS du joueur, puis le jeu se lance
+    private func findFirmware(_ kind: SystemFirmware, help: String, then game: Game) {
         Task {
-            switch await library.fetchPS3Firmware() {
+            switch await library.fetchFirmware(kind) {
             case .ready:
+                // Polices de la PS Vita : prises au passage si elles sont là, le jeu démarre aussi sans elles
+                if kind == .vita, VitaKit.firmwareFile(.vitaFonts) == nil { _ = await library.fetchFirmware(.vitaFonts) }
                 library.refresh()
                 launch(game)
-            case .notFound: library.lastImportMessage = PS3Kit.firmwareHelp
-            case .failed(let reason): library.lastImportMessage = "Le logiciel système PS3 a été trouvé, mais sa copie a échoué : \(reason)"
+            case .notFound: library.lastImportMessage = help
+            case .failed(let reason): library.lastImportMessage = "Le logiciel système (\(kind.fileName)) a été trouvé, mais sa copie a échoué : \(reason)"
             case .cancelled: break
             }
         }

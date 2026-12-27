@@ -116,7 +116,7 @@ struct SkinControlsView: View {
                     }
                 }
                 .allowsHitTesting(false)
-                SkinTouchSurface(overlay: overlay, metrics: metrics, drivesDpad: console.stickDrivesDpad) { pressed, sticks in
+                SkinTouchSurface(overlay: overlay, metrics: metrics, drivesDpad: console.stickDrivesDpad, sharesScreen: console.hasFrontTouchscreen) { pressed, sticks in
                     self.pressed = pressed
                     self.sticks = sticks
                 }
@@ -133,6 +133,7 @@ struct SkinTouchSurface: UIViewRepresentable {
     let overlay: ControlSkin.Overlay
     let metrics: SkinMetrics
     let drivesDpad: Bool
+    let sharesScreen: Bool
     let onChange: (Set<Int>, [String: CGSize]) -> Void
 
     func makeUIView(context: Context) -> SkinTouchUIView {
@@ -147,6 +148,7 @@ struct SkinTouchSurface: UIViewRepresentable {
         view.descs = overlay.descs
         view.metrics = metrics
         view.drivesDpad = drivesDpad
+        view.sharesScreen = sharesScreen
         view.onChange = onChange
     }
 
@@ -167,6 +169,8 @@ final class SkinTouchUIView: UIView {
     private var sentSticks: [CGSize] = [.zero, .zero]
     /// Consoles sans stick utile : le stick gauche appuie aussi sur la croix
     var drivesDpad = false
+    /// L'image du jeu est un écran tactile (PS Vita) : un doigt hors des boutons lui revient, même stick tenu
+    var sharesScreen = false
 
     // MARK: Zones tactiles
 
@@ -196,7 +200,7 @@ final class SkinTouchUIView: UIView {
     /// Seuls les boutons reçoivent les touchers : le reste de l'écran laisse passer le toucher qui fait apparaître
     /// pause, avance rapide et réglages (en haut de l'écran de jeu)
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        if !sticks.isEmpty || !touchDesc.isEmpty { return super.hitTest(point, with: event) }
+        if !sharesScreen && (!sticks.isEmpty || !touchDesc.isEmpty) { return super.hitTest(point, with: event) }
         return analogIndex(at: point) != nil || buttonIndex(at: point) != nil ? self : nil
     }
 
