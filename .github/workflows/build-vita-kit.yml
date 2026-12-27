@@ -1,0 +1,76 @@
+name: Build PS Vita engine (Vita3K intégré)
+
+# Construit Vendor/Vita3KKit.framework (moteur PS Vita de Hinoki + hôte Rétrova) et le met en cache :
+# le workflow de l'IPA le reprend sous la même clé.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - scripts/build_vita_kit.sh
+      - scripts/patch_vita_kit.py
+      - vitakit/**
+      - .github/workflows/build-vita-kit.yml
+
+concurrency:
+  group: vita-kit
+  cancel-in-progress: true
+
+jobs:
+  kit:
+    runs-on: macos-15-intel
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - name: Framework déjà construit ?
+        id: kit
+        uses: actions/cache/restore@v4
+        with:
+          path: Vendor/Vita3KKit.framework
+          key: vita3k-kit-${{ hashFiles('scripts/build_vita_kit.sh', 'scripts/patch_vita_kit.py', 'vitakit/**') }}
+          lookup-only: true
+      - name: Outils
+        if: steps.kit.outputs.cache-hit != 'true'
+        run: |
+          X="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)"; [ -z "$X" ] || sudo xcode-select -s "$X"
+          xcodebuild -version
+          cmake --version; ninja --version   # déjà sur la machine : brew les recompilerait (20 min)
+          # ccache : binaire officiel (brew le compilerait avec toutes ses dépendances)
+          curl -fsSL --retry 3 -o /tmp/ccache.tgz https://github.com/ccache/ccache/releases/download/v4.11.3/ccache-4.11.3-darwin.tar.gz
+          echo "6f187a79fc57864d900aff28f9c3f93d020ed7a849be2f2ead6799959ccf30b0  /tmp/ccache.tgz" | shasum -a 256 -c
+          tar xzf /tmp/ccache.tgz -C /tmp
+          echo "/tmp/ccache-4.11.3-darwin" >> "$GITHUB_PATH"; export PATH="/tmp/ccache-4.11.3-darwin:$PATH"
+          ccache --set-config=max_size=1000M
+          ccache --set-config=cache_dir="$PWD/build/vita-ccache"
+          ccache --set-config=compiler_check=content
+      - uses: actions/cache@v4
+        if: steps.kit.outputs.cache-hit != 'true'
+        with:
+          path: build/vcpkg-cache
+          key: vita-vcpkg-v1
+      # Objets déjà compilés : une nouvelle tentative ne recompile que ce qui a changé
+      - uses: actions/cache/restore@v4
+        if: steps.kit.outputs.cache-hit != 'true'
+        with:
+          path: build/vita-ccache
+          key: vita-ccache-${{ github.run_id }}
+          restore-keys: vita-ccache-
+      - name: Compiler Vita3KKit.framework
+        if: steps.kit.outputs.cache-hit != 'true'
+        run: bash scripts/build_vita_kit.sh
+      - uses: actions/cache/save@v4
+        if: always() && steps.kit.outputs.cache-hit != 'true'
+        with:
+          path: build/vita-ccache
+          key: vita-ccache-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Mettre le framework en cache (pour l'IPA)
+        if: steps.kit.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: Vendor/Vita3KKit.framework
+          key: vita3k-kit-${{ hashFiles('scripts/build_vita_kit.sh', 'scripts/patch_vita_kit.py', 'vitakit/**') }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: vita-kit-log
+          path: build/vita-kit.log

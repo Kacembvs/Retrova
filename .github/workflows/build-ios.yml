@@ -3,6 +3,14 @@ name: Build iOS (IPA)
 on:
   push:
     branches: [main]
+    # Un envoi qui ne touche que ces moteurs attend leur construction : c'est elle qui relance l'IPA
+    paths-ignore:
+      - vitakit/**
+      - x360kit/**
+      - scripts/*vita_kit*
+      - scripts/*x360_kit*
+      - .github/workflows/build-vita-kit.yml
+      - .github/workflows/build-x360-kit.yml
   workflow_dispatch:
   # Le moteur PS2 vient d'être reconstruit : l'IPA est publiée avec lui
   workflow_run:
