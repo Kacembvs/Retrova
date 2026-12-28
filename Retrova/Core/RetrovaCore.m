@@ -745,6 +745,16 @@ void RetrovaSetLandscapeRect(float x, float y, float w, float h)
     gLandscapeX = x; gLandscapeY = y; gLandscapeW = w; gLandscapeH = h;
 }
 
+NSNotificationName const RetrovaCoreInputsChanged = @"RetrovaCoreInputsChanged";
+static NSArray<NSDictionary<NSString *, id> *> *gCoreInputs = nil;   // fil principal seulement
+NSArray<NSDictionary<NSString *, id> *> *RetrovaCoreInputs(void) { return gCoreInputs ?: @[]; }
+static void publishCoreInputs(NSArray *_Nullable inputs) {
+    dispatch_block_t publish = ^{
+        gCoreInputs = inputs;
+        [[NSNotificationCenter defaultCenter] postNotificationName:RetrovaCoreInputsChanged object:nil];
+    };
+    if (NSThread.isMainThread) publish(); else dispatch_async(dispatch_get_main_queue(), publish);
+}
 static unsigned gRotation = 0;          // quarts de tour vers la gauche demandés par le moteur (bornes à écran vertical)
 static float gAspect = 4.f / 3.f;      // rapport d'aspect de l'image du jeu (cadrage et écran tactile)
 
@@ -1596,6 +1606,20 @@ static bool environment(unsigned cmd, void *data)
             gRotation = *(const unsigned *)data & 3;
             retrovaLog("Image tournée de %u° (écran de la borne)", gRotation * 90);
             return true;
+        case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS: {
+            const struct retro_input_descriptor *list = data;
+            NSMutableArray *inputs = [NSMutableArray array];
+            NSMutableString *names = [NSMutableString string];
+            for (; list && list->description; list++) {
+                if (list->port != 0 || (list->device != RETRO_DEVICE_JOYPAD && list->device != RETRO_DEVICE_ANALOG)) continue;
+                NSString *name = @(list->description) ?: @"";   // nil si le texte n'est pas en UTF-8
+                [inputs addObject:@{ @"device": @(list->device), @"index": @(list->index), @"id": @(list->id), @"name": name }];
+                [names appendFormat:@"%@%u.%u.%u=%@", names.length ? @" | " : @"", list->device, list->index, list->id, name];
+            }
+            if (inputs.count) retrovaLog("Commandes du jeu : %s", names.UTF8String);
+            publishCoreInputs(inputs);
+            return true;
+        }
         case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
             return true;
         case RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE:
@@ -1748,6 +1772,7 @@ static bool environment(unsigned cmd, void *data)
     [EAGLContext setCurrentContext:self.glContext];
     gHWRequested = NO;
     gRotation = 0;
+    publishCoreInputs(nil);
     memset(&gHW, 0, sizeof(gHW));
     gFrameW = gFrameH = 0;
     gReadFBO = 0;

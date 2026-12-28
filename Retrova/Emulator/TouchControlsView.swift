@@ -6,7 +6,7 @@ enum TouchLayout {
     static func hasAnalogStick(_ console: Console) -> Bool { [.dreamcast, .ps1, .ps2, .ps3, .gamecube, .wii, .n64, .psp, .psvita, .xbox, .xbox360].contains(console) }
 
     /// Par défaut : joystick pour les consoles à stick, croix pour les autres
-    static func defaultStick(_ console: Console) -> Bool { hasAnalogStick(console.hardware) || [.naomi, .neogeo].contains(console.hardware) }
+    static func defaultStick(_ console: Console) -> Bool { hasAnalogStick(console.hardware) || ArcadeCabinet.supports(console.hardware) }
 }
 
 /// Manette tactile adaptée à chaque console : joystick et/ou croix,
@@ -20,6 +20,8 @@ struct TouchControlsView: View {
     private let original: Console
     /// Jeu en cours : la manette d'arcade s'adapte à lui
     private let game: Game?
+    /// Commandes annoncées par le moteur (Arcade, CPS)
+    @ObservedObject private var coreInputs = CoreInputs.shared
 
     init(console: Console = .dreamcast, game: Game? = nil) {
         self.game = game
@@ -74,7 +76,7 @@ struct TouchControlsView: View {
 
     var body: some View {
         if ControlSkin.enabled(), ArcadeCabinet.supports(console) {
-            let cabinet = ArcadeCabinet.forGame(game, console: console)
+            let cabinet = ArcadeCabinet.forGame(game, console: console, inputs: coreInputs.list)
             SkinControlsView(console: original) { cabinet.overlay(size: $0, stick: $1) }
         } else if ControlSkin.enabled(), let skin = ControlSkin.forConsole(original) {
             SkinControlsView(skin: skin, console: original)

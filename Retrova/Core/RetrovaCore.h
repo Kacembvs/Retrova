@@ -80,6 +80,12 @@ void RetrovaSetInputListeners(RetrovaButtonListener _Nullable buttons, RetrovaAn
 typedef void (*RetrovaTriggerListener)(BOOL right, float value);
 void RetrovaSetTriggerListener(RetrovaTriggerListener _Nullable triggers);
 
+/// Commandes du joueur 1 annoncées par le moteur pour le jeu lancé (FinalBurn Neo les nomme jeu par jeu) :
+/// device (1 bouton, 5 stick), index (0 stick gauche, 1 droit), id (RETRO_DEVICE_ID_*) et name. Sur le fil principal.
+NSArray<NSDictionary<NSString *, id> *> *RetrovaCoreInputs(void);
+/// Envoyée sur le fil principal quand ces commandes changent
+extern NSNotificationName const RetrovaCoreInputsChanged;
+
 /// Chemin du journal du cœur (Documents/Journaux/flycast.log).
 NSString *RetrovaCoreLogPath(void);
 

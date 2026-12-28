@@ -1,6 +1,31 @@
 import SwiftUI
 
-/// Manette d'arcade adaptée au jeu lancé (Naomi, Atomiswave, Neo Geo, Dreamcast).
+/// Commandes du joueur 1 annoncées par le moteur pour le jeu lancé
+final class CoreInputs: ObservableObject {
+    struct Input {
+        let isAnalog: Bool
+        let stick: Int
+        let id: Int
+        let name: String
+    }
+    static let shared = CoreInputs()
+    @Published private(set) var list: [Input] = []
+
+    private init() {
+        read()
+        NotificationCenter.default.addObserver(forName: Notification.Name("RetrovaCoreInputsChanged"), object: nil, queue: .main) { [weak self] _ in self?.read() }
+    }
+
+    private func read() {
+        list = RetrovaCoreInputs().compactMap { item in
+            guard let device = item["device"] as? Int, let index = item["index"] as? Int,
+                  let id = item["id"] as? Int, let name = item["name"] as? String else { return nil }
+            return Input(isAnalog: device == 5, stick: index, id: id, name: name)
+        }
+    }
+}
+
+/// Manette d'arcade adaptée au jeu lancé (Naomi, Atomiswave, Neo Geo, Dreamcast, CPS, Arcade).
 /// Naomi / Atomiswave : seulement les boutons du jeu, avec le nom qu'ils portent sur la borne. Table tirée de Flycast (Resources/naomi_controls.tsv, produite par
 /// scripts/make_naomi_controls.py). Neo Geo et Dreamcast : Resources/arcade_profiles.tsv ; tous leurs boutons restent
 /// à l'écran (menus, jeu réglé autrement), ceux du jeu en grand. Dreamcast sans profil : manette de la console.
@@ -18,6 +43,8 @@ struct ArcadeCabinet {
     var pedals: [Control] = []
     /// Volant ou manche analogique : la boule ne doit pas appuyer sur les directions
     var steering = false
+    /// Second stick à la place des gros boutons, qui passent en rangée (Robotron, Smash TV…)
+    var rightStick = false
     var hasCoin = true
     /// Manette de la console (stick, croix, quatre boutons en losange, gâchettes) au lieu de la borne
     var isPad = false
@@ -50,12 +77,15 @@ struct ArcadeCabinet {
     /// Jeu inconnu de la table (copie en un seul fichier) : quatre boutons numérotés
     static let unknown = ArcadeCabinet(buttons: [("b", "1"), ("a", "2"), ("y", "3"), ("x", "4")].map { Control(key: $0.0, label: $0.1) })
 
-    static func supports(_ console: Console) -> Bool { [.naomi, .neogeo, .dreamcast].contains(console) }
+    static func supports(_ console: Console) -> Bool {
+        [.naomi, .neogeo, .dreamcast, .cps1, .cps2, .cps3, .arcade].contains(console)
+    }
 
-    static func forGame(_ game: Game?, console: Console) -> ArcadeCabinet {
+    static func forGame(_ game: Game?, console: Console, inputs: [CoreInputs.Input]) -> ArcadeCabinet {
         switch console {
         case .neogeo: return neoGeo(game)
         case .dreamcast: return dreamcast(game)
+        case .cps1, .cps2, .cps3, .arcade: return announced(inputs)
         default: return naomi(game)
         }
     }
@@ -140,6 +170,79 @@ struct ArcadeCabinet {
         return cabinet
     }
 
+    // MARK: Arcade, CPS (commandes annoncées par FinalBurn Neo)
+
+    /// Touches de Rétrova, dans l'ordre des numéros libretro (RETRO_DEVICE_ID_JOYPAD_*)
+    private static let padKeys = ["b", "y", "select", "start", "up", "down", "left", "right", "a", "x", "l", "r", "l2", "r2", "l3", "r3"]
+    /// Pupitre à six boutons : poings en haut, pieds en bas (disposition FinalBurn Neo)
+    private static let fighterKeys = ["y", "x", "l", "b", "a", "r"]
+    /// Moteur muet (jeu pas encore démarré) : le pupitre à six boutons, numéroté
+    private static let sixButtons = ArcadeCabinet(buttons: fighterKeys.enumerated().map { Control(key: $1, label: "\($0 + 1)") })
+
+    private static func announced(_ inputs: [CoreInputs.Input]) -> ArcadeCabinet {
+        // « Fake » : doublure croix/stick ajoutée par le moteur, pas une commande de la borne
+        let real = inputs.filter { !$0.name.contains("(Fake Digital") && !$0.name.contains("(Fake Left") }
+        guard !real.isEmpty else { return sixButtons }
+        var cabinet = ArcadeCabinet()
+        let leftAxes = real.filter { $0.isAnalog && $0.stick == 0 }
+        let rightAxes = real.filter { $0.isAnalog && $0.stick == 1 }
+        cabinet.steering = !leftAxes.isEmpty
+        cabinet.rightStick = Set(rightAxes.map(\.id)).count == 2
+
+        var seen = Set<String>(), controls: [Control] = [], fighter = false
+        for input in real where !input.isAnalog && padKeys.indices.contains(input.id) {
+            let key = padKeys[input.id], name = input.name.uppercased()
+            guard key != "select", key != "start", !seen.contains(key) else { continue }
+            // Réglages de la borne : rien à faire sous les pouces
+            if ["SERVICE", "TEST", "VOLUME", "DIAG"].contains(where: { name.hasPrefix($0) }) { continue }
+            if ["up", "down", "left", "right"].contains(key) {
+                // Direction rebaptisée à côté d'un volant : c'est un bouton (levier de vitesse…)
+                guard cabinet.steering, name.range(of: #"\b(UP|DOWN|LEFT|RIGHT)$"#, options: .regularExpression) == nil || name.contains("SHIFT")
+                else { continue }
+            }
+            if name.contains("3X ") { fighter = true }
+            seen.insert(key)
+            controls.append(Control(key: key, label: buttonName(name)))
+        }
+        if fighter {
+            func rank(_ c: Control) -> Int { fighterKeys.firstIndex(of: c.key) ?? 9 }
+            controls = controls.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+        }
+        let pedals = controls.filter { (c: Control) -> Bool in ["ACCEL", "BRAKE", "GAS", "PEDAL"].contains { c.label.contains($0) } }
+        if (1...2).contains(pedals.count) {
+            cabinet.pedals = pedals
+            controls.removeAll { c in pedals.contains { $0.key == c.key } }
+        }
+        // Un seul axe à droite (manette des gaz, tourelle) : deux petits boutons
+        if !cabinet.rightStick, let axis = rightAxes.first {
+            let name = buttonName(axis.name.uppercased()), vertical = axis.id == 1
+            cabinet.extras = [Control(key: vertical ? "r_y_minus" : "r_x_minus", label: "\(name) \(vertical ? "▲" : "◀")"),
+                              Control(key: vertical ? "r_y_plus" : "r_x_plus", label: "\(name) \(vertical ? "▼" : "▶")")]
+        }
+        cabinet.buttons = Array(controls.prefix(6))
+        // Deux rangées de petits boutons au plus
+        let small = Array(controls.dropFirst(6)) + cabinet.extras
+        let room = cabinet.pedals.isEmpty && !cabinet.rightStick ? 8 : max(0, 8 - cabinet.buttons.count - (cabinet.rightStick ? cabinet.pedals.count : 0))
+        cabinet.extras = Array(small.prefix(room))
+        return cabinet
+    }
+
+    /// Nom écrit sur le bouton, dans les mots du moteur : « BUTTON 1 » → « 1 », « BUTTON 3 (ROTATE) » → « ROTATE »
+    private static func buttonName(_ raw: String) -> String {
+        var name = raw.trimmingCharacters(in: .whitespaces), note = ""
+        if let open = name.firstIndex(of: "("), open != name.startIndex {
+            note = name[name.index(after: open)...].trimmingCharacters(in: CharacterSet(charactersIn: ") "))
+            name = name[..<open].trimmingCharacters(in: .whitespaces)
+        }
+        for word in ["BUTTONS ", "BUTTON ", "FIRE "] where name.hasPrefix(word) {
+            let rest = String(name.dropFirst(word.count))
+            if word == "BUTTONS " { return rest.replacingOccurrences(of: "3X ", with: "3 ") }
+            if rest.count <= 2 { return note.isEmpty || note == "DIGITAL" ? rest : note }
+        }
+        if name == "BUTTON" { return "1" }
+        return name.replacingOccurrences(of: "ACCELERATOR", with: "ACCEL").replacingOccurrences(of: "ACCELERATE", with: "ACCEL")
+    }
+
     // MARK: Naomi, Atomiswave
 
     private static func naomi(_ game: Game?) -> ArcadeCabinet {
@@ -171,14 +274,16 @@ struct ArcadeCabinet {
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x, y: y) }
         if landscape {
             switch count {
-            case ...2: return (0.115, [p(0.50, 0.21), p(0.25, 0.34)])
+            case ...1: return (0.12, [p(0.33, 0.29)])
+            case 2: return (0.115, [p(0.50, 0.21), p(0.25, 0.34)])
             case 3: return (0.103, [p(0.53, 0.18), p(0.39, 0.37), p(0.19, 0.46)])
             case 4: return (0.098, [p(0.53, 0.22), p(0.37, 0.40), p(0.17, 0.33), p(0.33, 0.16)])
             default: return (0.088, [p(0.57, 0.41), p(0.38, 0.48), p(0.18, 0.48), p(0.57, 0.20), p(0.38, 0.27), p(0.18, 0.27), p(0.38, 0.68), p(0.18, 0.68)])
             }
         }
         switch count {
-        case ...2: return (0.108, [p(0.39, 0.467), p(0.165, 0.597)])
+        case ...1: return (0.115, [p(0.27, 0.55)])
+        case 2: return (0.108, [p(0.39, 0.467), p(0.165, 0.597)])
         case 3: return (0.096, [p(0.425, 0.437), p(0.30, 0.617), p(0.12, 0.697)])
         case 4: return (0.089, [p(0.435, 0.480), p(0.275, 0.640), p(0.105, 0.560), p(0.265, 0.395)])
         default: return (0.083, [p(0.455, 0.667), p(0.28, 0.727), p(0.10, 0.727), p(0.455, 0.477), p(0.28, 0.537), p(0.10, 0.537), p(0.28, 0.917), p(0.10, 0.917)])
@@ -272,7 +377,11 @@ struct ArcadeCabinet {
 
         // Jeu à pédales : elles prennent la place des gros boutons, qui passent en rangée au-dessus
         var row = extras
-        if pedals.isEmpty {
+        if rightStick {
+            row = buttons + pedals + extras
+            add([], .right, ball.x, ball.y, ball.r, ball.r, round: true, image: "arcade-base.png")
+            add(["analog_right"], .right, ball.x, ball.y, ball.r, ball.r, round: true, image: "arcade-ball.png", range: 1.2, analog: true)
+        } else if pedals.isEmpty {
             let (radius, points) = inArc ? Self.arc(landscape: landscape) : Self.slots(buttons.count, landscape: landscape)
             for (index, control) in buttons.prefix(points.count).enumerated() {
                 let color = control.color ?? Self.colors[index]
@@ -281,14 +390,15 @@ struct ArcadeCabinet {
             }
         } else {
             row = buttons + extras
+            let gasKey = (pedals.first { $0.key == "r2" } ?? pedals.first { !$0.label.contains("BRAKE") } ?? pedals.last)?.key
             for control in pedals {
-                let gas = control.key == "r2"
+                let gas = control.key == gasKey
                 add([control.key], .right, gas ? 0.16 : 0.385, landscape ? (gas ? 0.31 : 0.27) : (gas ? 0.587 : 0.547),
                     gas ? 0.095 : 0.085, gas ? 0.155 : 0.12, round: false, image: "arcade-pedal.png", label: control.label, labelY: -0.34)
             }
         }
         // Petits boutons en rangées de quatre, alignées à droite. Six boutons ronds montent plus haut : la rangée aussi
-        let rowTop: CGFloat = landscape ? (pedals.isEmpty ? 0.655 : 0.60) : (pedals.isEmpty && buttons.count > 4 ? 0.95 : 0.90)
+        let rowTop: CGFloat = landscape ? (pedals.isEmpty ? 0.655 : 0.60) : (pedals.isEmpty && !rightStick && buttons.count > 4 ? 0.95 : 0.90)
         for (index, control) in row.enumerated() {
             let line = index / 4, inLine = min(4, row.count - line * 4)
             add([control.key], .right, 0.13 + 0.245 * CGFloat(inLine - 1 - index % 4), rowTop + 0.10 * CGFloat(line), 0.112, 0.043,
@@ -302,7 +412,7 @@ struct ArcadeCabinet {
                 round: false, image: "arcade-pill.png", label: "START")
         } else if landscape {
             add(["select"], .left, 0.27, 0.72, 0.105, 0.042, round: false, image: "arcade-pill.png", label: "COIN")
-            add(["start"], .right, 0.27, 0.84, 0.105, 0.042, round: false, image: "arcade-pill.png", label: "START")
+            add(["start"], .right, 0.27, 0.87, 0.105, 0.042, round: false, image: "arcade-pill.png", label: "START")
         } else {
             add(["select"], .middle, -0.115, 0.167, 0.095, 0.038, round: false, image: "arcade-pill.png", label: "COIN")
             add(["start"], .middle, 0.115, 0.167, 0.095, 0.038, round: false, image: "arcade-pill.png", label: "START")
