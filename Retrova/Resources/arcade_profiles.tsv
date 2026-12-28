@@ -1,6 +1,7 @@
 # Commandes par jeu (manette d'arcade) : console, début ou partie du nom, gros boutons « touche:lettre:rôle », type
 # Rôles en anglais, avec les mots que le jeu affiche (« KICK », « PUNCH ») : le joueur doit les retrouver à l'identique
 # Neo Geo : début du nom de borne. Dreamcast : titre sans espaces ni ponctuation. Le nom le plus long l'emporte.
+# Type : course (volant et pédales) ou pistolet (viser et tirer au doigt)
 # Dreamcast : commandes par défaut des notices (A = b, B = a, X = y, Y = x, L = l2, R = r2 dans Rétrova)
 neogeo	kof	b:A:PUNCH|a:B:KICK|y:C:PUNCH +|x:D:KICK +	
 neogeo	garou	b:A:PUNCH|a:B:KICK|y:C:PUNCH +|x:D:KICK +	
@@ -72,4 +73,20 @@ dreamcast	radilgy	b:A:SHOT|a:B:SWORD
 dreamcast	radirgy	b:A:SHOT|a:B:SWORD	
 dreamcast	underdefeat	b:A:|a:B:|y:X:	
 dreamcast	zerogunner2	b:A:|a:B:|y:X:	
-dreamcast	houseofthedead2	b:A:SHOT|a:B:RELOAD	
+dreamcast	houseofthedead2	b:A:SHOT|a:B:RELOAD	pistolet
+dreamcast	confidentialmission	b:A:SHOT|a:B:	pistolet
+dreamcast	deathcrimsonox	b:A:SHOT|a:B:	pistolet
+dreamcast	deathcrimson2	b:A:SHOT|a:B:	pistolet
+dreamcast	virtuacop	b:A:SHOT|a:B:	pistolet
+nes	duckhunt	b:B:|a:A:	pistolet
+nes	hogansalley	b:B:|a:A:	pistolet
+nes	wildgunman	b:B:|a:A:	pistolet
+nes	gumshoe	b:B:|a:A:	pistolet
+nes	totheearth	b:B:|a:A:	pistolet
+nes	operationwolf	b:B:|a:A:	pistolet
+nes	mechanizedattack	b:B:|a:A:	pistolet
+nes	freedomforce	b:B:|a:A:	pistolet
+nes	barkerbill	b:B:|a:A:	pistolet
+nes	gotcha	b:B:|a:A:	pistolet
+nes	shootingrange	b:B:|a:A:	pistolet
+nes	chiller	b:B:|a:A:	pistolet

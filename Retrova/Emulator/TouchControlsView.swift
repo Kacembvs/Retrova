@@ -75,8 +75,8 @@ struct TouchControlsView: View {
     }
 
     var body: some View {
-        if ControlSkin.enabled(), ArcadeCabinet.supports(console) {
-            let cabinet = ArcadeCabinet.forGame(game, console: console, inputs: coreInputs.list)
+        if coreInputs.gun || (ControlSkin.enabled() && ArcadeCabinet.supports(console)) {
+            let cabinet = ArcadeCabinet.forGame(game, console: console, inputs: coreInputs.list, gun: coreInputs.gun)
             SkinControlsView(console: original) { cabinet.overlay(size: $0, stick: $1) }
         } else if ControlSkin.enabled(), let skin = ControlSkin.forConsole(original) {
             SkinControlsView(skin: skin, console: original)

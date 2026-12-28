@@ -52,3 +52,53 @@ struct GameTouchSurface: UIViewRepresentable {
         }
     }
 }
+
+/// Jeu de pistolet : le doigt posé sur l'image vise et tire, glissé il promène la visée, gâchette tenue.
+/// Le dernier doigt posé l'emporte (deux doigts pour tirer vite). À côté de l'image, le toucher rend la main à Rétrova.
+struct GunTouchSurface: UIViewRepresentable {
+    let onBegan: () -> Void
+    let onOutside: () -> Void
+
+    func makeUIView(context: Context) -> Surface {
+        let view = Surface()
+        view.isMultipleTouchEnabled = true
+        view.backgroundColor = .clear
+        return view
+    }
+
+    func updateUIView(_ view: Surface, context: Context) {
+        view.onBegan = onBegan
+        view.onOutside = onOutside
+    }
+
+    static func dismantleUIView(_ view: Surface, coordinator: ()) { RetrovaGunRelease() }
+
+    final class Surface: UIView {
+        var onBegan: (() -> Void)?
+        var onOutside: (() -> Void)?
+        private var finger: UITouch?
+
+        private func aim(_ touch: UITouch, first: Bool) -> Bool {
+            let p = touch.location(in: self)
+            return RetrovaGunAim(Float(p.x), Float(p.y), Float(bounds.width), Float(bounds.height), first)
+        }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            onBegan?()
+            for touch in touches {
+                if aim(touch, first: true) { finger = touch; Haptics.tap() } else { onOutside?() }
+            }
+        }
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+            if let finger, touches.contains(finger) { _ = aim(finger, first: false) }
+        }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { release(touches) }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { release(touches) }
+
+        private func release(_ touches: Set<UITouch>) {
+            guard let finger, touches.contains(finger) else { return }
+            self.finger = nil
+            RetrovaGunRelease()
+        }
+    }
+}

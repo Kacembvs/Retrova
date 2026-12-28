@@ -836,6 +836,152 @@ static uint16_t readButtonsForCore(unsigned port)
     return value;
 }
 
+static int16_t toAxis(float v);
+static BOOL coreIs(const char *name);
+
+// ---------------------------------------------------------------------------
+#pragma mark - Pistolet
+
+// Visée : posée par le doigt, ou promenée par les sticks d'une manette (elle reste où on l'a laissée).
+static RetrovaGunMode gGunMode = RetrovaGunModeOff;
+static _Atomic bool gGunActive;
+static bool gGunLeftStickAims = true;            // faux si le stick gauche sert de volant (Lucky & Wild)
+static _Atomic float gGunX, gGunY;               // -1 à 1 dans l'image du jeu
+static _Atomic double gGunDownAt, gGunUpAt;      // appui et relâchement du doigt
+static double gGunMovedAt;
+static _Atomic float gImageX, gImageY, gImageW = 1.f, gImageH = 1.f;   // image du jeu, en fractions de la vue (haut gauche)
+// Arcade : essai du pistolet, branché puis retiré si la carte n'en a pas
+static int gGunTrial;                            // 0 pas essayé, 1 essai en cours, 2 tranché
+static unsigned gPendingPad;                     // manette à déclarer entre deux images
+
+// Le jeu voit d'abord la visée, puis la gâchette, tenue assez longtemps pour ne jamais être manquée
+static const double kGunAimLead = 0.034, kGunMinHold = 0.085;
+static const float kGunStickSpeed = 2.4f;        // largeurs de demi-image par seconde, stick à fond
+
+void RetrovaSetGunMode(RetrovaGunMode mode) { gGunMode = mode; }
+BOOL RetrovaGunIsActive(void) { return atomic_load(&gGunActive); }
+
+static void resetGun(void)
+{
+    atomic_store(&gGunActive, gGunMode == RetrovaGunModeOn);
+    atomic_store(&gGunX, 0.f); atomic_store(&gGunY, 0.f);
+    atomic_store(&gGunDownAt, 0.0); atomic_store(&gGunUpAt, 0.0);
+    gGunMovedAt = 0;
+    gGunLeftStickAims = true;
+    gGunTrial = gGunMode == RetrovaGunModeAuto ? 0 : 2;
+    gPendingPad = 0;
+}
+
+BOOL RetrovaGunAim(float x, float y, float viewWidth, float viewHeight, BOOL firstTouch)
+{
+    if (viewWidth <= 0 || viewHeight <= 0) return NO;
+    float w = atomic_load(&gImageW), h = atomic_load(&gImageH);
+    if (w <= 0 || h <= 0) return NO;
+    float nx = (x / viewWidth - atomic_load(&gImageX)) / w * 2.f - 1.f;
+    float ny = (y / viewHeight - atomic_load(&gImageY)) / h * 2.f - 1.f;
+    BOOL inside = fabsf(nx) <= 1.f && fabsf(ny) <= 1.f;
+    if (firstTouch && !inside) return NO;
+    // Un doigt parti de l'image et sorti du bord vise le bord
+    atomic_store(&gGunX, fmaxf(-1.f, fminf(1.f, nx)));
+    atomic_store(&gGunY, fmaxf(-1.f, fminf(1.f, ny)));
+    if (firstTouch) {
+        atomic_store(&gGunUpAt, 0.0);
+        atomic_store(&gGunDownAt, CACurrentMediaTime());
+    }
+    return YES;
+}
+
+void RetrovaGunRelease(void) { atomic_store(&gGunUpAt, CACurrentMediaTime()); }
+
+static bool gunTouchFires(void)
+{
+    double down = atomic_load(&gGunDownAt), up = atomic_load(&gGunUpAt), now = CACurrentMediaTime();
+    if (down == 0 || now < down + kGunAimLead) return false;
+    return up == 0 || now < fmax(up, down + kGunAimLead + kGunMinHold);
+}
+
+/// Une fois par image : les sticks déplacent la visée, lentement près du centre pour viser juste
+static void moveGunWithSticks(void)
+{
+    double now = CACurrentMediaTime(), dt = now - gGunMovedAt;
+    gGunMovedAt = now;
+    if (dt <= 0 || dt > 0.1) return;
+    float move[2];
+    for (int axis = 0; axis < 2; axis++) {
+        float v = atomic_load(&gAnalog[0][1][axis]) / 32767.f;
+        if (gGunLeftStickAims) v += atomic_load(&gAnalog[0][0][axis]) / 32767.f;
+        v = fmaxf(-1.f, fminf(1.f, v));
+        move[axis] = v * fabsf(v) * kGunStickSpeed * (float)dt;
+    }
+    if (move[0] == 0 && move[1] == 0) return;
+    atomic_store(&gGunX, fmaxf(-1.f, fminf(1.f, atomic_load(&gGunX) + move[0])));
+    atomic_store(&gGunY, fmaxf(-1.f, fminf(1.f, atomic_load(&gGunY) + move[1])));
+}
+
+/// Ce que lit le moteur. Manette : A ou gâchette droite tire, gâchette gauche ou L1/R1 recharge (tir hors de l'écran).
+static int16_t gunState(unsigned id, uint16_t buttons)
+{
+    #define HELD(b) ((buttons >> (b)) & 1)
+    bool pad = !coreIs("FCEUmm");                  // NES : le bouton du bas reste celui de la manette
+    bool reload = HELD(RETRO_DEVICE_ID_JOYPAD_L) || HELD(RETRO_DEVICE_ID_JOYPAD_R) || HELD(RETRO_DEVICE_ID_JOYPAD_L2);
+    // Jeu à volant : les gâchettes sont ses pédales
+    bool pedals = !gGunLeftStickAims;
+    if (pedals) reload = false;
+    bool noReload = coreIs("FBNeo");               // FBNeo ne lit pas « recharger » : on tire hors de l'écran
+    switch (id) {
+        case RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X: return toAxis(atomic_load(&gGunX));
+        case RETRO_DEVICE_ID_LIGHTGUN_SCREEN_Y: return toAxis(atomic_load(&gGunY));
+        case RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN: return noReload && reload;
+        case RETRO_DEVICE_ID_LIGHTGUN_RELOAD: return !noReload && reload;
+        case RETRO_DEVICE_ID_LIGHTGUN_TRIGGER:
+            return gunTouchFires() || (!pedals && HELD(RETRO_DEVICE_ID_JOYPAD_R2)) || (pad && HELD(RETRO_DEVICE_ID_JOYPAD_B)) || (noReload && reload);
+        case RETRO_DEVICE_ID_LIGHTGUN_AUX_A: return HELD(RETRO_DEVICE_ID_JOYPAD_A);
+        case RETRO_DEVICE_ID_LIGHTGUN_AUX_B: return HELD(RETRO_DEVICE_ID_JOYPAD_Y);
+        case RETRO_DEVICE_ID_LIGHTGUN_AUX_C: return HELD(RETRO_DEVICE_ID_JOYPAD_X);
+        case RETRO_DEVICE_ID_LIGHTGUN_START: return HELD(RETRO_DEVICE_ID_JOYPAD_START);
+        case RETRO_DEVICE_ID_LIGHTGUN_SELECT: return HELD(RETRO_DEVICE_ID_JOYPAD_SELECT);
+        case RETRO_DEVICE_ID_LIGHTGUN_DPAD_UP: return HELD(RETRO_DEVICE_ID_JOYPAD_UP);
+        case RETRO_DEVICE_ID_LIGHTGUN_DPAD_DOWN: return HELD(RETRO_DEVICE_ID_JOYPAD_DOWN);
+        case RETRO_DEVICE_ID_LIGHTGUN_DPAD_LEFT: return HELD(RETRO_DEVICE_ID_JOYPAD_LEFT);
+        case RETRO_DEVICE_ID_LIGHTGUN_DPAD_RIGHT: return HELD(RETRO_DEVICE_ID_JOYPAD_RIGHT);
+        default: return 0;
+    }
+    #undef HELD
+}
+
+/// Arcade : FinalBurn Neo vient d'annoncer les commandes. Deux axes X et Y sur un même stick : peut-être un pistolet ;
+/// on le branche, et la réponse du moteur (axes de pistolet ou non) tranche. NON : annonce provisoire, à ne pas montrer.
+static BOOL settleArcadeGun(const struct retro_input_descriptor *list)
+{
+    if (gGunTrial == 2) return YES;
+    unsigned axes[2] = { 0, 0 };
+    bool gunX = false, gunY = false, wheel = false;
+    for (; list && list->description; list++) {
+        if (list->port != 0) continue;
+        if (list->device == RETRO_DEVICE_ANALOG && list->index < 2 && list->id < 2 && !strstr(list->description, "(Fake")) {
+            axes[list->index] |= 1u << list->id;
+            if (list->index == 0) wheel = true;
+        }
+        if (list->device == RETRO_DEVICE_LIGHTGUN && list->id == RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X) gunX = true;
+        if (list->device == RETRO_DEVICE_LIGHTGUN && list->id == RETRO_DEVICE_ID_LIGHTGUN_SCREEN_Y) gunY = true;
+    }
+    if (gGunTrial == 0) {
+        if (axes[0] != 3 && axes[1] != 3) return YES;
+        gGunTrial = 1;
+        gPendingPad = RETRO_DEVICE_LIGHTGUN;
+        return NO;
+    }
+    gGunTrial = 2;
+    if (gunX && gunY) {
+        gGunLeftStickAims = !wheel;
+        atomic_store(&gGunActive, true);
+        retrovaLog("Pistolet branché (annoncé par le jeu)");
+        return YES;
+    }
+    gPendingPad = RETRO_DEVICE_JOYPAD;
+    return NO;
+}
+
 static int16_t toAxis(float v)
 {
     if (v > 1.f) v = 1.f;
@@ -895,6 +1041,7 @@ static uint16_t readButtonsForCore(unsigned port);
 static void inputPoll(void)
 {
     for (unsigned p = 0; p < 4; p++) readButtonsForCore(p);
+    if (atomic_load(&gGunActive)) moveGunWithSticks();
 }
 
 static int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id)
@@ -928,6 +1075,10 @@ static int16_t inputState(unsigned port, unsigned device, unsigned index, unsign
             }
             if (index > 1 || id > 1) return 0;
             return atomic_load(&gAnalog[port][index][id]);
+        case RETRO_DEVICE_LIGHTGUN:
+            // Le Zapper de la NES est sur le second port ; ses boutons sont ceux du joueur 1
+            if (port != (coreIs("FCEUmm") ? 1u : 0u)) return 0;
+            return gunState(id, atomic_load(&gButtons[0]));
         case RETRO_DEVICE_POINTER:
             if (port != 0 || index != 0) return 0;
             switch (id) {
@@ -1522,6 +1673,9 @@ static void applyRecommendedOptions(void)
         retrovaLog("Réglages DS : écran tactile au doigt");
         return;
     }
+    // Pistolet : viseur du moteur toujours visible
+    if (coreIs("FBNeo")) setOption("fbneo-lightgun-crosshair-emulation", "always show");
+    if (coreIs("Flycast")) setOption("reicast_lightgun1_crosshair", atomic_load(&gGunActive) ? "Red" : "disabled");
     if (!coreIs("Flycast")) {
         retrovaLog("Réglages par défaut du cœur");
         return;
@@ -1608,10 +1762,11 @@ static bool environment(unsigned cmd, void *data)
             return true;
         case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS: {
             const struct retro_input_descriptor *list = data;
+            if (coreIs("FBNeo") && !settleArcadeGun(list)) return true;
             NSMutableArray *inputs = [NSMutableArray array];
             NSMutableString *names = [NSMutableString string];
             for (; list && list->description; list++) {
-                if (list->port != 0 || (list->device != RETRO_DEVICE_JOYPAD && list->device != RETRO_DEVICE_ANALOG)) continue;
+                if (list->port != 0 || (list->device != RETRO_DEVICE_JOYPAD && list->device != RETRO_DEVICE_ANALOG && list->device != RETRO_DEVICE_LIGHTGUN)) continue;
                 NSString *name = @(list->description) ?: @"";   // nil si le texte n'est pas en UTF-8
                 [inputs addObject:@{ @"device": @(list->device), @"index": @(list->index), @"id": @(list->id), @"name": name }];
                 [names appendFormat:@"%@%u.%u.%u=%@", names.length ? @" | " : @"", list->device, list->index, list->id, name];
@@ -1772,6 +1927,7 @@ static bool environment(unsigned cmd, void *data)
     [EAGLContext setCurrentContext:self.glContext];
     gHWRequested = NO;
     gRotation = 0;
+    resetGun();
     publishCoreInputs(nil);
     memset(&gHW, 0, sizeof(gHW));
     gFrameW = gFrameH = 0;
@@ -1839,10 +1995,14 @@ static bool environment(unsigned cmd, void *data)
     // comme la vraie : les jeux qui connaissent les sticks les activent, les plus anciens voient la manette d'origine.
     BOOL dualShock = coreIs("BeetlePSXHW") || coreIs("PCSXReARMed");
     unsigned pad = dualShock ? RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, 1) : RETRO_DEVICE_JOYPAD;
+    // Pistolet : à la place de la manette (Naomi, Dreamcast), ou à côté d'elle (Zapper de la NES, second port)
+    BOOL gun = atomic_load(&gGunActive), zapper = gun && coreIs("FCEUmm");
+    if (gun && !zapper) pad = RETRO_DEVICE_LIGHTGUN;
+    unsigned second = zapper ? RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_MOUSE, 0) : RETRO_DEVICE_NONE;
     // Le cœur n'applique manettes et cartes mémoire qu'une fois LES 4 ports déclarés.
     for (unsigned port = 0; port < 4; port++)
-        gCore.set_controller_port_device(port, port == 0 ? pad : RETRO_DEVICE_NONE);
-    retrovaLog("Ports manette déclarés (port 1 = manette)");
+        gCore.set_controller_port_device(port, port == 0 ? pad : (port == 1 ? second : RETRO_DEVICE_NONE));
+    retrovaLog("Ports manette déclarés (port 1 = %s)", gun ? (zapper ? "manette, Zapper sur le port 2" : "pistolet") : "manette");
     // Les fautes mémoire volontaires ne concernent que les cœurs à JIT (Flycast)
     if (self.requiresJIT && coreIs("Flycast")) installMachFaultBridge();
     [self startAudioWithRate:av.timing.sample_rate > 0 ? av.timing.sample_rate : 44100];
@@ -1922,6 +2082,12 @@ static bool environment(unsigned cmd, void *data)
         CFTimeInterval r0 = CACurrentMediaTime();
         atomic_store(&gRunStartedAt, r0);
         gCore.run();
+        // Arcade : essai du pistolet, hors de l'exécution du jeu
+        while (gPendingPad) {
+            unsigned pad = gPendingPad;
+            gPendingPad = 0;
+            gCore.set_controller_port_device(0, pad);
+        }
         atomic_store(&gRunStartedAt, 0.0);
         self.statRunTime += CACurrentMediaTime() - r0;
         if (frameCount < 3) retrovaLog("retro_run #%d terminé (image %ux%u)", frameCount + 1, gFrameW, gFrameH);
@@ -1972,6 +2138,8 @@ static bool environment(unsigned cmd, void *data)
     // Origine OpenGL en bas : on convertit la position depuis le haut de l'écran
     GLint x0 = (GLint)(areaLeft + (areaWidth - w) / 2), y0 = (GLint)(dh - (areaTop + (areaHeight - h) / 2) - h);
     GLint x1 = x0 + (GLint)w, y1 = y0 + (GLint)h;
+    atomic_store(&gImageX, x0 / dw); atomic_store(&gImageY, (dh - y1) / dh);
+    atomic_store(&gImageW, w / dw); atomic_store(&gImageH, h / dh);
 
     // CRT ou image à redresser : passe de shader ; sinon copie directe, lissée ou aux pixels francs
     if ((gFilter == RetrovaFilterCRT || gRotation) && drawCRT((GLuint)drawFBO, x0, y0, x1 - x0, y1 - y0, gReadFBO != gFBO || !gHW.bottom_left_origin)) {
@@ -2090,6 +2258,10 @@ static bool environment(unsigned cmd, void *data)
 - (void)stopEmulation
 {
     self.paused = YES;
+    // Pas de pistolet ni de commandes d'un ancien jeu pour le suivant
+    gGunMode = RetrovaGunModeOff;
+    resetGun();
+    publishCoreInputs(nil);
     [self.audioEngine stop];
     self.audioEngine = nil;
     if (!self.gameLoaded) return;

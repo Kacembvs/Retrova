@@ -80,8 +80,22 @@ void RetrovaSetInputListeners(RetrovaButtonListener _Nullable buttons, RetrovaAn
 typedef void (*RetrovaTriggerListener)(BOOL right, float value);
 void RetrovaSetTriggerListener(RetrovaTriggerListener _Nullable triggers);
 
+/// Pistolet : à régler avant de lancer le moteur. Auto (Arcade) : Rétrova le branche si la carte du jeu en attend un.
+typedef NS_ENUM(NSInteger, RetrovaGunMode) {
+    RetrovaGunModeOff = 0,
+    RetrovaGunModeOn,
+    RetrovaGunModeAuto,
+};
+void RetrovaSetGunMode(RetrovaGunMode mode);
+/// Le jeu en cours a un pistolet branché
+BOOL RetrovaGunIsActive(void);
+/// Doigt posé (ou déplacé) sur la vue du jeu : vise ce point et tient la gâchette. NON si le point est hors de l'image.
+BOOL RetrovaGunAim(float x, float y, float viewWidth, float viewHeight, BOOL firstTouch);
+/// Doigt levé : relâche la gâchette
+void RetrovaGunRelease(void);
+
 /// Commandes du joueur 1 annoncées par le moteur pour le jeu lancé (FinalBurn Neo les nomme jeu par jeu) :
-/// device (1 bouton, 5 stick), index (0 stick gauche, 1 droit), id (RETRO_DEVICE_ID_*) et name. Sur le fil principal.
+/// device (1 bouton, 4 pistolet, 5 stick), index (0 stick gauche, 1 droit), id (RETRO_DEVICE_ID_*) et name. Sur le fil principal.
 NSArray<NSDictionary<NSString *, id> *> *RetrovaCoreInputs(void);
 /// Envoyée sur le fil principal quand ces commandes changent
 extern NSNotificationName const RetrovaCoreInputsChanged;

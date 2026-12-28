@@ -25,6 +25,7 @@ struct ConsoleSettingsPage: View {
     @AppStorage(SettingKey.ps2BIOS) private var ps2BIOS = ""
     @AppStorage private var bootSequence: Bool
     @AppStorage private var launchMode: String
+    @AppStorage private var gunTouch: Bool
     /// Les réglages des moteurs intégrés sont lus dans UserDefaults : ce compteur redessine la page quand l'un change
     @State private var engineRevision = 0
 
@@ -34,6 +35,7 @@ struct ConsoleSettingsPage: View {
         _touchStick = AppStorage(wrappedValue: TouchLayout.defaultStick(console), SettingKey.touchStick(console))
         _coreRaw = AppStorage(wrappedValue: console.core?.rawValue ?? "", Console.coreKey(console))
         _bootSequence = AppStorage(wrappedValue: true, BootRig.settingKey(console))
+        _gunTouch = AppStorage(wrappedValue: true, ArcadeCabinet.gunKey(console))
         _launchMode = AppStorage(wrappedValue: "follow", LaunchSettings.consoleKey(console))
     }
 
@@ -121,7 +123,10 @@ struct ConsoleSettingsPage: View {
         list.append(SettingSection(id: "touch", title: "Contrôles tactiles", items: [
             SettingItem(id: "stick", title: "Joystick à la place de la croix",
                         subtitle: "Sur l'écran tactile, déplace-toi avec un joystick", icon: "gamecontroller", kind: .toggle($touchStick))
-        ]))
+        ] + (ArcadeCabinet.canHaveGun(console) ? [
+            SettingItem(id: "gun", title: "Pistolet au doigt",
+                        subtitle: "Jeux de tir : touche l'image pour viser et tirer", icon: "scope", kind: .toggle($gunTouch))
+        ] : [])))
         list += machineSections
         if let core = console.core {
             list.append(SettingSection(id: "options", footer: "Tout ce que Rétrova règle pour toi y est indiqué, et tu peux le changer.", items: [
@@ -155,6 +160,7 @@ struct ConsoleSettingsPage: View {
     private func resetConsoleSettings() {
         filter = Self.defaultFilter(console)
         touchStick = TouchLayout.defaultStick(console)
+        gunTouch = true
         bootSequence = true
         launchMode = "follow"
         // Moteur conseillé, puis rendu et options de chaque moteur installé pour cette console

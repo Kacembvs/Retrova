@@ -28,6 +28,8 @@ struct ControlSkin: Decodable {
         let descs: [Desc]
         /// Le stick appuie aussi sur les directions ; nil = réglage de la console
         var stickPressesDpad: Bool? = nil
+        /// L'image du jeu se touche aussi (pistolet) ; nil = réglage de la console
+        var sharesScreen: Bool? = nil
     }
     let landscape: Overlay
     let portrait: Overlay
@@ -151,7 +153,7 @@ struct SkinControlsView: View {
                     }
                 }
                 .allowsHitTesting(false)
-                SkinTouchSurface(overlay: overlay, metrics: metrics, drivesDpad: overlay.stickPressesDpad ?? console.stickDrivesDpad, sharesScreen: console.hasFrontTouchscreen) { pressed, sticks in
+                SkinTouchSurface(overlay: overlay, metrics: metrics, drivesDpad: overlay.stickPressesDpad ?? console.stickDrivesDpad, sharesScreen: overlay.sharesScreen ?? console.hasFrontTouchscreen) { pressed, sticks in
                     self.pressed = pressed
                     self.sticks = sticks
                 }
@@ -354,6 +356,7 @@ final class SkinTouchUIView: UIView {
         case "l3": RetrovaSetButton(0, .thumbL, down)
         case "r3": RetrovaSetButton(0, .thumbR, down)
         case "start": RetrovaSetButton(0, .start, down)
+        case "menu": if down { NotificationCenter.default.post(name: .retrovaOpenGameMenu, object: nil) }
         case "select": RetrovaSetButton(0, .select, down)
         case "up": RetrovaSetButton(0, .up, down)
         case "down": RetrovaSetButton(0, .down, down)
@@ -362,4 +365,9 @@ final class SkinTouchUIView: UIView {
         default: break
         }
     }
+}
+
+extension Notification.Name {
+    /// Bouton MENU d'une manette tactile : ouvre le menu de pause
+    static let retrovaOpenGameMenu = Notification.Name("RetrovaOpenGameMenu")
 }

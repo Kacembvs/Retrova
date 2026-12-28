@@ -4,12 +4,15 @@ import SwiftUI
 final class CoreInputs: ObservableObject {
     struct Input {
         let isAnalog: Bool
+        var isGun = false
         let stick: Int
         let id: Int
         let name: String
     }
     static let shared = CoreInputs()
     @Published private(set) var list: [Input] = []
+    /// Le jeu en cours a un pistolet branché : l'image se vise au doigt
+    @Published private(set) var gun = false
 
     private init() {
         read()
@@ -17,10 +20,11 @@ final class CoreInputs: ObservableObject {
     }
 
     private func read() {
+        gun = RetrovaGunIsActive()
         list = RetrovaCoreInputs().compactMap { item in
             guard let device = item["device"] as? Int, let index = item["index"] as? Int,
                   let id = item["id"] as? Int, let name = item["name"] as? String else { return nil }
-            return Input(isAnalog: device == 5, stick: index, id: id, name: name)
+            return Input(isAnalog: device == 5, isGun: device == 4, stick: index, id: id, name: name)
         }
     }
 }
@@ -45,6 +49,11 @@ struct ArcadeCabinet {
     var steering = false
     /// Second stick à la place des gros boutons, qui passent en rangée (Robotron, Smash TV…)
     var rightStick = false
+    /// Jeu de pistolet : l'image se touche pour tirer, il reste RELOAD, la croix (menus des consoles) et peu de boutons
+    var isGun = false
+    var hasReload = true
+    var hasCross = false
+    var coinLabel = "COIN"
     var hasCoin = true
     /// Manette de la console (stick, croix, quatre boutons en losange, gâchettes) au lieu de la borne
     var isPad = false
@@ -81,7 +90,8 @@ struct ArcadeCabinet {
         [.naomi, .neogeo, .dreamcast, .cps1, .cps2, .cps3, .arcade].contains(console)
     }
 
-    static func forGame(_ game: Game?, console: Console, inputs: [CoreInputs.Input]) -> ArcadeCabinet {
+    static func forGame(_ game: Game?, console: Console, inputs: [CoreInputs.Input], gun: Bool) -> ArcadeCabinet {
+        if gun { return pistol(game, console: console, inputs: inputs) }
         switch console {
         case .neogeo: return neoGeo(game)
         case .dreamcast: return dreamcast(game)
@@ -92,7 +102,7 @@ struct ArcadeCabinet {
 
     // MARK: Neo Geo, Dreamcast
 
-    private struct Profile { let console: String; let name: String; let buttons: [Control]; let racing: Bool }
+    private struct Profile { let console: String; let name: String; let buttons: [Control]; let kind: String }
 
     private static let profiles: [Profile] = {
         guard let url = Bundle.main.url(forResource: "arcade_profiles", withExtension: "tsv"),
@@ -105,10 +115,88 @@ struct ArcadeCabinet {
                 let p = item.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
                 return p.count == 3 ? Control(key: p[0], label: p[1], role: p[2]) : nil
             }
-            return Profile(console: f[0], name: f[1], buttons: buttons, racing: f[3] == "course")
+            return Profile(console: f[0], name: f[1], buttons: buttons, kind: f[3])
         }
         return list.sorted { $0.name.count > $1.name.count }   // le nom le plus long d'abord : « crazytaxi2 » avant « crazytaxi »
     }()
+
+    /// Profil d'un jeu de console, reconnu par son titre, son fichier ou son dossier
+    private static func findProfile(_ game: Game?, console: String) -> Profile? {
+        guard let game else { return nil }
+        func plain(_ text: String) -> String {
+            String(text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased().unicodeScalars
+                .filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
+        }
+        let names = [plain(game.title), plain(game.url.deletingPathExtension().lastPathComponent),
+                     plain(game.url.deletingLastPathComponent().lastPathComponent)]
+        return profiles.first { profile in profile.console == console && names.contains { $0.contains(profile.name) } }
+    }
+
+    // MARK: Pistolet
+
+    /// Réglage par console : « Pistolet au doigt »
+    static func gunKey(_ console: Console) -> String { "retrova.gun.\(console.hardware.rawValue)" }
+    static func canHaveGun(_ console: Console) -> Bool { [.naomi, .dreamcast, .arcade, .nes].contains(console.hardware) }
+
+    /// Pistolet à brancher au lancement. Arcade : le moteur le dira lui-même.
+    static func gunMode(_ game: Game) -> RetrovaGunMode {
+        let console = game.console.hardware
+        guard canHaveGun(console), UserDefaults.standard.object(forKey: gunKey(console)) as? Bool ?? true else { return .off }
+        switch console {
+        case .arcade: return .auto
+        case .naomi: return naomiGun(game) == nil ? .off : .on
+        case .dreamcast: return findProfile(game, console: "dreamcast")?.kind == "pistolet" ? .on : .off
+        case .nes: return findProfile(game, console: "nes")?.kind == "pistolet" ? .on : .off
+        default: return .off
+        }
+    }
+
+    /// Boutons d'un jeu de pistolet Naomi / Atomiswave, sinon nil. Une gâchette, aucun stick, et pas de saut (Outtrigger).
+    private static func naomiGun(_ game: Game?) -> [Control]? {
+        guard let game else { return nil }
+        let name = (game.launchURL ?? game.url).deletingPathExtension().lastPathComponent.lowercased()
+        guard let fields = table[name], fields[2].isEmpty else { return nil }
+        let all = controls(fields[1])
+        guard all.contains(where: { $0.label == "TRIGGER" || $0.label == "PUMP" }), !all.contains(where: { $0.label == "JUMP" }) else { return nil }
+        return all
+    }
+
+    private static func pistol(_ game: Game?, console: Console, inputs: [CoreInputs.Input]) -> ArcadeCabinet {
+        var cabinet = ArcadeCabinet()
+        cabinet.isGun = true
+        switch console {
+        case .naomi:
+            // Fusil à pompe (Atomiswave) : la pompe est le premier bouton du pistolet
+            cabinet.buttons = (naomiGun(game) ?? []).filter { $0.label != "TRIGGER" }
+                .map { $0.label == "PUMP" ? Control(key: "a", label: "PUMP") : $0 }
+        case .dreamcast:
+            cabinet.buttons = [Control(key: "a", label: "B", color: "blue")]
+            cabinet.hasCross = true
+            cabinet.hasCoin = false
+        case .nes:
+            cabinet.buttons = [Control(key: "b", label: "B", color: "red"), Control(key: "a", label: "A", color: "red")]
+            cabinet.hasCross = true
+            cabinet.hasReload = false
+            cabinet.coinLabel = "SELECT"
+        default:
+            // FinalBurn Neo : numéros RETRO_DEVICE_ID_LIGHTGUN_* des boutons autres que la gâchette
+            let keys = [3: "a", 4: "y", 8: "x"]
+            for input in inputs where input.isGun {
+                if let key = keys[input.id], !cabinet.buttons.contains(where: { $0.key == key }) {
+                    cabinet.buttons.append(Control(key: key, label: buttonName(input.name.uppercased())))
+                }
+            }
+            // Volant et pistolet (Lucky & Wild) : la boule conduit
+            cabinet.steering = inputs.contains { $0.isAnalog && $0.stick == 0 && !$0.name.contains("(Fake") }
+            for input in inputs where cabinet.steering && !input.isAnalog && !input.isGun && padKeys.indices.contains(input.id) {
+                let label = buttonName(input.name.uppercased())
+                if ["ACCEL", "BRAKE", "GAS", "PEDAL"].contains(where: { label.contains($0) }) {
+                    cabinet.buttons.append(Control(key: padKeys[input.id], label: label))
+                }
+            }
+        }
+        return cabinet
+    }
 
     /// Couleurs des bornes Neo Geo
     private static let neoGeoButtons = [("b", "A", "red"), ("a", "B", "yellow"), ("y", "C", "green"), ("x", "D", "blue")]
@@ -141,27 +229,19 @@ struct ArcadeCabinet {
     private static func dreamcast(_ game: Game?) -> ArcadeCabinet {
         var cabinet = ArcadeCabinet()
         cabinet.hasCoin = false
-        func plain(_ text: String) -> String {
-            String(text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased().unicodeScalars
-                .filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
-        }
-        let names = game.map { [plain($0.title), plain($0.url.deletingPathExtension().lastPathComponent),
-                                plain($0.url.deletingLastPathComponent().lastPathComponent)] } ?? []
-        guard let profile = profiles.first(where: { profile in
-            profile.console == "dreamcast" && names.contains { $0.contains(profile.name) }
-        }) else {
+        guard let profile = findProfile(game, console: "dreamcast") else {
             cabinet.isPad = true
             cabinet.buttons = dreamcastButtons
             return cabinet
         }
-        cabinet.steering = profile.racing
+        cabinet.steering = profile.kind == "course"
         cabinet.buttons = profile.buttons.filter { $0.key != "up" }.map { button in
             var button = button
             button.color = dreamcastButtons.first { $0.key == button.key }?.color
             return button
         }
         var used = Set(cabinet.buttons.map(\.key))
-        if profile.racing {
+        if profile.kind == "course" {
             cabinet.pedals = [Control(key: "l2", label: "BRAKE"), Control(key: "r2", label: "ACCEL")]
             used.formUnion(["l2", "r2"])
         }
@@ -367,6 +447,39 @@ struct ArcadeCabinet {
         }
 
         // Boule d'arcade, ou croix si le joueur a coupé le joystick
+        if isGun {
+            // La main droite tire dans l'image : RELOAD et la croix sous le pouce gauche, les autres boutons au bord droit
+            let left: CGFloat = landscape ? 0.21 : 0.24
+            if steering {
+                let y: CGFloat = landscape ? 0.33 : 0.62, r: CGFloat = landscape ? 0.17 : 0.18
+                add([], .left, left, y, r, r, round: true, image: "arcade-base.png", floats: true)
+                add(["analog_left"], .left, left, y, r, r, round: true, image: "arcade-ball.png", range: 1.3, analog: true, floats: true)
+            } else if hasReload {
+                let r: CGFloat = hasCross ? (landscape ? 0.115 : 0.14) : (landscape ? 0.155 : 0.17)
+                let y: CGFloat = hasCross ? (landscape ? 0.53 : 0.72) : (landscape ? 0.36 : 0.56)
+                add(["r"], .left, left, y, r, r, round: true, image: "arcade-red.png", label: "RELOAD")
+            }
+            if hasCross {
+                let y: CGFloat = landscape ? 0.21 : 0.40, r: CGFloat = landscape ? 0.17 : 0.155
+                addCross(left, hasReload ? y : (landscape ? 0.33 : 0.55), hasReload ? r : 0.19)
+            }
+            let (radius, points) = Self.slots(buttons.count, landscape: false)
+            for (index, control) in buttons.prefix(landscape ? 3 : 4).enumerated() {
+                let color = control.color ?? Self.colors[index + 1]
+                add([control.key], .right, landscape ? 0.21 : points[index].x, landscape ? 0.20 + 0.215 * CGFloat(index) : points[index].y,
+                    landscape ? 0.095 : radius, landscape ? 0.095 : radius, round: true, image: "arcade-\(color).png",
+                    label: control.label, dark: Self.darkText.contains(color))
+            }
+            // MENU toujours là : toucher l'image tire, au lieu de faire revenir la barre du haut
+            let small: [(String, String, Edge, CGFloat, CGFloat)] = landscape
+                ? [("menu", "MENU", .left, 0.21, 0.88), ("select", coinLabel, .left, 0.21, 0.76), ("start", "START", .right, 0.21, 0.88)]
+                : [("select", coinLabel, .middle, -0.23, 0.15), ("menu", "MENU", .middle, 0, 0.15), ("start", "START", .middle, 0.23, 0.15)]
+            for (key, label, edge, x, y) in small where key != "select" || hasCoin {
+                add([key], edge, x, y, 0.105, 0.042, round: false, image: "arcade-pill.png", label: label)
+            }
+            return ControlSkin.Overlay(alpha: 1, descs: descs, stickPressesDpad: false, sharesScreen: true)
+        }
+
         let ball: (x: CGFloat, y: CGFloat, r: CGFloat) = landscape ? (0.32, 0.31, 0.21) : (0.25, 0.567, 0.205)
         if ballStick {
             add([], .left, ball.x, ball.y, ball.r, ball.r, round: true, image: "arcade-base.png", floats: true)

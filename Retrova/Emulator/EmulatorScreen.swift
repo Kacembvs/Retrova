@@ -87,6 +87,9 @@ struct EmulatorScreen: View {
         }
     }
 
+    /// Dit si le jeu lancé a un pistolet
+    @ObservedObject private var coreInputs = CoreInputs.shared
+
     @AppStorage(ConsoleBezel.modeKey) private var bezelMode = "controller"
 
     /// Cadre de console à afficher : couché seulement, selon le réglage (toujours, ou quand une manette est branchée)
@@ -155,7 +158,11 @@ struct EmulatorScreen: View {
 
             // Toucher l'écran (hors boutons) fait réapparaître la barre, comme un lecteur vidéo, et la manette tactile.
             // Nintendo DS : c'est aussi l'écran tactile de la console (stylet au doigt sur l'écran du bas).
-            if game.console == .nds {
+            if coreInputs.gun && bootStage == .done {
+                GunTouchSurface(onBegan: { if gamepads.usingController { gamepads.usingController = false } },
+                                onOutside: { revealHUD() })
+                    .ignoresSafeArea()
+            } else if game.console == .nds {
                 GeometryReader { geo in
                     Color.clear
                         .contentShape(Rectangle())
@@ -330,6 +337,7 @@ struct EmulatorScreen: View {
             gamepads.usingController = gamepads.connectedName != nil
         }
         .onDisappear { gamepads.playing = nil }
+        .onReceive(NotificationCenter.default.publisher(for: .retrovaOpenGameMenu)) { _ in if !overlayOpen { openMenu() } }
         .onReceive(gamepads.commands) { handle($0) }
         .onReceive(statsTimer) { _ in
             if showFPS { stats = session.controller?.statsText ?? "" }
@@ -567,6 +575,7 @@ struct EmulatorContainer: UIViewControllerRepresentable {
             // Menu de la console PS2 : démarrage sans disque, le BIOS affiche son navigateur
             vc = EmbeddedEmulatorViewController(engine: engine, gamePath: game.isPS2SystemMenu ? "" : gamePath)
         } else {
+            RetrovaSetGunMode(ArcadeCabinet.gunMode(game))
             vc = RetrovaEmulatorViewController(gamePath: gamePath,
                                                coreName: game.console.coreName,
                                                requiresJIT: game.console.needsJIT,
