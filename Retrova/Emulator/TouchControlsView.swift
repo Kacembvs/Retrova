@@ -6,7 +6,7 @@ enum TouchLayout {
     static func hasAnalogStick(_ console: Console) -> Bool { [.dreamcast, .ps1, .ps2, .ps3, .gamecube, .wii, .n64, .psp, .psvita, .xbox, .xbox360].contains(console) }
 
     /// Par défaut : joystick pour les consoles à stick, croix pour les autres
-    static func defaultStick(_ console: Console) -> Bool { hasAnalogStick(console.hardware) }
+    static func defaultStick(_ console: Console) -> Bool { hasAnalogStick(console.hardware) || console.hardware == .naomi }
 }
 
 /// Manette tactile adaptée à chaque console : joystick et/ou croix,
@@ -18,8 +18,11 @@ struct TouchControlsView: View {
 
     /// La console telle qu'elle est dans la bibliothèque (le skin suit sa machine)
     private let original: Console
+    /// Jeu en cours : une borne Naomi n'affiche que ses boutons
+    private let game: Game?
 
-    init(console: Console = .dreamcast) {
+    init(console: Console = .dreamcast, game: Game? = nil) {
+        self.game = game
         // Disposition de la machine (une Famicom a les boutons de la NES) ; réglage du joystick propre à la console
         self.original = console
         self.console = console.hardware
@@ -70,7 +73,10 @@ struct TouchControlsView: View {
     }
 
     var body: some View {
-        if ControlSkin.enabled(), let skin = ControlSkin.forConsole(original) {
+        if ControlSkin.enabled(), console == .naomi {
+            let cabinet = ArcadeCabinet.forGame(game)
+            SkinControlsView(console: original) { cabinet.overlay(size: $0, stick: $1) }
+        } else if ControlSkin.enabled(), let skin = ControlSkin.forConsole(original) {
             SkinControlsView(skin: skin, console: original)
         } else {
             classicBody

@@ -1,0 +1,262 @@
+gram2000	b:ATTACK|a:HOLD|y:THROW|x:MOVE	
+kick4csh	a:VIEW|y:CHANCE	
+mvsc2	b:LIGHT PUNCH|a:STRONG PUNCH|y:ASSIST A|x:LIGHT KICK|r:STRONG KICK|l:ASSIST B	
+mushike	b:HIT|a:PINCH|y:THROW|x:HIT P2	
+shootopl	b:TOP/VIEW|a:BET|x:CUE ROLLER|up:ZOOM IN|down:ZOOM OUT	full1:CUE TIP U/D|steer:CUE TIP L/R
+shootpl	b:TOP/VIEW|a:BET|x:CUE ROLLER|up:ZOOM IN|down:ZOOM OUT	full1:CUE TIP U/D|steer:CUE TIP L/R
+shootplm	b:TOP/VIEW|a:BET|x:CUE ROLLER|up:ZOOM IN|down:ZOOM OUT	full1:CUE TIP U/D|steer:CUE TIP L/R
+shootplmp	b:TOP/VIEW|a:BET|x:CUE ROLLER|up:ZOOM IN|down:ZOOM OUT	full1:CUE TIP U/D|steer:CUE TIP L/R
+tduno2		
+vtenis2c	b:SHOT1|a:SHOT2	
+mushikeo	b:HIT|a:PINCH|y:THROW|x:HIT P2	
+mushikk	b:HIT|a:PINCH|y:THROW|x:HIT P2	
+mushikc	b:HIT|a:PINCH|y:THROW|x:HIT P2	
+mushi2k3	b:HIT|a:PINCH|y:THROW|x:HIT P2	
+mushik2k	b:HIT|a:PINCH|y:THROW|x:HIT P2	
+18wheelr	b:HORN|down:VIEW|a:SHIFT L/H|y:SHIFT R	steer:HANDLE|r2:ACCEL|l2:BRAKE
+18wheelro	b:HORN|down:VIEW|a:SHIFT L/H|y:SHIFT R	steer:HANDLE|r2:ACCEL|l2:BRAKE
+18wheelrt	b:HORN|down:VIEW|a:SHIFT L/H|y:SHIFT R	steer:HANDLE|r2:ACCEL|l2:BRAKE
+18wheels	b:HORN|down:VIEW|a:SHIFT L/H|y:SHIFT R	steer:HANDLE|r2:ACCEL|l2:BRAKE
+18wheelu	b:HORN|down:VIEW|a:SHIFT L/H|y:SHIFT R	steer:HANDLE|r2:ACCEL|l2:BRAKE
+alpilot	b:LANDING GEAR SW|a:VIEW CHANGE|y:FLAP SWITCH	full1:ELEVATOR|steer:AILERON|full3:|full2:RUDDER PEDAL|l2:THRUST LEVER L|r2:THRUST LEVER R
+alpilotj	b:LANDING GEAR SW|a:VIEW CHANGE|y:FLAP SWITCH	full1:ELEVATOR|steer:AILERON|full3:|full2:RUDDER PEDAL|l2:THRUST LEVER L|r2:THRUST LEVER R
+alienfnt	b:LEFT SHOT|a:ROTATION R|y:RIGHT SHOT|x:ROTATION L	steer:WHEEL|r2:RIGHT PEDAL|l2:LEFT PEDAL
+alienfnta	b:LEFT SHOT|a:ROTATION R|y:RIGHT SHOT|x:ROTATION L	steer:WHEEL|r2:RIGHT PEDAL|l2:LEFT PEDAL
+capsnk	b:LIGHT PUNCH|a:HEAVY PUNCH|x:LIGHT KICK|r:HEAVY KICK	
+capsnka	b:LIGHT PUNCH|a:HEAVY PUNCH|x:LIGHT KICK|r:HEAVY KICK	
+capsnkb	b:LIGHT PUNCH|a:HEAVY PUNCH|x:LIGHT KICK|r:HEAVY KICK	
+crackndj		steer:FADER
+crakndj2		steer:FADER
+crzytaxi	up:DRIVE GEAR|down:REVERSE GEAR	steer:HANDLE|r2:ACCEL|l2:BRAKE
+csmash	b:SMASH|a:JUMP	
+csmasho	b:SMASH|a:JUMP	
+cspike	b:SHOOT|a:ATTACK|y:MARK	
+deathcoxj	b:TRIGGER	
+deathcox	b:TRIGGER	
+deathcoxo	b:TRIGGER	
+doa2	b:FREE|a:PUNCH|y:KICK	
+doa2a	b:FREE|a:PUNCH|y:KICK	
+doa2m	b:FREE|a:PUNCH|y:KICK	
+dybb99	b:BTN A|a:BTN B	full1:STICK Y|steer:STICK X|r2:BAT|l2:
+dybbnao	b:BTN A|a:BTN B	full1:STICK Y|steer:STICK X|r2:BAT|l2:
+ggram2	b:ATTACK|a:HOLD|y:THROW|x:MOVE	
+ggx	b:PUNCH|a:KICK|y:SLASH|x:HSLASH	
+gundmct	b:SHOT1|a:SHOT2|y:SHOT3|x:SHOT4	
+gunsur2	b:GUN BUTTON|a:TRIGGER|up:SELECT UP|down:SELECT DOWN	full1:PITCH|full2:ROLL|steer:YAW
+gunsur2j	b:GUN BUTTON|a:TRIGGER|up:SELECT UP|down:SELECT DOWN	full1:PITCH|full2:ROLL|steer:YAW
+gwing2	b:SHOT1|a:SHOT2	
+hmgeo	b:FIRE|a:ATTACK|y:JUMP|x:TARGET	
+hotd2	b:TRIGGER	
+hotd2o	b:TRIGGER	
+hotd2e	b:TRIGGER	
+hotd2p	b:TRIGGER	
+jambo	a:LEVER UP|b:LEVER DOWN	steer:HANDLE|r2:ACCEL|l2:BRAKE
+mazan	b:TRIGGER|up:SELECT UP|down:SELECT DOWN	
+mazanu	b:TRIGGER|up:SELECT UP|down:SELECT DOWN	
+mazanj	b:TRIGGER|up:SELECT UP|down:SELECT DOWN	
+mushi2k4	b:HIT|a:PINCH|y:THROW|x:HIT P2	
+mushi2k5	b:HIT|a:PINCH|y:THROW|x:HIT P2	
+mushikep	b:HIT|a:PINCH|y:THROW|x:HIT P2	
+mvsc2u	b:LIGHT PUNCH|a:STRONG PUNCH|y:ASSIST A|x:LIGHT KICK|r:STRONG KICK|l:ASSIST B	
+ninjaslt	y:ENTER|b:TRIGGER|up:SELECT UP|down:SELECT DOWN	
+ninjaslta	y:ENTER|b:TRIGGER|up:SELECT UP|down:SELECT DOWN	
+ninjasltj	y:ENTER|b:TRIGGER|up:SELECT UP|down:SELECT DOWN	
+ninjasltu	y:ENTER|b:TRIGGER|up:SELECT UP|down:SELECT DOWN	
+otrigger	b:TRIGGER|a:CHANGE|y:JUMP	
+pjustica	b:LIGHT PUNCH|a:HEAVY PUNCH|x:LIGHT KICK|r:HEAVY KICK	
+pjustic	b:LIGHT PUNCH|a:HEAVY PUNCH|x:LIGHT KICK|r:HEAVY KICK	
+pstone	b:PUNCH|a:KICK|y:JUMP	
+pstone2	b:PUNCH|a:JUMP|y:ATTACK	
+pstone2b	b:PUNCH|a:JUMP|y:ATTACK	
+puyoda	b:STAR	
+ringout	b:BUMPER|a:BACK	steer:STEER|r2:ACCEL
+ringouto	b:BUMPER|a:BACK	steer:STEER|r2:ACCEL
+samba	b:MARACAS R|a:MARACAS L	steer:MARACAS R X|full1:MARACAS R Y|full2:MARACAS L X|full3:MARACAS L Y
+sambaa	b:MARACAS R|a:MARACAS L	steer:MARACAS R X|full1:MARACAS R Y|full2:MARACAS L X|full3:MARACAS L Y
+sambap	b:MARACAS R|a:MARACAS L	steer:MARACAS R X|full1:MARACAS R Y|full2:MARACAS L X|full3:MARACAS L Y
+samba2k	b:MARACAS R|a:MARACAS L	steer:MARACAS R X|full1:MARACAS R Y|full2:MARACAS L X|full3:MARACAS L Y
+sgtetris	b:SW1|a:SW2	
+smlg99	b:BTN A|a:BTN B	full1:STICK Y|steer:STICK X|r2:BAT|l2:
+slasho	b:BLADE|a:CHARGE|y:JUMP|x:SHIFT	
+smarinef	up:LURE	full1:ROD Y|steer:ROD X|full2:STICK X|full3:STICK Y|r2:REEL SPEED
+spawn	b:SHOT1|a:SHOT2|y:SHOT3|x:SHOT4	
+sstrkfgt	b:GUN TRIGGER|a:MISSILE BTN|y:AIR BRAKE|x:VIEW CHANGE	full1:ELEVATOR|steer:AILERON|r2:THRUST LEVER|full2:RUDDER PEDAL
+sstrkfgta	b:GUN TRIGGER|a:MISSILE BTN|y:AIR BRAKE|x:VIEW CHANGE	full1:ELEVATOR|steer:AILERON|r2:THRUST LEVER|full2:RUDDER PEDAL
+tduno		
+tokyobus	b:HORN|down:VIEW CHANGE|left:ANNOUNCE|right:DOOR CLOSE|l:WINKER RIGHT|r:WINKER LEFT|y:SHIFT FRONT|a:SHIFT REVERSE	steer:HANDLE|r2:ACCEL|l2:BRAKE
+toukon4	b:X|a:Y|y:R|x:A|l:B	
+toyfight	b:PUNCH|a:KICK|y:DODGE	
+virnba	b:PASS|a:SHOOT	
+virnbao	b:PASS|a:SHOOT	
+virnbap	b:PASS|a:SHOOT	
+virnbapa	b:PASS|a:SHOOT	
+vonot	up:L UP|down:L DOWN|left:L LEFT|right:L RIGHT|b:L TRIGGER|a:L TURBO|y:R TRIGGER|x:R TURBO|r:R UP|l:R DOWN|r2:R LEFT|l2:R RIGHT	
+vs2_2k	b:LONG PASS|a:SHOOT|y:SHORT PASS	
+vs2_2ko	b:LONG PASS|a:SHOOT|y:SHORT PASS	
+vtennis	b:SHOT1|a:SHOT2	
+wrungp	up:VIEW	steer:HANDLE BAR|r2:THROTTLE LEVER|full2:ROLL|full3:PITCH
+wrungpo	up:VIEW	steer:HANDLE BAR|r2:THROTTLE LEVER|full2:ROLL|full3:PITCH
+wldkicks	b:BUTTON|x:ENTER	steer:STICK L/R|full1:STICK U/D|full2:|full3:|full4:|full5:|full6:|full7:|full8:KICK|full9:|full10:|full11:
+wldkicksj	b:BUTTON|x:ENTER	steer:STICK L/R|full1:STICK U/D|full2:|full3:|full4:|full5:|full6:|full7:|full8:KICK|full9:|full10:|full11:
+wldkicksu	b:BUTTON|x:ENTER	steer:STICK L/R|full1:STICK U/D|full2:|full3:|full4:|full5:|full6:|full7:|full8:KICK|full9:|full10:|full11:
+wldkickspj	b:CHANGE	steer:STICK L/R|full1:STICK U/D|full2:|r2:BALL
+wldkickspw	b:CHANGE	steer:STICK L/R|full1:STICK U/D|full2:|r2:BALL
+wwfroyal	b:ATTACK|a:GRAPPLE|y:SUPPORT	
+zerogu2	b:SHOT1|a:SHOT2	
+zombrvn	b:L|a:R|y:G	full1:UP - DOWN|steer:LEFT - RIGHT|r2:|l2:
+zombrvno	b:L|a:R|y:G	full1:UP - DOWN|steer:LEFT - RIGHT|r2:|l2:
+zombrvne	b:L|a:R|y:G	full1:UP - DOWN|steer:LEFT - RIGHT|r2:|l2:
+dygolfp		
+ausfache	b:WEAK ATTACK|a:MEDIUM ATTACK|y:STRONG ATTACK	
+asndynmt	b:PUNCH|a:KICK|y:JUMP	
+asndynmto	b:PUNCH|a:KICK|y:JUMP	
+illvelo	b:SHOT|a:DOLL|y:SPECIAL	
+mamonoro	b:SHOOT|a:SPECIAL	
+mbaa	b:LATTACK|a:MATTACK|y:HATTACK|x:GUARD|l:QUICK ACTION	
+mbaao	b:LATTACK|a:MATTACK|y:HATTACK|x:GUARD|l:QUICK ACTION	
+mushi2eo	b:HIT|a:PINCH|y:THROW|x:HIT P2	
+mushik2e	b:HIT|a:PINCH|y:THROW|x:HIT P2	
+mushik4e	b:HIT|a:PINCH|y:THROW|x:HIT P2	
+mushik4t	b:HIT|a:PINCH|y:THROW|x:HIT P2	
+mushi2k61	b:HIT|a:PINCH|y:THROW|x:HIT P2	
+mushi2k62	b:HIT|a:PINCH|y:THROW|x:HIT P2	
+radirgyn	b:SHOOT|a:SWORD|y:SHIELD/SPECIAL	
+rhytngk	b:SHOT A|a:SHOT B	
+sl2007	b:PUSH 1|a:PUSH 2|y:PUSH 3	
+azumanga	b:BUTTON A	
+bdrdown	b:SHOT|a:LASER|y:SPEED	
+cfield	b:TRG1|a:TRG2|y:TRG3	
+chocomk	b:BUTTON 1|a:BUTTON 2	
+cleoftp	b:BUTTON 1|a:BUTTON 2	
+confmiss	b:TRIGGER	
+cvsgd	b:LIGHT PUNCH|a:HEAVY PUNCH|x:LIGHT KICK|r:HEAVY KICK	
+cvs2	b:LIGHT PUNCH|a:MEDIUM PUNCH|y:HEAVY PUNCH|x:LIGHT KICK|r:MEDIUM KICK|l:HEAVY KICK	
+cvs2mf	b:LIGHT PUNCH|a:MEDIUM PUNCH|y:HEAVY PUNCH|x:LIGHT KICK|r:MEDIUM KICK|l:HEAVY KICK	
+dygolf		
+ggxx	b:KICK|a:SLASH|y:HSLASH|x:PUNCH|l:DUST ATTACK	
+ggxxac	b:KICK|a:SLASH|y:HSLASH|x:PUNCH|l:DUST ATTACK	
+ggxxrl	b:KICK|a:SLASH|y:HSLASH|x:PUNCH|l:DUST ATTACK	
+ggxxrlo	b:KICK|a:SLASH|y:HSLASH|x:PUNCH|l:DUST ATTACK	
+ggxxsla	b:KICK|a:SLASH|y:HSLASH|x:PUNCH|l:DUST ATTACK	
+gundmgd	b:SHOT1|a:SHOT2|y:SHOT3|x:SHOT4	
+gundmxgd	b:SHOT1|a:SHOT2|y:SHOT3|x:SHOT4	
+ikaruga	b:SHOT|a:CHANGE	
+jingystm	b:GUARD|a:PUNCH|y:KICK	
+karous	b:SHOOT|a:SWORD|y:SHIELD/SPECIAL	
+lupinsho	b:TRIGGER	
+lupinshoo	b:TRIGGER	
+meltyb	b:LATTACK|a:MATTACK|y:HATTACK|x:GUARD|l:QUICK ACTION	
+meltybld	b:LATTACK|a:MATTACK|y:HATTACK|x:GUARD|l:QUICK ACTION	
+meltyblo	b:LATTACK|a:MATTACK|y:HATTACK|x:GUARD|l:QUICK ACTION	
+meltybo	b:LATTACK|a:MATTACK|y:HATTACK|x:GUARD|l:QUICK ACTION	
+mok	b:TRIGGER	
+monkeyba		full1:STICK V|steer:STICK H
+psyvar2	b:SHOT|a:BOMB	
+puyofev	b:ROTATE1|a:ROTATE2	
+puyofevj	b:ROTATE1|a:ROTATE2	
+puyofevp	b:ROTATE1|a:ROTATE2	
+radirgy	b:SHOOT|a:SWORD|y:SHIELD/SPECIAL	
+radirgyo	b:SHOOT|a:SWORD|y:SHIELD/SPECIAL	
+senko	b:ACTION|a:MAIN|y:SUB	
+senkoo	b:ACTION|a:MAIN|y:SUB	
+senkosp	b:MAIN|a:SUB|y:MAIN+SUB|x:ACTION|l:OVER DRIVE	
+sfz3ugd	b:LIGHT PUNCH|a:MEDIUM PUNCH|y:HEAVY PUNCH|x:LIGHT KICK|r:MEDIUM KICK|l:HEAVY KICK	
+shaktam	b:SHAKE L|a:SHAKE R|y:KNOCK|down:DOWN|up:UP	steer:TAMBOURINE X|full1:TAMBOURINE Y|full2:|full3:
+shaktamb	b:SHAKE L|a:SHAKE R|y:KNOCK|down:DOWN|up:UP	steer:TAMBOURINE X|full1:TAMBOURINE Y|full2:|full3:
+shaktmsp	b:SHAKE L|a:SHAKE R|y:KNOCK|down:DOWN|up:UP	steer:TAMBOURINE X|full1:TAMBOURINE Y|full2:|full3:
+shikgam2	b:PUSH 1|a:PUSH 2|y:PUSH 3	
+slashout	b:BLADE|a:CHARGE|y:JUMP|x:SHIFT	
+spkrbtl	b:BEAT|a:CHARGE|y:JUMP|x:SHIFT	
+sprtjam	b:SHOT1|a:SHOT2	
+trgheart	b:SHOT|a:ANCHOR|y:BOMB	
+trghearto	b:SHOT|a:ANCHOR|y:BOMB	
+trizeal	b:PUSH 1|a:PUSH 2|y:PUSH 3	
+undefeat	b:SHOT|a:BOMB	
+vathlete	b:RUN1|a:ACTION|y:RUN2	
+vtennis2	b:SHOT1|a:SHOT2	
+vtennisg	b:SHOT1|a:SHOT2	
+wsbbgd	b:BTN A|a:BTN B	full1:STICK Y|steer:STICK X|r2:BAT|l2:
+basschal	b:ROTATE LEFT|a:ROTATE RIGHT|left:LEFT POINT|right:RIGHT POINT	
+basschalo	b:ROTATE LEFT|a:ROTATE RIGHT|left:LEFT POINT|right:RIGHT POINT	
+blokpong		steer:ANALOG X|full1:ANALOG Y|steer:ANALOG X|full1:ANALOG Y
+claychal	b:PUMP	
+demofist	b:GUARD|a:ATTACK|y:JUMP	
+dirtypig	b:SHOT1|a:SHOT2|y:SHOT3	
+dolphin	b:SHOOT|a:JUMP|y:SPECIAL	
+fotns	b:LP|a:HP|y:BOOST|x:LK|r:HK	
+ftspeed	b:BOOST|up:HIGH GEAR|down:LOW GEAR	steer:STEERING WHEEL|r2:GAS PEDAL|l2:BRAKE PEDAL
+ggisuka	b:KICK|a:SLASH|y:HSLASH|x:PUNCH|r:DUST ATTACK	
+ggx15	b:KICK|a:SLASH|y:HSLASH|x:PUNCH	
+kofnw	b:LP|a:SP|y:HEAT MODE|x:LK|r:SK	
+kofnwj	b:LP|a:SP|y:HEAT MODE|x:LK|r:SK	
+kofxi	b:LP|a:SP|y:BLOW-OFF|x:LK|r:SK	
+kov7sprt	b:LIGHT ATTACK|a:HEAVY ATTACK|y:JUMP	
+maxspeed	up:HIGH SHIFT|down:LOW SHIFT	steer:STEERING|r2:ACCELERATOR|l2:BRAKE
+mslug6	b:SHOOT|a:JUMP|y:GRENADE|x:METAL SLUG ATTACK|r:SWITCH WEAPONS	
+ngbc	b:LP|a:SP|y:SWAP|x:LK|r:SK	
+ngbcj	b:LP|a:SP|y:SWAP|x:LK|r:SK	
+rangrmsn	b:PUMP	
+rumblef	b:LP|a:SP|y:DODGE|x:LK|r:SK	
+rumblefp	b:LP|a:SP|y:DODGE|x:LK|r:SK	
+rumblef2	b:LP|a:SP|y:DODGE|x:LK|r:SK	
+rumblf2p	b:LP|a:SP|y:DODGE|x:LK|r:SK	
+samsptk	b:LIGHT SLASH|a:MEDIUM SLASH|y:STRONG SLASH|x:KICK|r:SPECIAL EVASION	
+sprtshot	b:PUMP	
+xtrmhunt	b:PUMP	
+xtrmhnt2	b:PUMP	
+vstrik3co	b:LONG PASS|a:SHOOT|y:SHORT PASS	
+vstrik3c	b:LONG PASS|a:SHOOT|y:SHORT PASS	
+wldrider	up:PUSH|down:PULL	steer:HANDLEBAR|r2:ACCELERATOR|l2:FRONT BRAKE|half6:REAR BRAKE
+vf4cart	b:PUNCH|a:KICK|y:GUARD	
+kingrt66	b:HORN|a:WIPER|down:VIEW|y:SHIFT L|x:SHIFT H|r:SHIFT R|l:MIC SWITCH	steer:HANDLE|r2:ACCEL|l2:BRAKE
+kingrt66p	b:HORN|a:WIPER|down:VIEW|y:SHIFT L|x:SHIFT H|r:SHIFT R|l:MIC SWITCH	steer:HANDLE|r2:ACCEL|l2:BRAKE
+soulsurf	left:LEFT|right:RIGHT|r:FLOORMAT	full2:SWING|steer:ROLL|full1:PITCH
+vf4evoct	b:PUNCH|a:KICK|y:GUARD	
+clubkrto	down:VIEW|a:BET	steer:HANDLE|r2:ACCEL|l2:BRAKE
+clubkrta	down:VIEW|a:BET	steer:HANDLE|r2:ACCEL|l2:BRAKE
+clubkrtc	down:VIEW|a:BET	steer:HANDLE|r2:ACCEL|l2:BRAKE
+clubkrt	down:VIEW|a:BET	steer:HANDLE|r2:ACCEL|l2:BRAKE
+clubkprz	down:VIEW|a:BET	steer:HANDLE|r2:ACCEL|l2:BRAKE
+clubkpzb	down:VIEW|a:BET	steer:HANDLE|r2:ACCEL|l2:BRAKE
+clubkpzbp	down:VIEW|a:BET	steer:HANDLE|r2:ACCEL|l2:BRAKE
+clubk2k3	down:VIEW|a:BET	steer:HANDLE|r2:ACCEL|l2:BRAKE
+clubk2kp	down:VIEW|a:BET	steer:HANDLE|r2:ACCEL|l2:BRAKE
+clubk2kpa	down:VIEW|a:BET	steer:HANDLE|r2:ACCEL|l2:BRAKE
+vstrik3	b:LONG PASS|a:SHOOT|y:SHORT PASS	
+vf4o	b:PUNCH|a:KICK|y:GUARD	
+vf4b	b:PUNCH|a:KICK|y:GUARD	
+vf4	b:PUNCH|a:KICK|y:GUARD	
+beachspi	b:A|a:B	
+initd	down:VIEW|b:GEAR UP|a:GEAR DOWN	steer:HANDLE|r2:ACCEL|l2:BRAKE
+initdo	down:VIEW|b:GEAR UP|a:GEAR DOWN	steer:HANDLE|r2:ACCEL|l2:BRAKE
+vf4evo	b:PUNCH|a:KICK|y:GUARD	
+vf4evob	b:PUNCH|a:KICK|y:GUARD	
+vf4evoa	b:PUNCH|a:KICK|y:GUARD	
+initdexp	down:VIEW|b:GEAR UP|a:GEAR DOWN	steer:HANDLE|r2:ACCEL|l2:BRAKE
+initdexpo	down:VIEW|b:GEAR UP|a:GEAR DOWN	steer:HANDLE|r2:ACCEL|l2:BRAKE
+initdv2j	down:VIEW|b:GEAR UP|a:GEAR DOWN	steer:HANDLE|r2:ACCEL|l2:BRAKE
+initdv2jo	down:VIEW|b:GEAR UP|a:GEAR DOWN	steer:HANDLE|r2:ACCEL|l2:BRAKE
+initdv2ja	down:VIEW|b:GEAR UP|a:GEAR DOWN	steer:HANDLE|r2:ACCEL|l2:BRAKE
+initdv2e	down:VIEW|b:GEAR UP|a:GEAR DOWN	steer:HANDLE|r2:ACCEL|l2:BRAKE
+clubkcyco	down:VIEW|a:BET	steer:HANDLE|r2:ACCEL|l2:BRAKE
+clubkcyc	down:VIEW|a:BET	steer:HANDLE|r2:ACCEL|l2:BRAKE
+initdv3j	down:VIEW|b:GEAR UP|a:GEAR DOWN	steer:HANDLE|r2:ACCEL|l2:BRAKE
+initdv3jb	down:VIEW|b:GEAR UP|a:GEAR DOWN	steer:HANDLE|r2:ACCEL|l2:BRAKE
+initdv3e	down:VIEW|b:GEAR UP|a:GEAR DOWN	steer:HANDLE|r2:ACCEL|l2:BRAKE
+vf4tuned	b:PUNCH|a:KICK|y:GUARD	
+vf4tunedd	b:PUNCH|a:KICK|y:GUARD	
+vf4tuneda	b:PUNCH|a:KICK|y:GUARD	
+inidv3cy	down:VIEW|b:GEAR UP|a:GEAR DOWN	steer:HANDLE|r2:ACCEL|l2:BRAKE
+inidv3ca	down:VIEW|b:GEAR UP|a:GEAR DOWN	steer:HANDLE|r2:ACCEL|l2:BRAKE
+dinoking		
+lovebery		
+lovebero		
+tetgiant		
+dinokior		
+dinoki25		
+dinokich		
+dinoki4		
+loveber3		
+loveber3cn		
+tetgiano		
+btlracer		steer:WHEEL

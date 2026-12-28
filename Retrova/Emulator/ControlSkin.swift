@@ -13,11 +13,19 @@ struct ControlSkin: Decodable {
         let analog: Bool
         let range: CGFloat
         let image: String?
+        /// Nom écrit sur le bouton (manette d'arcade) ; `labelY` : décalage, en fraction de la demi-hauteur
+        var label: String? = nil
+        var darkLabel: Bool? = nil
+        var labelY: CGFloat? = nil
+        /// Stick (et son socle) qui se recentre là où le pouce se pose
+        var floats: Bool? = nil
         var isRound: Bool { shape == "radial" }
     }
     struct Overlay: Decodable {
         let alpha: Double
         let descs: [Desc]
+        /// Le stick appuie aussi sur les directions ; nil = réglage de la console
+        var stickPressesDpad: Bool? = nil
     }
     let landscape: Overlay
     let portrait: Overlay
@@ -69,7 +77,7 @@ struct SkinMetrics {
 
     /// Taille des boutons : réglage « Taille » de la manette tactile, avec 0,7 en plus (les fichiers d'origine sont grands)
     var scale: CGFloat = 1
-    private static let baseScale: CGFloat = 0.7
+    static let baseScale: CGFloat = 0.7
 
     func center(_ d: ControlSkin.Desc) -> CGPoint { CGPoint(x: d.x * size.width, y: d.y * size.height) }
     func half(_ d: ControlSkin.Desc) -> CGSize {
@@ -81,7 +89,8 @@ struct SkinMetrics {
 
 /// La manette tactile au style de la console
 struct SkinControlsView: View {
-    let skin: ControlSkin
+    /// Boutons à afficher : taille de l'écran, joystick demandé ou non
+    let overlay: (CGSize, Bool) -> ControlSkin.Overlay
     let console: Console
     @AppStorage(SettingKey.controlsOpacity) private var opacity = 0.85
     @AppStorage(SettingKey.controlsScale) private var scale = 1.0
@@ -91,7 +100,11 @@ struct SkinControlsView: View {
     @State private var sticks: [String: CGSize] = [:]
 
     init(skin: ControlSkin, console: Console) {
-        self.skin = skin
+        self.init(console: console) { skin.overlay(landscape: $0.width > $0.height, analog: $1) }
+    }
+
+    init(console: Console, overlay: @escaping (CGSize, Bool) -> ControlSkin.Overlay) {
+        self.overlay = overlay
         self.console = console
         _useStick = AppStorage(wrappedValue: TouchLayout.defaultStick(console), SettingKey.touchStick(console))
     }
@@ -99,16 +112,29 @@ struct SkinControlsView: View {
     var body: some View {
         GeometryReader { geo in
             let metrics = SkinMetrics(size: geo.size, scale: CGFloat(scale))
-            let overlay = skin.overlay(landscape: metrics.landscape, analog: useStick)
+            let overlay = self.overlay(geo.size, useStick)
             ZStack(alignment: .topLeading) {
                 ForEach(Array(overlay.descs.enumerated()), id: \.offset) { index, desc in
                     if let name = desc.image, let image = ControlSkin.image(name) {
                         let half = metrics.half(desc), center = metrics.center(desc)
                         let down = pressed.contains(index)
-                        let shift = desc.analog ? sticks[desc.names.first ?? "", default: .zero] : .zero
+                        let shift = desc.analog ? sticks[desc.names.first ?? "", default: .zero]
+                            : (desc.floats == true ? sticks[SkinTouchUIView.baseKey, default: .zero] : .zero)
                         Image(uiImage: image)
                             .resizable()
                             .frame(width: half.width * 2, height: half.height * 2)
+                            .overlay {
+                                if let label = desc.label {
+                                    Text(label)
+                                        .font(.system(size: min(half.height * 0.62, half.width * 0.42), weight: .heavy, design: .rounded))
+                                        .foregroundStyle(desc.darkLabel == true ? Color.black.opacity(0.85) : .white)
+                                        .multilineTextAlignment(.center)
+                                        .lineLimit(label.contains(" ") && desc.isRound ? 2 : 1)
+                                        .minimumScaleFactor(0.35)
+                                        .frame(width: half.width * (desc.isRound ? 1.25 : 1.6))
+                                        .offset(y: half.height * (desc.labelY ?? 0))
+                                }
+                            }
                             .scaleEffect(down ? 0.92 : 1)
                             .opacity(down ? 1 : 0.8)
                             .offset(x: center.x - half.width + shift.width,
@@ -116,7 +142,7 @@ struct SkinControlsView: View {
                     }
                 }
                 .allowsHitTesting(false)
-                SkinTouchSurface(overlay: overlay, metrics: metrics, drivesDpad: console.stickDrivesDpad, sharesScreen: console.hasFrontTouchscreen) { pressed, sticks in
+                SkinTouchSurface(overlay: overlay, metrics: metrics, drivesDpad: overlay.stickPressesDpad ?? console.stickDrivesDpad, sharesScreen: console.hasFrontTouchscreen) { pressed, sticks in
                     self.pressed = pressed
                     self.sticks = sticks
                 }
@@ -162,7 +188,11 @@ final class SkinTouchUIView: UIView {
 
     private var touchDesc: [UITouch: Int] = [:]      // bouton sous chaque doigt
     /// Sticks tenus : le doigt de chacun, son bouton dans `descs` et son inclinaison (-1 à 1)
-    private struct Stick { let index: Int; var vector: CGSize = .zero }
+    private struct Stick { let index: Int; var vector: CGSize = .zero; var origin: CGPoint }
+    /// Décalage du socle d'un stick flottant, dans les valeurs envoyées à l'affichage
+    static let baseKey = "socle"
+    /// Stick flottant : course du pouce et écart possible du centre, en fraction de sa taille
+    private static let floatingThrow: CGFloat = 0.55, floatingDrift: CGFloat = 0.5
     private var sticks: [UITouch: Stick] = [:]
     private var sent: Set<String> = []
     /// Dernière valeur envoyée à chaque stick (0 gauche, 1 droit) : seuls les changements partent
@@ -213,16 +243,37 @@ final class SkinTouchUIView: UIView {
         for touch in touches {
             let p = touch.location(in: self)
             if sticks[touch] == nil, touchDesc[touch] == nil, let i = analogIndex(at: p),
-               !sticks.values.contains(where: { $0.index == i }) { sticks[touch] = Stick(index: i) }
+               !sticks.values.contains(where: { $0.index == i }),
+               descs[i].floats != true || buttonIndex(at: p) == nil {
+                sticks[touch] = Stick(index: i, origin: descs[i].floats == true ? floatingOrigin(p, descs[i]) : metrics.center(descs[i]))
+            }
             if let i = sticks[touch]?.index {
-                let c = metrics.center(descs[i]), h = metrics.half(descs[i])
-                var dx = (p.x - c.x) / h.width, dy = (p.y - c.y) / h.height
+                let floats = descs[i].floats == true
+                let h = metrics.half(descs[i]), course = floats ? Self.floatingThrow : 1
+                var c = sticks[touch]?.origin ?? metrics.center(descs[i])
+                if floats {
+                    // Le pouce dépasse la course : le centre le suit, un changement de direction répond tout de suite
+                    let far = hypot(p.x - c.x, p.y - c.y), limit = h.width * course
+                    if far > limit {
+                        c = floatingOrigin(CGPoint(x: p.x - (p.x - c.x) * limit / far, y: p.y - (p.y - c.y) * limit / far), descs[i])
+                        sticks[touch]?.origin = c
+                    }
+                }
+                var dx = (p.x - c.x) / (h.width * course), dy = (p.y - c.y) / (h.height * course)
                 let len = (dx * dx + dy * dy).squareRoot()
                 if len > 1 { dx /= len; dy /= len }
                 sticks[touch]?.vector = CGSize(width: dx, height: dy)
             } else if let i = buttonIndex(at: p) { touchDesc[touch] = i } else { touchDesc[touch] = nil }
         }
         push()
+    }
+
+    /// Centre d'un stick flottant pour un pouce posé en `p` : sous le pouce, sans trop s'éloigner de sa place
+    private func floatingOrigin(_ p: CGPoint, _ d: ControlSkin.Desc) -> CGPoint {
+        let c = metrics.center(d), reach = metrics.half(d).width * Self.floatingDrift
+        let far = hypot(p.x - c.x, p.y - c.y)
+        guard far > reach else { return p }
+        return CGPoint(x: c.x + (p.x - c.x) * reach / far, y: c.y + (p.y - c.y) * reach / far)
     }
 
     private func finish(_ touches: Set<UITouch>) {
@@ -269,7 +320,11 @@ final class SkinTouchUIView: UIView {
         var offsets: [String: CGSize] = [:]
         for stick in sticks.values {
             let half = metrics.half(descs[stick.index]), range = min(half.width, half.height) * 0.45
-            offsets[descs[stick.index].names.first ?? ""] = CGSize(width: stick.vector.width * range, height: stick.vector.height * range)
+            let c = metrics.center(descs[stick.index])
+            let base = descs[stick.index].floats == true ? CGSize(width: stick.origin.x - c.x, height: stick.origin.y - c.y) : .zero
+            if descs[stick.index].floats == true { offsets[Self.baseKey] = base }
+            offsets[descs[stick.index].names.first ?? ""] = CGSize(width: base.width + stick.vector.width * range,
+                                                                   height: base.height + stick.vector.height * range)
         }
         onChange?(active, offsets)
     }

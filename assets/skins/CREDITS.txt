@@ -2,3 +2,4 @@ Overlays de manette (boutons de PS1, SNES, NES, GBA, Game Boy, Mega Drive, N64) 
 licence Creative Commons Attribution 4.0 (CC BY 4.0) ; auteurs : la communauté libretro. Fichiers convertis, images reprises telles quelles.
 Manette PlayStation (PS1, PS2, PS3 : psx.json, ps1-*.png) : dessinée pour Rétrova.
 Manettes PS Vita, Xbox et Xbox 360 (psvita.json, xbox.json, xbox360.json, psvita-*.png, xbox-*.png, x360-*.png) : dessinées pour Rétrova.
+Manette de borne d'arcade (Naomi, Atomiswave : arcade-*.png) : dessinée pour Rétrova. Noms des boutons de chaque borne : Flycast (GPLv2).

@@ -185,7 +185,7 @@ struct EmulatorScreen: View {
             }
 
             if showControls && !gamepads.usingController && session.error == nil && bootStage == .done && !bezelHidesTouch {
-                TouchControlsView(console: game.console)
+                TouchControlsView(console: game.console, game: game)
             }
 
             if showFPS && !stats.isEmpty {
