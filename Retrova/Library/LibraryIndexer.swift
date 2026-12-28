@@ -12,7 +12,7 @@ enum LibraryIndexer {
     }
 
     private static var cacheURL: URL {
-        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("dossiers-v3.json")
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("dossiers-v4.json")
     }
 
     private static func loadCache() -> [String: FolderSnapshot] {
@@ -154,6 +154,7 @@ enum LibraryIndexer {
             }
         }
         if !referenced.isEmpty { games.removeAll { referenced.contains($0.url.lastPathComponent.lowercased()) } }
+        if console.hardware == .naomi { games = NaomiGame.withoutDuplicates(games) }
         subfolders.sort { $0.localizedStandardCompare($1) == .orderedAscending }
         return FolderSnapshot(stamp: stamp, games: games, subfolders: subfolders)
     }

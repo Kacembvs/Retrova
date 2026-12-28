@@ -83,7 +83,7 @@ static BOOL extractEntry(FILE *zip, uint64_t localOffset, uint16_t method, uint6
     return ok;
 }
 
-NSInteger RetrovaUnzip(NSString *zipPath, NSString *destDir, NSString **error)
+static NSInteger walkZip(NSString *zipPath, NSString *destDir, void (NS_NOESCAPE ^entry)(NSString *, uint64_t, uint32_t), NSString **error)
 {
     NSInteger extracted = -1;
     uint8_t *tail = NULL, *cd = NULL;
@@ -151,6 +151,7 @@ NSInteger RetrovaUnzip(NSString *zipPath, NSString *destDir, NSString **error)
             pos += 46 + nameLen + extraLen + commentLen;
 
             if ([name hasSuffix:@"/"] || !safeRelativePath(name)) continue;
+            if (entry) { entry(name, uncompSize, rd32(h + 16)); extracted++; continue; }
             NSString *dest = [destDir stringByAppendingPathComponent:name];
             if (!extractEntry(zip, localOffset, method, compSize, uncompSize, dest, error)) { extracted = -1; goto done; }
             extracted++;
@@ -162,4 +163,14 @@ done:
     free(cd);
     fclose(zip);
     return extracted;
+}
+
+NSInteger RetrovaUnzip(NSString *zipPath, NSString *destDir, NSString **error)
+{
+    return walkZip(zipPath, destDir, nil, error);
+}
+
+NSInteger RetrovaZipList(NSString *zipPath, void (NS_NOESCAPE ^entry)(NSString *, uint64_t, uint32_t))
+{
+    return walkZip(zipPath, @"", entry, NULL);
 }

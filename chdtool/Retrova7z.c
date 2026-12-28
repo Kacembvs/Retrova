@@ -139,3 +139,45 @@ done:
     free(name16);
     return extracted;
 }
+
+int Retrova7zList(const char *archivePath, void *context,
+                  void (*entry)(void *context, const char *name, unsigned long long size, unsigned int crc))
+{
+    CFileInStream archiveStream;
+    CLookToRead2 lookStream;
+    CSzArEx db;
+    int count = -1;
+
+    if (InFile_Open(&archiveStream.file, archivePath)) return -1;
+    FileInStream_CreateVTable(&archiveStream);
+    archiveStream.wres = 0;
+    LookToRead2_CreateVTable(&lookStream, False);
+    lookStream.buf = (Byte *)ISzAlloc_Alloc(&kAlloc, (size_t)1 << 18);
+    lookStream.bufSize = (size_t)1 << 18;
+    lookStream.realStream = &archiveStream.vt;
+    LookToRead2_INIT(&lookStream)
+    CrcGenerateTable();
+    SzArEx_Init(&db);
+
+    if (lookStream.buf && SzArEx_Open(&db, &lookStream.vt, &kAlloc, &kAllocTemp) == SZ_OK) {
+        count = 0;
+        for (UInt32 i = 0; i < db.NumFiles; i++) {
+            if (SzArEx_IsDir(&db, i)) continue;
+            size_t len = SzArEx_GetFileNameUtf16(&db, i, NULL);
+            UInt16 *name16 = (UInt16 *)malloc(len * sizeof(UInt16));
+            if (!name16) break;
+            SzArEx_GetFileNameUtf16(&db, i, name16);
+            char name[2048];
+            utf16ToUtf8(name16, name, sizeof(name));
+            free(name16);
+            if (!safeName(name)) continue;
+            entry(context, name, (unsigned long long)SzArEx_GetFileSize(&db, i),
+                  SzBitWithVals_Check(&db.CRCs, i) ? db.CRCs.Vals[i] : 0);
+            count++;
+        }
+    }
+    SzArEx_Free(&db, &kAlloc);
+    ISzAlloc_Free(&kAlloc, lookStream.buf);
+    File_Close(&archiveStream.file);
+    return count;
+}

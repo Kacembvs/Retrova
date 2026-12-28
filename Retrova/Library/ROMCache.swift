@@ -23,31 +23,65 @@ enum ROMCache {
 
     static func extract(_ game: Game) throws -> URL {
         let fm = FileManager.default
-        let digest = SHA256.hash(data: Data(game.key.utf8)).map { String(format: "%02x", $0) }.joined().prefix(20)
-        let folder = directory.appendingPathComponent(String(digest), isDirectory: true)
+        let folder = folder(for: game.key)
         if let rom = firstROM(in: folder, console: game.console) {
             try? fm.setAttributes([.modificationDate: Date()], ofItemAtPath: folder.path)
             return rom
         }
-        try? fm.removeItem(at: folder)
-        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        var message: NSString?
-        if game.url.pathExtension.lowercased() == "zip" {
-            if RetrovaUnzip(game.url.path, folder.path, &message) < 0 {
-                throw ExtractError.failed(message.map { String($0) } ?? game.fileName)
-            }
-        } else {
-            var buffer = [CChar](repeating: 0, count: 512)
-            if Retrova7zExtract(game.url.path, folder.path, &buffer, buffer.count) < 0 {
-                throw ExtractError.failed(String(cString: buffer))
-            }
-        }
+        try decompress(game.url, into: folder)
         guard let rom = firstROM(in: folder, console: game.console) else {
             try? fm.removeItem(at: folder)
             throw ExtractError.noROM(game.fileName)
         }
         trim()
         return rom
+    }
+
+    /// Dossier du cache réservé à un jeu
+    static func folder(for key: String) -> URL {
+        let digest = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined().prefix(20)
+        return directory.appendingPathComponent(String(digest), isDirectory: true)
+    }
+
+    /// Archive entière, extraite une seule fois ; refaite si l'original a changé
+    static func unpack(_ archive: URL, key: String) throws -> URL {
+        let fm = FileManager.default
+        let folder = folder(for: key + "|contenu")
+        let mark = folder.appendingPathComponent(".complet")
+        let stamp = "\(archive.lastPathComponent)|\(CloudFile.size(archive))"
+        if (try? String(contentsOf: mark, encoding: .utf8)) == stamp {
+            try? fm.setAttributes([.modificationDate: Date()], ofItemAtPath: folder.path)
+            return folder
+        }
+        do { try decompress(archive, into: folder) } catch {
+            try? fm.removeItem(at: folder)
+            throw error
+        }
+        try? stamp.write(to: mark, atomically: true, encoding: .utf8)
+        trim()
+        return folder
+    }
+
+    static func files(in folder: URL) -> [URL] {
+        let walker = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])
+        return (walker?.allObjects as? [URL]) ?? []
+    }
+
+    private static func decompress(_ archive: URL, into folder: URL) throws {
+        let fm = FileManager.default
+        try? fm.removeItem(at: folder)
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        if archive.pathExtension.lowercased() == "7z" {
+            var buffer = [CChar](repeating: 0, count: 512)
+            if Retrova7zExtract(archive.path, folder.path, &buffer, buffer.count) < 0 {
+                throw ExtractError.failed(String(cString: buffer))
+            }
+        } else {
+            var message: NSString?
+            if RetrovaUnzip(archive.path, folder.path, &message) < 0 {
+                throw ExtractError.failed(message.map { String($0) } ?? archive.lastPathComponent)
+            }
+        }
     }
 
     private static func firstROM(in folder: URL, console: Console) -> URL? {

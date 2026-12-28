@@ -20,6 +20,10 @@ extension GameLibrary {
         try onFile(url)
         let ext = url.pathExtension.lowercased()
         let dir = url.deletingLastPathComponent()
+        // Naomi / Atomiswave : fichiers cités par un .lst, image GD-ROM rangée à côté
+        if ext == "lst" || (["zip", "7z"].contains(ext) && ArcadeTitles.shared.system(for: url.deletingPathExtension().lastPathComponent.lowercased())?.hardware == .naomi) {
+            for file in NaomiGame.companions(of: url) where CloudFile.exists(file) { try onFile(file) }
+        }
         // Romset d'arcade « clone » : le jeu parent (même dossier) est lu aussi
         if ["zip", "7z"].contains(ext),
            let parent = ArcadeTitles.shared.parent(of: url.deletingPathExtension().lastPathComponent.lowercased()) {
@@ -47,7 +51,8 @@ extension GameLibrary {
     /// Télécharge (iCloud) et extrait (cartouche zippée) ce qu'il faut ; renvoie le jeu prêt à lancer
     func prepareForLaunch(_ game: Game) async -> Game? {
         let needsExtraction = !game.console.keepsArchives && ["zip", "7z"].contains(game.url.pathExtension.lowercased())
-        guard game.isLinked || needsExtraction else { return game }
+        let looksInside = game.console.hardware == .naomi || game.console == .psvita
+        guard game.isLinked || needsExtraction || looksInside else { return game }
         let cancellation = CloudFile.Cancellation()
         preparingCancellation = cancellation
         preparing = PreparingGame(title: game.title, detail: "Vérification…", fraction: nil)
@@ -85,6 +90,11 @@ extension GameLibrary {
                 if needsExtraction {
                     update("Extraction de la ROM…", nil)
                     ready.launchURL = try ROMCache.extract(game)
+                }
+                // Le contenu compte, pas le nom du fichier (voir GameArchive.swift)
+                if looksInside {
+                    update("Lecture du jeu…", nil)
+                    ready.launchURL = try game.console == .psvita ? VitaArchive.resolve(game) : NaomiGame.resolve(game)
                 }
                 return .success(ready)
             } catch {

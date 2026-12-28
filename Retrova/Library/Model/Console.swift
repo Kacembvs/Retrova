@@ -238,7 +238,7 @@ enum Console: String, CaseIterable, Identifiable, Codable {
         case .gb: return ["gb", "sgb"]
         case .ngp, .ngpc: return ["ngp", "ngc", "ngpc", "npc"]
         case .neogeo, .cps1, .cps2, .cps3, .arcade: return ["zip", "7z"]
-        case .naomi, .atomiswave: return ["zip", "7z", "lst"]
+        case .naomi, .atomiswave: return ["zip", "7z", "lst", "dat"]
         case .n64: return ["n64", "z64", "v64"]
         case .psp: return ["iso", "cso", "pbp", "chd", "elf"]
         case .nds: return ["nds", "dsi"]
