@@ -1,15 +1,28 @@
 import SwiftUI
 
-/// Commandes d'une borne Naomi / Atomiswave : seulement les boutons du jeu, avec le nom qu'ils portent sur la borne.
-/// Table tirée de Flycast (Resources/naomi_controls.tsv, produite par scripts/make_naomi_controls.py).
+/// Manette d'arcade adaptée au jeu lancé (Naomi, Atomiswave, Neo Geo, Dreamcast).
+/// Naomi / Atomiswave : seulement les boutons du jeu, avec le nom qu'ils portent sur la borne. Table tirée de Flycast (Resources/naomi_controls.tsv, produite par
+/// scripts/make_naomi_controls.py). Neo Geo et Dreamcast : Resources/arcade_profiles.tsv ; tous leurs boutons restent
+/// à l'écran (menus, jeu réglé autrement), ceux du jeu en grand. Dreamcast sans profil : manette de la console.
 struct ArcadeCabinet {
-    struct Control { let key: String; let label: String }
+    struct Control {
+        let key: String
+        let label: String
+        /// Rôle dans le jeu, sous la lettre du bouton (« A », « TIR »)
+        var role = ""
+        var color: String? = nil
+    }
     var buttons: [Control] = []
     /// Directions qui servent de boutons (marche avant / arrière de Crazy Taxi, changement de vue)
     var extras: [Control] = []
     var pedals: [Control] = []
     /// Volant ou manche analogique : la boule ne doit pas appuyer sur les directions
     var steering = false
+    var hasCoin = true
+    /// Manette de la console (stick, croix, quatre boutons en losange, gâchettes) au lieu de la borne
+    var isPad = false
+    /// Quatre boutons en arc, comme sur une borne Neo Geo
+    var inArc = false
 
     private static let table: [String: [String]] = {
         guard let url = Bundle.main.url(forResource: "naomi_controls", withExtension: "tsv"),
@@ -38,7 +51,99 @@ struct ArcadeCabinet {
     /// Jeu inconnu de la table (copie en un seul fichier) : quatre boutons numérotés
     static let unknown = ArcadeCabinet(buttons: [("b", "1"), ("a", "2"), ("y", "3"), ("x", "4")].map { Control(key: $0.0, label: $0.1) })
 
-    static func forGame(_ game: Game?) -> ArcadeCabinet {
+    static func supports(_ console: Console) -> Bool { [.naomi, .neogeo, .dreamcast].contains(console) }
+
+    static func forGame(_ game: Game?, console: Console) -> ArcadeCabinet {
+        switch console {
+        case .neogeo: return neoGeo(game)
+        case .dreamcast: return dreamcast(game)
+        default: return naomi(game)
+        }
+    }
+
+    // MARK: Neo Geo, Dreamcast
+
+    private struct Profile { let console: String; let name: String; let buttons: [Control]; let racing: Bool }
+
+    private static let profiles: [Profile] = {
+        guard let url = Bundle.main.url(forResource: "arcade_profiles", withExtension: "tsv"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        let list = text.split(separator: "\n").compactMap { line -> Profile? in
+            guard !line.hasPrefix("#") else { return nil }
+            let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+            guard f.count == 4 else { return nil }
+            let buttons = f[2].split(separator: "|").compactMap { item -> Control? in
+                let p = item.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
+                return p.count == 3 ? Control(key: p[0], label: p[1], role: p[2]) : nil
+            }
+            return Profile(console: f[0], name: f[1], buttons: buttons, racing: f[3] == "course")
+        }
+        return list.sorted { $0.name.count > $1.name.count }   // le nom le plus long d'abord : « crazytaxi2 » avant « crazytaxi »
+    }()
+
+    /// Couleurs des bornes Neo Geo
+    private static let neoGeoButtons = [("b", "A", "red"), ("a", "B", "yellow"), ("y", "C", "green"), ("x", "D", "blue")]
+        .map { Control(key: $0.0, label: $0.1, color: $0.2) }
+
+    private static func neoGeo(_ game: Game?) -> ArcadeCabinet {
+        var cabinet = ArcadeCabinet(buttons: neoGeoButtons)
+        cabinet.inArc = true
+        guard let game else { return cabinet }
+        let name = game.url.deletingPathExtension().lastPathComponent.lowercased()
+        // Version modifiée ou régionale : les commandes du jeu d'origine
+        let names = [name, ArcadeTitles.shared.parent(of: name) ?? name]
+        if let profile = profiles.first(where: { profile in
+            profile.console == "neogeo" && names.contains { $0.hasPrefix(profile.name) }
+        }) {
+            cabinet.buttons = neoGeoButtons.map { button in
+                var button = button
+                button.role = profile.buttons.first { $0.key == button.key }?.role ?? ""
+                return button
+            }
+        }
+        return cabinet
+    }
+
+    /// Boutons et couleurs de la manette Dreamcast (A en bas, B à droite, X à gauche, Y en haut)
+    private static let dreamcastButtons = [("b", "A", "red"), ("a", "B", "blue"), ("y", "X", "yellow"), ("x", "Y", "green"),
+                                           ("l2", "L", "white"), ("r2", "R", "white")]
+        .map { Control(key: $0.0, label: $0.1, color: $0.2) }
+
+    private static func dreamcast(_ game: Game?) -> ArcadeCabinet {
+        var cabinet = ArcadeCabinet()
+        cabinet.hasCoin = false
+        func plain(_ text: String) -> String {
+            String(text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased().unicodeScalars
+                .filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
+        }
+        let names = game.map { [plain($0.title), plain($0.url.deletingPathExtension().lastPathComponent),
+                                plain($0.url.deletingLastPathComponent().lastPathComponent)] } ?? []
+        guard let profile = profiles.first(where: { profile in
+            profile.console == "dreamcast" && names.contains { $0.contains(profile.name) }
+        }) else {
+            cabinet.isPad = true
+            cabinet.buttons = dreamcastButtons
+            return cabinet
+        }
+        cabinet.steering = profile.racing
+        cabinet.buttons = profile.buttons.filter { $0.key != "up" }.map { button in
+            var button = button
+            button.color = dreamcastButtons.first { $0.key == button.key }?.color
+            return button
+        }
+        var used = Set(cabinet.buttons.map(\.key))
+        if profile.racing {
+            cabinet.pedals = [Control(key: "l2", label: "FREIN"), Control(key: "r2", label: "GAZ")]
+            used.formUnion(["l2", "r2"])
+        }
+        cabinet.extras = dreamcastButtons.filter { !used.contains($0.key) }
+            + profile.buttons.filter { $0.key == "up" }.map { Control(key: "up", label: $0.role) }
+        return cabinet
+    }
+
+    // MARK: Naomi, Atomiswave
+
+    private static func naomi(_ game: Game?) -> ArcadeCabinet {
         guard let game else { return unknown }
         // Un jeu mal nommé est lancé sous son nom de borne (NaomiGame.resolve)
         let name = (game.launchURL ?? game.url).deletingPathExtension().lastPathComponent.lowercased()
@@ -81,15 +186,22 @@ struct ArcadeCabinet {
         }
     }
 
+    /// A, B, C, D en arc sous le pouce
+    private static func arc(landscape: Bool) -> (radius: CGFloat, points: [CGPoint]) {
+        landscape ? (0.092, [CGPoint(x: 0.56, y: 0.17), CGPoint(x: 0.45, y: 0.345), CGPoint(x: 0.27, y: 0.44), CGPoint(x: 0.145, y: 0.27)])
+                  : (0.085, [CGPoint(x: 0.450, y: 0.420), CGPoint(x: 0.345, y: 0.585), CGPoint(x: 0.185, y: 0.685), CGPoint(x: 0.100, y: 0.500)])
+    }
+
     func overlay(size: CGSize, stick: Bool) -> ControlSkin.Overlay {
         let landscape = size.width > size.height
+        let ballStick = stick || steering
         // Unité bornée : sur iPad, la manette garde une taille de téléphone au lieu de grandir avec l'écran
         let unit = landscape ? min(size.height, size.width * 0.47) : min(size.width, size.height * 0.47)
         var descs: [ControlSkin.Desc] = []
         /// x et y en unités depuis un coin du bas (gauche ou droit) ou le milieu
         enum Edge { case left, right, middle }
         func add(_ names: [String], _ edge: Edge, _ x: CGFloat, _ y: CGFloat, _ hw: CGFloat, _ hh: CGFloat, round: Bool, image: String?,
-                 range: CGFloat = 1.15, analog: Bool = false, floats: Bool = false, label: String? = nil, dark: Bool = false, labelY: CGFloat = 0) {
+                 range: CGFloat = 1.15, analog: Bool = false, floats: Bool = false, label: String? = nil, role: String? = nil, dark: Bool = false, labelY: CGFloat = 0) {
             let px: CGFloat
             switch edge {
             case .left: px = x * unit
@@ -103,35 +215,70 @@ struct ArcadeCabinet {
                                           shape: round ? "radial" : "rect",
                                           hw: landscape ? w * 9 / 16 : w, hh: landscape ? h : h * 9 / 16,
                                           analog: analog, range: range, image: image,
-                                          label: label, darkLabel: dark, labelY: labelY, floats: floats))
+                                          label: label, role: role?.isEmpty == false ? role : nil, darkLabel: dark, labelY: labelY, floats: floats))
+        }
+        /// Croix : une image, huit zones tactiles
+        func addCross(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) {
+            let step = r * 0.66, q = r * 0.34
+            add([], .left, x, y, r, r, round: false, image: "ps1-dpad.png")
+            for (name, dx, dy) in [("up", 0, 1), ("down", 0, -1), ("left", -1, 0), ("right", 1, 0)] as [(String, CGFloat, CGFloat)] {
+                add([name], .left, x + dx * step, y + dy * step, q, q, round: false, image: nil)
+            }
+            for (h, dx) in [("left", -1), ("right", 1)] as [(String, CGFloat)] {
+                for (v, dy) in [("up", 1), ("down", -1)] as [(String, CGFloat)] {
+                    add([h, v], .left, x + dx * step, y + dy * step, q * 0.8, q * 0.8, round: false, image: nil)
+                }
+            }
+        }
+
+        if isPad {
+            // Manette de la console : stick au-dessus de la croix, comme sur l'original
+            let x: CGFloat = landscape ? 0.32 : 0.25
+            if ballStick {
+                let y: CGFloat = landscape ? 0.60 : 0.63, r: CGFloat = landscape ? 0.17 : 0.18
+                add([], .left, x, y, r, r, round: true, image: "ps1-stick-base.png", floats: true)
+                add(["analog_left"], .left, x, y, r, r, round: true, image: "ps1-stick.png", range: 1.15, analog: true, floats: true)
+                addCross(x, 0.21, 0.145)
+            } else {
+                addCross(x, landscape ? 0.34 : 0.50, 0.20)
+            }
+            let cx: CGFloat = landscape ? 0.32 : 0.265, cy: CGFloat = landscape ? 0.36 : 0.56, gap: CGFloat = 0.135
+            let places: [String: (CGFloat, CGFloat)] = ["b": (0, -gap), "a": (-gap, 0), "y": (gap, 0), "x": (0, gap)]
+            for button in buttons {
+                let color = button.color ?? "red"
+                if let (dx, dy) = places[button.key] {
+                    add([button.key], .right, cx + dx, cy + dy, 0.088, 0.088, round: true, image: "arcade-\(color).png",
+                        label: button.label, dark: Self.darkText.contains(color))
+                } else {
+                    add([button.key], button.key == "l2" ? .left : .right, landscape ? 0.20 : 0.165, landscape ? 0.90 : 0.93, 0.13, 0.052,
+                        round: false, image: "arcade-pill.png", label: button.label)
+                }
+            }
+            if landscape {
+                add(["start"], .right, 0.32, 0.73, 0.105, 0.042, round: false, image: "arcade-pill.png", label: "START")
+            } else {
+                add(["start"], .right, 0.265, 0.21, 0.105, 0.042, round: false, image: "arcade-pill.png", label: "START")
+            }
+            return ControlSkin.Overlay(alpha: 1, descs: descs, stickPressesDpad: false)
         }
 
         // Boule d'arcade, ou croix si le joueur a coupé le joystick
         let ball: (x: CGFloat, y: CGFloat, r: CGFloat) = landscape ? (0.32, 0.31, 0.21) : (0.25, 0.567, 0.205)
-        if stick || steering {
+        if ballStick {
             add([], .left, ball.x, ball.y, ball.r, ball.r, round: true, image: "arcade-base.png", floats: true)
             add(["analog_left"], .left, ball.x, ball.y, ball.r, ball.r, round: true, image: "arcade-ball.png", range: 1.4, analog: true, floats: true)
         } else {
-            let r = ball.r, step = r * 0.66, q = r * 0.34
-            add([], .left, ball.x, ball.y, r, r, round: false, image: "ps1-dpad.png")
-            for (name, dx, dy) in [("up", 0, 1), ("down", 0, -1), ("left", -1, 0), ("right", 1, 0)] as [(String, CGFloat, CGFloat)] {
-                add([name], .left, ball.x + dx * step, ball.y + dy * step, q, q, round: false, image: nil)
-            }
-            for (h, dx) in [("left", -1), ("right", 1)] as [(String, CGFloat)] {
-                for (v, dy) in [("up", 1), ("down", -1)] as [(String, CGFloat)] {
-                    add([h, v], .left, ball.x + dx * step, ball.y + dy * step, q * 0.8, q * 0.8, round: false, image: nil)
-                }
-            }
+            addCross(ball.x, ball.y, ball.r)
         }
 
         // Jeu à pédales : elles prennent la place des gros boutons, qui passent en rangée au-dessus
         var row = extras
         if pedals.isEmpty {
-            let (radius, points) = Self.slots(buttons.count, landscape: landscape)
+            let (radius, points) = inArc ? Self.arc(landscape: landscape) : Self.slots(buttons.count, landscape: landscape)
             for (index, control) in buttons.prefix(points.count).enumerated() {
-                let color = Self.colors[index]
+                let color = control.color ?? Self.colors[index]
                 add([control.key], .right, points[index].x, points[index].y, radius, radius, round: true, image: "arcade-\(color).png",
-                    label: control.label, dark: Self.darkText.contains(color))
+                    label: control.label, role: control.role, dark: Self.darkText.contains(color))
             }
         } else {
             row = buttons + extras
@@ -142,15 +289,19 @@ struct ArcadeCabinet {
             }
         }
         // Petits boutons en rangées de quatre, alignées à droite. Six boutons ronds montent plus haut : la rangée aussi
-        let rowTop: CGFloat = landscape ? 0.60 : (pedals.isEmpty && buttons.count > 4 ? 0.95 : 0.90)
+        let rowTop: CGFloat = landscape ? (pedals.isEmpty ? 0.655 : 0.60) : (pedals.isEmpty && buttons.count > 4 ? 0.95 : 0.90)
         for (index, control) in row.enumerated() {
             let line = index / 4, inLine = min(4, row.count - line * 4)
             add([control.key], .right, 0.13 + 0.245 * CGFloat(inLine - 1 - index % 4), rowTop + 0.10 * CGFloat(line), 0.112, 0.043,
-                round: false, image: "arcade-pill.png", label: control.label)
+                round: false, image: "arcade-pill.png",
+                label: control.role.isEmpty ? control.label : "\(control.label) · \(control.role)")
         }
 
         // Pièce et départ : petits, loin des pouces
-        if landscape {
+        if !hasCoin {
+            add(["start"], landscape ? .right : .middle, landscape ? 0.27 : 0, landscape ? 0.84 : 0.167, 0.105, 0.042,
+                round: false, image: "arcade-pill.png", label: "START")
+        } else if landscape {
             add(["select"], .left, 0.27, 0.72, 0.105, 0.042, round: false, image: "arcade-pill.png", label: "COIN")
             add(["start"], .right, 0.27, 0.84, 0.105, 0.042, round: false, image: "arcade-pill.png", label: "START")
         } else {

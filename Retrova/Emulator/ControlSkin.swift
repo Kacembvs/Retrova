@@ -15,6 +15,8 @@ struct ControlSkin: Decodable {
         let image: String?
         /// Nom écrit sur le bouton (manette d'arcade) ; `labelY` : décalage, en fraction de la demi-hauteur
         var label: String? = nil
+        /// Rôle dans le jeu, en petit sous la lettre
+        var role: String? = nil
         var darkLabel: Bool? = nil
         var labelY: CGFloat? = nil
         /// Stick (et son socle) qui se recentre là où le pouce se pose
@@ -125,7 +127,14 @@ struct SkinControlsView: View {
                             .frame(width: half.width * 2, height: half.height * 2)
                             .overlay {
                                 if let label = desc.label {
-                                    Text(label)
+                                    VStack(spacing: 0) {
+                                        Text(label)
+                                        if let role = desc.role {
+                                            Text(role)
+                                                .font(.system(size: half.height * 0.24, weight: .bold, design: .rounded))
+                                                .lineLimit(1)
+                                        }
+                                    }
                                         .font(.system(size: min(half.height * 0.62, half.width * 0.42), weight: .heavy, design: .rounded))
                                         .foregroundStyle(desc.darkLabel == true ? Color.black.opacity(0.85) : .white)
                                         .multilineTextAlignment(.center)
