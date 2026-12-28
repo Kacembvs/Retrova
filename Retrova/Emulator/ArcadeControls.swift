@@ -123,10 +123,7 @@ struct ArcadeCabinet {
     /// Profil d'un jeu de console, reconnu par son titre, son fichier ou son dossier
     private static func findProfile(_ game: Game?, console: String) -> Profile? {
         guard let game else { return nil }
-        func plain(_ text: String) -> String {
-            String(text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased().unicodeScalars
-                .filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
-        }
+        let plain = NaomiGame.plain
         let names = [plain(game.title), plain(game.url.deletingPathExtension().lastPathComponent),
                      plain(game.url.deletingLastPathComponent().lastPathComponent)]
         return profiles.first { profile in profile.console == console && names.contains { $0.contains(profile.name) } }
@@ -154,8 +151,7 @@ struct ArcadeCabinet {
     /// Boutons d'un jeu de pistolet Naomi / Atomiswave, sinon nil. Une gâchette, aucun stick, et pas de saut (Outtrigger).
     private static func naomiGun(_ game: Game?) -> [Control]? {
         guard let game else { return nil }
-        let name = (game.launchURL ?? game.url).deletingPathExtension().lastPathComponent.lowercased()
-        guard let fields = table[name], fields[2].isEmpty else { return nil }
+        guard let fields = naomiFields(game), fields[2].isEmpty else { return nil }
         let all = controls(fields[1])
         guard all.contains(where: { $0.label == "TRIGGER" || $0.label == "PUMP" }), !all.contains(where: { $0.label == "JUMP" }) else { return nil }
         return all
@@ -325,11 +321,23 @@ struct ArcadeCabinet {
 
     // MARK: Naomi, Atomiswave
 
+    /// Jeux déjà reconnus (fil principal) : la manette se redessine souvent, le fichier n'est lu qu'une fois
+    private static var recognized: [String: [String]] = [:]
+
+    /// Ligne de la table pour ce jeu : nom de borne, sinon étiquette écrite dans le jeu, sinon titre du fichier
+    private static func naomiFields(_ game: Game) -> [String]? {
+        let url = game.launchURL ?? game.url
+        if let fields = table[url.deletingPathExtension().lastPathComponent.lowercased()] { return fields }
+        if let known = recognized[url.path] { return known.isEmpty ? nil : known }
+        let names = [game.title, game.url.deletingPathExtension().lastPathComponent, url.deletingPathExtension().lastPathComponent]
+        let fields = NaomiGame.identify(url, names: names) { table[$0] != nil }.flatMap { table[$0] }
+        recognized[url.path] = fields ?? []
+        return fields
+    }
+
     private static func naomi(_ game: Game?) -> ArcadeCabinet {
         guard let game else { return unknown }
-        // Un jeu mal nommé est lancé sous son nom de borne (NaomiGame.resolve)
-        let name = (game.launchURL ?? game.url).deletingPathExtension().lastPathComponent.lowercased()
-        guard let fields = table[name] else { return unknown }
+        guard let fields = naomiFields(game) else { return unknown }
         let axes = controls(fields[2])
         var cabinet = ArcadeCabinet()
         let directions: Set<String> = ["up", "down", "left", "right"]

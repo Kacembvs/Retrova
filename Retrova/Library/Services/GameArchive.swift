@@ -55,6 +55,71 @@ enum NaomiGame {
         }
     }()
 
+    // MARK: Reconnaître un jeu en un seul fichier (.dat, .bin, .lst), quel que soit son nom
+
+    /// Lettres et chiffres seulement : « The House of the Dead 2 » → « thehouseofthedead2 »
+    static func plain(_ text: String) -> String {
+        String(text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil).lowercased().unicodeScalars
+            .filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
+    }
+
+    /// Titres des jeux, sans « The » ni la parenthèse de révision, le plus long d'abord ; un jeu à deux noms
+    /// (« Asian Dynamite / Dynamite Deka EX ») compte pour chacun
+    private static let titles: [(plain: String, name: String)] = {
+        var list: [(plain: String, name: String)] = []
+        for game in ArcadeTitles.shared.all(of: .naomi) {
+            let title = String(game.title.prefix { $0 != "(" && $0 != "[" })
+            for part in title.components(separatedBy: "/") {
+                let text = withoutArticle(plain(part))
+                if text.count >= 5 { list.append((plain: text, name: game.name)) }
+            }
+        }
+        return list.sorted { a, b in a.plain.count == b.plain.count ? a.name < b.name : a.plain.count > b.plain.count }
+    }()
+
+    private static func withoutArticle(_ text: String) -> String { text.hasPrefix("the") ? String(text.dropFirst(3)) : text }
+
+    /// Nom de borne du jeu (« confmiss »), ou nil. `accept` : le nom sert-il à l'appelant ?
+    static func identify(_ url: URL, names: [String], accept: (String) -> Bool) -> String? {
+        let known = titles.filter { accept($0.name) }
+        // 1. L'étiquette écrite dans le jeu, celle que lit le moteur : « CONFIDENTIAL MISSION --------- »
+        if let label = bootLabel(of: url) {
+            if label.hasPrefix("hotd2"), accept("hotd2") { return "hotd2" }
+            let text = withoutArticle(plain(label))
+            if text.count >= 5, let match = known.first(where: { text.hasPrefix($0.plain) && !isSequel(text, $0.plain) })
+                ?? known.last(where: { $0.plain.hasPrefix(text) }) { return match.name }
+        }
+        // 2. Le nom donné par le joueur
+        for name in names.map(plain) {
+            if let match = known.first(where: { title in
+                guard let range = name.range(of: title.plain) else { return false }
+                return !isSequel(String(name[range.lowerBound...]), title.plain)
+            }) { return match.name }
+        }
+        return nil
+    }
+
+    /// « crazytaxi2… » n'est pas « crazytaxi »
+    private static func isSequel(_ text: String, _ title: String) -> Bool { text.dropFirst(title.count).first?.isNumber == true }
+
+    /// Titre interne d'un jeu : 32 caractères à 0x30, après « NAOMI » (carte Naomi, Naomi 2) ou « ATOMISWAVE »
+    private static func bootLabel(of url: URL) -> String? {
+        var file = url
+        switch url.pathExtension.lowercased() {
+        case "lst":
+            guard let first = listed(in: url).first else { return nil }
+            file = url.deletingLastPathComponent().appendingPathComponent(first)
+        case "dat", "bin": break
+        default: return nil
+        }
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: 0x50), data.count == 0x50 else { return nil }
+        let board = String(decoding: data.prefix(16), as: UTF8.self).uppercased()
+        guard ["NAOMI", "ATOMISWAVE", "SYSTEM_X_APP"].contains(where: { board.contains($0) }) else { return nil }
+        return String(decoding: data.dropFirst(0x30), as: UTF8.self).trimmingCharacters(in: .whitespaces)
+    }
+
     static let singleFileExtensions: Swift.Set<String> = ["lst", "dat", "bin"]
     /// En dessous, un .dat ou un .bin n'est pas un jeu (réglages, triches, BIOS de 2 Mo)
     static let smallestGame: UInt64 = 4_000_000

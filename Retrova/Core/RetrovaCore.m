@@ -838,6 +838,7 @@ static uint16_t readButtonsForCore(unsigned port)
 
 static int16_t toAxis(float v);
 static BOOL coreIs(const char *name);
+static const char *getOption(const char *key);
 
 // ---------------------------------------------------------------------------
 #pragma mark - Pistolet
@@ -929,7 +930,14 @@ static int16_t gunState(unsigned id, uint16_t buttons)
     if (pedals) reload = false;
     bool noReload = coreIs("FBNeo");               // FBNeo ne lit pas « recharger » : on tire hors de l'écran
     switch (id) {
-        case RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X: return toAxis(atomic_load(&gGunX));
+        case RETRO_DEVICE_ID_LIGHTGUN_SCREEN_X: {
+            float x = atomic_load(&gGunX);
+            // Écran large de Flycast : le pistolet ne connaît que le 4:3 du centre, et prend le reste pour un tir
+            // hors de l'écran (recharger). Un tir sur les côtés vise donc le bord de cette zone.
+            const char *wide = coreIs("Flycast") ? getOption("reicast_widescreen_hack") : NULL;
+            if (wide && !strcmp(wide, "enabled")) x = fmaxf(-0.745f, fminf(0.745f, x));
+            return toAxis(x);
+        }
         case RETRO_DEVICE_ID_LIGHTGUN_SCREEN_Y: return toAxis(atomic_load(&gGunY));
         case RETRO_DEVICE_ID_LIGHTGUN_IS_OFFSCREEN: return noReload && reload;
         case RETRO_DEVICE_ID_LIGHTGUN_RELOAD: return !noReload && reload;

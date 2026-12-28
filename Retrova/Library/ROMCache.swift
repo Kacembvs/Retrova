@@ -135,6 +135,14 @@ final class ArcadeTitles {
     }
 
     func title(for name: String) -> String? { titles[name] }
+    /// Jeux d'une machine : nom de borne et titre
+    func all(of hardware: Console) -> [(name: String, title: String)] {
+        var list: [(name: String, title: String)] = []
+        for (name, console) in systems where console.hardware == hardware {
+            if let title = titles[name] { list.append((name: name, title: title)) }
+        }
+        return list.sorted { $0.name < $1.name }
+    }
     func parent(of name: String) -> String? { parents[name] }
     /// Carte d'arcade du jeu : Neo Geo, CPS-1, CPS-2, CPS-3 ou autre arcade
     func system(for name: String) -> Console? { systems[name] }
