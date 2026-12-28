@@ -745,6 +745,7 @@ void RetrovaSetLandscapeRect(float x, float y, float w, float h)
     gLandscapeX = x; gLandscapeY = y; gLandscapeW = w; gLandscapeH = h;
 }
 
+static unsigned gRotation = 0;          // quarts de tour vers la gauche demandés par le moteur (bornes à écran vertical)
 static float gAspect = 4.f / 3.f;      // rapport d'aspect de l'image du jeu (cadrage et écran tactile)
 
 static _Atomic(RetrovaButtonListener) gButtonListener;
@@ -1046,7 +1047,7 @@ static void videoRefresh(const void *data, unsigned width, unsigned height, size
 typedef NS_ENUM(int, RetrovaFilter) { RetrovaFilterSmooth = 0, RetrovaFilterSharp = 1, RetrovaFilterCRT = 2 };
 static RetrovaFilter gFilter = RetrovaFilterSmooth;
 static GLuint gCRTProgram;
-static GLint gCRTTex, gCRTScale, gCRTSrcSize, gCRTFlip, gCRTOutSize;
+static GLint gCRTTex, gCRTScale, gCRTSrcSize, gCRTFlip, gCRTOutSize, gCRTRotation, gCRTPlain;
 
 static const char *kCRTVertex =
     "#version 300 es\n"
@@ -1066,6 +1067,14 @@ static const char *kCRTFragment =
     "uniform vec2 uSrcSize;\n"    // taille de l'image du jeu (pixels)
     "uniform vec2 uOutSize;\n"    // taille à l'écran (pixels)
     "uniform float uFlip;\n"
+    "uniform float uRotation;\n"  // quarts de tour vers la gauche (écran vertical)
+    "uniform float uPlain;\n"     // 1 : image telle quelle, sans effet cathodique
+    "vec2 source(vec2 uv) {\n"    // point de l'image du jeu affiché à cet endroit
+    "  if (uRotation < 0.5) return uv;\n"
+    "  if (uRotation < 1.5) return vec2(uv.y, 1.0 - uv.x);\n"
+    "  if (uRotation < 2.5) return 1.0 - uv;\n"
+    "  return vec2(1.0 - uv.y, uv.x);\n"
+    "}\n"
     "vec2 curve(vec2 uv) {\n"
     "  uv = uv * 2.0 - 1.0;\n"
     "  vec2 offset = abs(uv.yx) / vec2(7.0, 5.5);\n"
@@ -1077,8 +1086,10 @@ static const char *kCRTFragment =
     "  return texture(uTex, t).rgb;\n"
     "}\n"
     "void main() {\n"
+    "  if (uPlain > 0.5) { oColor = vec4(fetch(source(vUV)), 1.0); return; }\n"
     "  vec2 uv = curve(vUV);\n"
     "  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) { oColor = vec4(0.0, 0.0, 0.0, 1.0); return; }\n"
+    "  uv = source(uv);\n"
     "  vec3 col = fetch(uv);\n"
     "  vec2 px = vec2(1.0) / uSrcSize;\n"
     "  vec3 glow = (fetch(uv + vec2(px.x, 0.0)) + fetch(uv - vec2(px.x, 0.0)) + fetch(uv + vec2(0.0, px.y)) + fetch(uv - vec2(0.0, px.y))) * 0.25;\n"
@@ -1137,11 +1148,13 @@ static BOOL ensureCRTProgram(void)
     gCRTSrcSize = glGetUniformLocation(program, "uSrcSize");
     gCRTOutSize = glGetUniformLocation(program, "uOutSize");
     gCRTFlip = glGetUniformLocation(program, "uFlip");
+    gCRTRotation = glGetUniformLocation(program, "uRotation");
+    gCRTPlain = glGetUniformLocation(program, "uPlain");
     retrovaLog("Shader CRT prêt");
     return YES;
 }
 
-/// Dessine l'image du jeu avec le shader CRT ; NO si impossible (on retombe sur la copie simple)
+/// Dessine l'image du jeu avec le shader (effet CRT, ou image tournée d'une borne à écran vertical) ; NO si impossible (on retombe sur la copie simple)
 static BOOL drawCRT(GLuint drawFBO, GLint x0, GLint y0, GLint w, GLint h, BOOL flip)
 {
     GLuint tex = gReadFBO == gFBO ? gColorTex : gSWTex;
@@ -1157,7 +1170,19 @@ static BOOL drawCRT(GLuint drawFBO, GLint x0, GLint y0, GLint w, GLint h, BOOL f
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, tex);
     glBindSampler(0, 0);
+    // Hors CRT, le lissage est celui choisi par le joueur ; la texture retrouve ensuite son réglage
+    BOOL plain = gFilter != RetrovaFilterCRT;
+    GLint oldMin = GL_LINEAR, oldMag = GL_LINEAR;
+    if (plain) {
+        GLint wanted = gFilter == RetrovaFilterSharp ? GL_NEAREST : GL_LINEAR;
+        glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, &oldMin);
+        glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, &oldMag);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, wanted);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, wanted);
+    }
     glUniform1i(gCRTTex, 0);
+    glUniform1f(gCRTRotation, (float)gRotation);
+    glUniform1f(gCRTPlain, plain ? 1.0f : 0.0f);
     glUniform2f(gCRTScale, (float)gFrameW / texW, (float)gFrameH / texH);
     glUniform2f(gCRTSrcSize, (float)gFrameW, (float)gFrameH);
     glUniform2f(gCRTOutSize, (float)w, (float)h);
@@ -1167,6 +1192,10 @@ static BOOL drawCRT(GLuint drawFBO, GLint x0, GLint y0, GLint w, GLint h, BOOL f
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, quad);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     glDisableVertexAttribArray(0);
+    if (plain) {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, oldMin);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, oldMag);
+    }
     glUseProgram(0);
     return YES;
 }
@@ -1562,6 +1591,11 @@ static bool environment(unsigned cmd, void *data)
         case RETRO_ENVIRONMENT_GET_JIT_CAPABLE:
             *(bool *)data = RetrovaIsJITEnabled();
             return true;
+        case RETRO_ENVIRONMENT_SET_ROTATION:
+            // Borne à écran vertical (Under Defeat, 1942…) : le moteur donne l'image couchée, c'est à nous de la redresser
+            gRotation = *(const unsigned *)data & 3;
+            retrovaLog("Image tournée de %u° (écran de la borne)", gRotation * 90);
+            return true;
         case RETRO_ENVIRONMENT_GET_INPUT_BITMASKS:
             return true;
         case RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE:
@@ -1713,6 +1747,7 @@ static bool environment(unsigned cmd, void *data)
 
     [EAGLContext setCurrentContext:self.glContext];
     gHWRequested = NO;
+    gRotation = 0;
     memset(&gHW, 0, sizeof(gHW));
     gFrameW = gFrameH = 0;
     gReadFBO = 0;
@@ -1913,8 +1948,8 @@ static bool environment(unsigned cmd, void *data)
     GLint x0 = (GLint)(areaLeft + (areaWidth - w) / 2), y0 = (GLint)(dh - (areaTop + (areaHeight - h) / 2) - h);
     GLint x1 = x0 + (GLint)w, y1 = y0 + (GLint)h;
 
-    // CRT : passe de shader ; sinon copie directe, lissée ou aux pixels francs
-    if (gFilter == RetrovaFilterCRT && drawCRT((GLuint)drawFBO, x0, y0, x1 - x0, y1 - y0, gReadFBO != gFBO || !gHW.bottom_left_origin)) {
+    // CRT ou image à redresser : passe de shader ; sinon copie directe, lissée ou aux pixels francs
+    if ((gFilter == RetrovaFilterCRT || gRotation) && drawCRT((GLuint)drawFBO, x0, y0, x1 - x0, y1 - y0, gReadFBO != gFBO || !gHW.bottom_left_origin)) {
         glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)drawFBO);
         return;
     }
