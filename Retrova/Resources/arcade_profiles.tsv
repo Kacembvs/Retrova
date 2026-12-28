@@ -1,74 +1,75 @@
 # Commandes par jeu (manette d'arcade) : console, début ou partie du nom, gros boutons « touche:lettre:rôle », type
+# Rôles en anglais, avec les mots que le jeu affiche (« KICK », « PUNCH ») : le joueur doit les retrouver à l'identique
 # Neo Geo : début du nom de borne. Dreamcast : titre sans espaces ni ponctuation. Le nom le plus long l'emporte.
 # Dreamcast : commandes par défaut des notices (A = b, B = a, X = y, Y = x, L = l2, R = r2 dans Rétrova)
-neogeo	kof	b:A:POING|a:B:PIED|y:C:POING +|x:D:PIED +	
-neogeo	garou	b:A:POING|a:B:PIED|y:C:POING +|x:D:PIED +	
-neogeo	svc	b:A:POING|a:B:PIED|y:C:POING +|x:D:PIED +	
-neogeo	rotd	b:A:POING|a:B:PIED|y:C:POING +|x:D:PIED +	
-neogeo	matrim	b:A:POING|a:B:PIED|y:C:POING +|x:D:PIED +	
-neogeo	fatfury2	b:A:POING|a:B:PIED|y:C:POING +|x:D:PIED +	
-neogeo	fatfursp	b:A:POING|a:B:PIED|y:C:POING +|x:D:PIED +	
-neogeo	rbff	b:A:POING|a:B:PIED|y:C:FORT|x:D:ESQUIVE	
-neogeo	aof	b:A:POING|a:B:PIED|y:C:FORT|x:D:	
+neogeo	kof	b:A:PUNCH|a:B:KICK|y:C:PUNCH +|x:D:KICK +	
+neogeo	garou	b:A:PUNCH|a:B:KICK|y:C:PUNCH +|x:D:KICK +	
+neogeo	svc	b:A:PUNCH|a:B:KICK|y:C:PUNCH +|x:D:KICK +	
+neogeo	rotd	b:A:PUNCH|a:B:KICK|y:C:PUNCH +|x:D:KICK +	
+neogeo	matrim	b:A:PUNCH|a:B:KICK|y:C:PUNCH +|x:D:KICK +	
+neogeo	fatfury2	b:A:PUNCH|a:B:KICK|y:C:PUNCH +|x:D:KICK +	
+neogeo	fatfursp	b:A:PUNCH|a:B:KICK|y:C:PUNCH +|x:D:KICK +	
+neogeo	rbff	b:A:PUNCH|a:B:KICK|y:C:STRONG|x:D:EVADE	
+neogeo	aof	b:A:PUNCH|a:B:KICK|y:C:STRONG|x:D:	
 neogeo	aof3	b:A:|a:B:|y:C:|x:D:	
-neogeo	mslug	b:A:TIR|a:B:SAUT|y:C:GRENADE|x:D:	
-neogeo	ms5pcb	b:A:TIR|a:B:SAUT|y:C:GRENADE|x:D:	
-neogeo	samsho	b:A:SABRE|a:B:SABRE +|y:C:PIED|x:D:PIED +	
-neogeo	samsho3	b:A:LÉGER|a:B:MOYEN|y:C:FORT|x:D:PIED	
-neogeo	samsho4	b:A:LÉGER|a:B:MOYEN|y:C:FORT|x:D:PIED	
+neogeo	mslug	b:A:SHOT|a:B:JUMP|y:C:GRENADE|x:D:	
+neogeo	ms5pcb	b:A:SHOT|a:B:JUMP|y:C:GRENADE|x:D:	
+neogeo	samsho	b:A:SLASH|a:B:SLASH +|y:C:KICK|x:D:KICK +	
+neogeo	samsho3	b:A:LIGHT|a:B:MEDIUM|y:C:STRONG|x:D:KICK	
+neogeo	samsho4	b:A:LIGHT|a:B:MEDIUM|y:C:STRONG|x:D:KICK	
 neogeo	samsho5	b:A:|a:B:|y:C:|x:D:	
-neogeo	lastbl	b:A:SABRE|a:B:SABRE +|y:C:PIED|x:D:PARADE	
-neogeo	maglord	b:A:TIR|a:B:SAUT|y:C:|x:D:	
-neogeo	sonicwi	b:A:TIR|a:B:BOMBE|y:C:|x:D:	
-neogeo	viewpoin	b:A:TIR|a:B:BOMBE|y:C:|x:D:	
-neogeo	neobombe	b:A:BOMBE|a:B:|y:C:|x:D:	
-neogeo	pbobbl	b:A:TIR|a:B:|y:C:|x:D:	
-dreamcast	crazytaxi	a:B:AVANT|b:A:ARRIÈRE|y:X:CLIENT	course
-dreamcast	crazytaxi2	a:B:AVANT|b:A:ARRIÈRE|x:Y:SAUT|y:X:CLIENT	course
-dreamcast	segarally2	b:A:VIT. +|y:X:VIT. −|a:B:FREIN M.|x:Y:VUE	course
-dreamcast	18wheeler	b:A:VITESSE|a:B:ARRIÈRE|y:X:KLAXON|x:Y:VUE	course
-dreamcast	daytonausa	y:X:1re|b:A:2e|x:Y:3e|a:B:4e|up::VUE	course
+neogeo	lastbl	b:A:SLASH|a:B:SLASH +|y:C:KICK|x:D:REPEL	
+neogeo	maglord	b:A:SHOT|a:B:JUMP|y:C:|x:D:	
+neogeo	sonicwi	b:A:SHOT|a:B:BOMB|y:C:|x:D:	
+neogeo	viewpoin	b:A:SHOT|a:B:BOMB|y:C:|x:D:	
+neogeo	neobombe	b:A:BOMB|a:B:|y:C:|x:D:	
+neogeo	pbobbl	b:A:SHOT|a:B:|y:C:|x:D:	
+dreamcast	crazytaxi	a:B:DRIVE|b:A:REVERSE|y:X:TARGET	course
+dreamcast	crazytaxi2	a:B:DRIVE|b:A:REVERSE|x:Y:HOP|y:X:TARGET	course
+dreamcast	segarally2	b:A:GEAR +|y:X:GEAR −|a:B:H. BRAKE|x:Y:VIEW	course
+dreamcast	18wheeler	b:A:SHIFT|a:B:REVERSE|y:X:HORN|x:Y:VIEW	course
+dreamcast	daytonausa	y:X:1ST|b:A:2ND|x:Y:3RD|a:B:4TH|up::VIEW	course
 dreamcast	daytonausa2001		course
-dreamcast	tokyoxtremeracer	b:A:VIT. +|y:X:VIT. −|x:Y:VUE	course
-dreamcast	testdrivevrally	b:A:VIT. +|a:B:VIT. −|y:X:FREIN M.|x:Y:VUE	course
-dreamcast	roadsters	y:X:VIT. +|b:A:VIT. −|a:B:VUE|x:Y:RÉTRO	course
+dreamcast	tokyoxtremeracer	b:A:GEAR +|y:X:GEAR −|x:Y:VIEW	course
+dreamcast	testdrivevrally	b:A:GEAR +|a:B:GEAR −|y:X:H. BRAKE|x:Y:VIEW	course
+dreamcast	roadsters	y:X:GEAR +|b:A:GEAR −|a:B:VIEW|x:Y:MIRROR	course
 dreamcast	metropolisstreetracer		course
 dreamcast	superrunabout		course
 dreamcast	speeddevils		course
 dreamcast	f355		course
-dreamcast	dynamitecop	y:X:POING|x:Y:PIED|b:A:SAUT	
-dreamcast	dynamitedeka2	y:X:POING|x:Y:PIED|b:A:SAUT	
-dreamcast	virtuatennis	b:A:FRAPPE|a:B:LOB	
-dreamcast	powersmash	b:A:FRAPPE|a:B:LOB	
-dreamcast	virtuatennis2	b:A:LIFTÉ|a:B:SLICÉ|y:X:LOB	
-dreamcast	powersmash2	b:A:LIFTÉ|a:B:SLICÉ|y:X:LOB	
-dreamcast	tennis2k2	b:A:LIFTÉ|a:B:SLICÉ|y:X:LOB	
-dreamcast	zombierevenge	x:Y:POING|a:B:ARME|y:X:GARDE	
-dreamcast	powerstone	y:X:POING|x:Y:PIED|b:A:SAUT|a:B:SAISIR	
-dreamcast	powerstone2	y:X:ATTAQUE|b:A:SAUT|a:B:ACTION|x:Y:JETER	
-dreamcast	cannonspike	b:A:TIR|a:B:ATTAQUE|r2:R:VISER|y:X:GROS TIR|x:Y:GROS COUP	
-dreamcast	gunspike	b:A:TIR|a:B:ATTAQUE|r2:R:VISER|y:X:GROS TIR|x:Y:GROS COUP	
-dreamcast	soulcalibur	y:X:HORIZ.|x:Y:VERTIC.|a:B:PIED|b:A:GARDE	
-dreamcast	deadoralive2	y:X:POING|x:Y:PIED|b:A:GARDE|a:B:PROJETER	
-dreamcast	virtuafighter3	y:X:POING|x:Y:PIED|b:A:GARDE|a:B:ESQUIVE	
+dreamcast	dynamitecop	y:X:PUNCH|x:Y:KICK|b:A:JUMP	
+dreamcast	dynamitedeka2	y:X:PUNCH|x:Y:KICK|b:A:JUMP	
+dreamcast	virtuatennis	b:A:SHOT|a:B:LOB	
+dreamcast	powersmash	b:A:SHOT|a:B:LOB	
+dreamcast	virtuatennis2	b:A:TOPSPIN|a:B:SLICE|y:X:LOB	
+dreamcast	powersmash2	b:A:TOPSPIN|a:B:SLICE|y:X:LOB	
+dreamcast	tennis2k2	b:A:TOPSPIN|a:B:SLICE|y:X:LOB	
+dreamcast	zombierevenge	x:Y:PUNCH|a:B:GUN|y:X:GUARD	
+dreamcast	powerstone	y:X:PUNCH|x:Y:KICK|b:A:JUMP|a:B:GRAB	
+dreamcast	powerstone2	y:X:ATTACK|b:A:JUMP|a:B:ACTION|x:Y:DROP	
+dreamcast	cannonspike	b:A:SHOT|a:B:ATTACK|r2:R:MARK|y:X:H. SHOT|x:Y:H. ATTACK	
+dreamcast	gunspike	b:A:SHOT|a:B:ATTACK|r2:R:MARK|y:X:H. SHOT|x:Y:H. ATTACK	
+dreamcast	soulcalibur	y:X:HORIZ.|x:Y:VERTICAL|a:B:KICK|b:A:GUARD	
+dreamcast	deadoralive2	y:X:PUNCH|x:Y:KICK|b:A:GUARD|a:B:THROW	
+dreamcast	virtuafighter3	y:X:PUNCH|x:Y:KICK|b:A:GUARD|a:B:EVADE	
 dreamcast	marvelvscapcom	y:X:LP|x:Y:MP|l2:L:HP|b:A:LK|a:B:MK|r2:R:HK	
-dreamcast	marvelvscapcom2	y:X:LP|x:Y:HP|l2:L:AIDE 1|b:A:LK|a:B:HK|r2:R:AIDE 2	
+dreamcast	marvelvscapcom2	y:X:LP|x:Y:HP|l2:L:ASSIST A|b:A:LK|a:B:HK|r2:R:ASSIST B	
 dreamcast	streetfighteralpha3	y:X:LP|x:Y:MP|l2:L:HP|b:A:LK|a:B:MK|r2:R:HK	
 dreamcast	streetfighterzero3	y:X:LP|x:Y:MP|l2:L:HP|b:A:LK|a:B:MK|r2:R:HK	
 dreamcast	streetfighteriii	y:X:LP|x:Y:MP|l2:L:HP|b:A:LK|a:B:MK|r2:R:HK	
 dreamcast	streetfighter3	y:X:LP|x:Y:MP|l2:L:HP|b:A:LK|a:B:MK|r2:R:HK	
-dreamcast	capcomvssnk	y:X:LP|x:Y:HP|l2:L:2 POINGS|b:A:LK|a:B:HK|r2:R:2 PIEDS	
+dreamcast	capcomvssnk	y:X:LP|x:Y:HP|l2:L:2 PUNCH|b:A:LK|a:B:HK|r2:R:2 KICK	
 dreamcast	capcomvssnk2	y:X:|x:Y:|l2:L:|b:A:|a:B:|r2:R:	
-dreamcast	kingoffighters	y:X:POING|b:A:PIED|x:Y:POING +|a:B:PIED +	
-dreamcast	markofthewolves	y:X:POING|b:A:PIED|x:Y:POING +|a:B:PIED +	
+dreamcast	kingoffighters	y:X:PUNCH|b:A:KICK|x:Y:PUNCH +|a:B:KICK +	
+dreamcast	markofthewolves	y:X:PUNCH|b:A:KICK|x:Y:PUNCH +|a:B:KICK +	
 dreamcast	guiltygear	y:X:|x:Y:|b:A:|a:B:	
-dreamcast	ikaruga	b:A:TIR|a:B:POLARITÉ|r2:R:ÉNERGIE	
-dreamcast	gunbird2	b:A:TIR|a:B:BOMBE|y:X:PROCHE	
-dreamcast	gigawing	b:A:TIR|a:B:BOMBE	
-dreamcast	karous	b:A:TIR|a:B:ÉPÉE|y:X:DFS	
-dreamcast	psyvariar	b:A:TIR|a:B:BOMBE	
-dreamcast	radilgy	b:A:TIR|a:B:ÉPÉE	
-dreamcast	radirgy	b:A:TIR|a:B:ÉPÉE	
+dreamcast	ikaruga	b:A:SHOT|a:B:POLARITY|r2:R:RELEASE	
+dreamcast	gunbird2	b:A:SHOT|a:B:BOMB|y:X:CLOSE	
+dreamcast	gigawing	b:A:SHOT|a:B:BOMB	
+dreamcast	karous	b:A:SHOT|a:B:SWORD|y:X:DFS	
+dreamcast	psyvariar	b:A:SHOT|a:B:BOMB	
+dreamcast	radilgy	b:A:SHOT|a:B:SWORD	
+dreamcast	radirgy	b:A:SHOT|a:B:SWORD	
 dreamcast	underdefeat	b:A:|a:B:|y:X:	
 dreamcast	zerogunner2	b:A:|a:B:|y:X:	
-dreamcast	houseofthedead2	b:A:TIR|a:B:RECHARGER	
+dreamcast	houseofthedead2	b:A:SHOT|a:B:RELOAD	

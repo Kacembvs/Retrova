@@ -8,7 +8,7 @@ struct ArcadeCabinet {
     struct Control {
         let key: String
         let label: String
-        /// Rôle dans le jeu, sous la lettre du bouton (« A », « TIR »)
+        /// Rôle dans le jeu, sous la lettre du bouton (« A », « SHOT »), dans les mots du jeu
         var role = ""
         var color: String? = nil
     }
@@ -38,14 +38,13 @@ struct ArcadeCabinet {
     private static func controls(_ field: String) -> [Control] {
         field.split(separator: "|").compactMap { item in
             let parts = item.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
-            return parts.count == 2 ? Control(key: parts[0], label: french[parts[1]] ?? parts[1]) : nil
+            return parts.count == 2 ? Control(key: parts[0], label: short[parts[1]] ?? parts[1]) : nil
         }
     }
 
-    private static let french = [
-        "ACCEL": "GAZ", "GAS PEDAL": "GAZ", "BRAKE": "FREIN", "BRAKE PEDAL": "FREIN", "HORN": "KLAXON", "VIEW": "VUE",
-        "VIEW CHANGE": "VUE", "DRIVE GEAR": "AVANT", "REVERSE GEAR": "ARRIÈRE", "GEAR UP": "VITESSE +", "GEAR DOWN": "VITESSE −",
-        "HIGH GEAR": "VITESSE +", "LOW GEAR": "VITESSE −"
+    /// Mots de la borne gardés en anglais, comme le jeu les affiche ; seuls les plus longs sont raccourcis
+    private static let short = [
+        "GAS PEDAL": "GAS", "BRAKE PEDAL": "BRAKE", "VIEW CHANGE": "VIEW", "DRIVE GEAR": "DRIVE", "REVERSE GEAR": "REVERSE"
     ]
 
     /// Jeu inconnu de la table (copie en un seul fichier) : quatre boutons numérotés
@@ -133,7 +132,7 @@ struct ArcadeCabinet {
         }
         var used = Set(cabinet.buttons.map(\.key))
         if profile.racing {
-            cabinet.pedals = [Control(key: "l2", label: "FREIN"), Control(key: "r2", label: "GAZ")]
+            cabinet.pedals = [Control(key: "l2", label: "BRAKE"), Control(key: "r2", label: "ACCEL")]
             used.formUnion(["l2", "r2"])
         }
         cabinet.extras = dreamcastButtons.filter { !used.contains($0.key) }
